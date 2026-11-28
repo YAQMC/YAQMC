@@ -78,6 +78,14 @@ Android 继续使用系统 DRM/媒体原语执行插件的清单、证书和许�
 宿主提供平台运行时，因此插件不能改变其编码器/CDM 能力或签名要求。
 修改播放脚本只需更新插件，无需重新构建 YAQMC。
 
+## Worker 插件下载当前歌曲
+
+提供器确认自己有权提供独立副本后，可在内存音频的播放配方中声明 `source: { kind: "cache", key, downloadable: true }`。省略该字段表示只能播放，由提供器在声明前核验曲目授权。试听、内置 QQ 音乐流、HTTPS/本地文件配方和受保护的 HLS 均不开放下载字节；无需修改 WIT。
+
+API v6 Worker 需单独申请 `track.download`，`track.read` 权限不包含下载权。先用 `ctx.track.read()` 取得并固定 `sessionId`，再从偏移 `0` 开始调用 `ctx.track.readDownloadChunk({ sessionId, offset, length })`，单次长度为 1–524288 字节。返回 `{ data, bytesRead, totalBytes, extension, eof }`，其中 `data` 是 base64，`extension` 不含前导点。下一块的偏移应加 `bytesRead`，而不是 base64 字符数。每个缓存条目目前最多 4 MiB。切歌后旧 ID 返回 `track-session-changed`；没有可导出音源、授权失效或正在试听时返回 `track-not-downloadable`。不要换用新会话 ID 续写。
+
+在桌面或 Android 保存时，申请 `files.read` 和 `files.write`，调用 `ctx.files.pickDirectory({ writable: true })`，用户取消则停止。首块用 `ctx.files.writeFile(handle, { path, encoding: 'base64', data })` 新建 `.part` 文件；后续块用 `ctx.files.appendFile(handle, { path, offset, encoding: 'base64', data })` 追加。追加要求已有文件大小恰好等于 `offset`，Android 还要求文档提供器支持 seek。收到 `eof` 后才改成最终文件名；失败时提示文件未完成，不覆盖或冒充成品。宿主不提供媒体 URL、密钥或通用播放器内存访问。
+
 ## 错误与秘密边界
 
 提供器错误含稳定 `code`、克制 message 和 `retryable`。断网、超时、限流可有限重试；认证过期、权益、

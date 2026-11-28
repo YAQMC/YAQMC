@@ -774,6 +774,8 @@ struct ComponentPlaybackResolution {
 enum ComponentPlaybackRecipe {
     Cache {
         key: String,
+        #[serde(default)]
+        downloadable: bool,
     },
     Https {
         request: Value,
@@ -913,7 +915,7 @@ impl ComponentPlaybackResolution {
                     content_length,
                 }))
             }
-            ComponentPlaybackRecipe::Cache { key } => {
+            ComponentPlaybackRecipe::Cache { key, downloadable } => {
                 let content_length = self
                     .content_length
                     .ok_or(PlaybackSourceError::ProviderFailure)?;
@@ -932,6 +934,7 @@ impl ComponentPlaybackResolution {
                 PlaybackLocation::Opaque(Arc::new(ComponentCachePlaybackSource {
                     bytes: Arc::from(bytes),
                     host: host.clone(),
+                    downloadable,
                 }))
             }
             ComponentPlaybackRecipe::Https { request } => {
@@ -1128,6 +1131,7 @@ impl OpaquePlaybackSource for ComponentLocalPlaybackSource {
 }
 
 struct ComponentCachePlaybackSource {
+    downloadable: bool,
     bytes: Arc<[u8]>,
     host: ComponentHostContext,
 }
@@ -1145,6 +1149,10 @@ impl std::fmt::Debug for ComponentCachePlaybackSource {
 impl OpaquePlaybackSource for ComponentCachePlaybackSource {
     fn content_length(&self) -> u64 {
         self.bytes.len() as u64
+    }
+
+    fn download_bytes(&self) -> Option<Arc<[u8]>> {
+        (self.downloadable && self.host.ensure_active().is_ok()).then(|| Arc::clone(&self.bytes))
     }
 
     async fn read_range(
@@ -3257,6 +3265,7 @@ mod tests {
         let PlaybackLocation::Opaque(opaque) = resolved.location else {
             panic!("component playback must remain opaque")
         };
+        assert!(opaque.download_bytes().is_none());
         assert_eq!(
             opaque
                 .read_range(0, 4, tokio_util::sync::CancellationToken::new())
@@ -3274,6 +3283,96 @@ mod tests {
                 .await,
             Err(PlaybackSourceError::Cancelled)
         );
+    }
+
+    #[tokio::test]
+    async fn download_chunks_require_an_opted_in_full_current_session() {
+        use crate::{
+            audio::TestAudioEngine,
+            media::CachedMediaPreparer,
+            player::{PlayTracksRequest, PlayerService},
+            storage::StorageService,
+        };
+        let root = tempfile::tempdir().unwrap();
+        let services = ComponentHostServices::open(
+            root.path().join("data"),
+            root.path().join("cache"),
+            Arc::new(MemoryCredentialStore::default()),
+            tokio::runtime::Handle::current(),
+        )
+        .unwrap();
+        let storage = Arc::new(
+            StorageService::open(root.path().join("media"), root.path().join("media-cache"))
+                .unwrap(),
+        );
+        for (opt_in, preview, selection_preview) in [
+            (true, false, false),
+            (false, false, false),
+            (true, true, false),
+            (true, false, true),
+        ] {
+            let host = services.for_plugin(
+                "dev.example.playback",
+                "dev.example.playback",
+                Default::default(),
+            );
+            host.cache_put("song", b"123456789").unwrap();
+            let response = json!({"source": {"kind":"cache", "key":"song", "downloadable":opt_in},
+                "cacheKey":"fixture", "format":"mp3", "qualityLabel":"standard", "contentLength":9,
+                "isPreview":preview, "selection":{"requestedQuality":"automatic","resolvedQuality":"standard","preview":selection_preview,"qualityCapabilities":[]}});
+            let component = static_test_component(&response.to_string());
+            let adapter = ComponentProviderAdapter::from_manifest_with_host(
+                &playback_manifest(),
+                component.as_bytes(),
+                Some(host),
+            )
+            .unwrap();
+            let player = PlayerService::with_runtime(
+                Arc::new(TestAudioEngine::default()),
+                adapter.clone(),
+                Arc::new(CachedMediaPreparer::new(
+                    reqwest::Client::new(),
+                    storage.clone(),
+                )),
+            );
+            let request = || PlayTracksRequest {
+                tracks: vec![serde_json::from_value(song()).unwrap()],
+                start_at_id: None,
+                shuffle: None,
+            };
+            let session = player.play_tracks(request()).await.unwrap().session_id;
+            if !opt_in || preview || selection_preview {
+                assert_eq!(
+                    player.download_chunk(session, 0, 5).await,
+                    Err("track-not-downloadable")
+                );
+                continue;
+            }
+            assert_eq!(
+                player.download_chunk(session, 0, 5).await.unwrap(),
+                (yaqmc_provider_api::AudioFormat::Mp3, 9, b"12345".to_vec())
+            );
+            assert_eq!(
+                player.download_chunk(session, 5, 5).await.unwrap().2,
+                b"6789"
+            );
+            for (offset, length) in [(10, 1), (0, 0), (0, 512 * 1024 + 1)] {
+                assert_eq!(
+                    player.download_chunk(session, offset, length).await,
+                    Err("invalid-download-range")
+                );
+            }
+            let next = player.play_tracks(request()).await.unwrap().session_id;
+            assert_eq!(
+                player.download_chunk(session, 0, 1).await,
+                Err("track-session-changed")
+            );
+            adapter.component().disable();
+            assert_eq!(
+                player.download_chunk(next, 0, 1).await,
+                Err("track-not-downloadable")
+            );
+        }
     }
 
     #[tokio::test]

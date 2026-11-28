@@ -1211,6 +1211,7 @@ export const zhTW = {
       permissionsRemoved: '已移除許可權',
       permission: {
         track_read: '讀取當前曲目',
+        track_download: '在音源允許下載時複製目前曲目的音訊',
         lyrics_read: '讀取歌詞',
         player_read: '讀取播放狀態',
         player_control: '控制播放',

@@ -89,6 +89,25 @@ describe('native plugin file capabilities', () => {
     await expect(call('remove', { handle })).rejects.toThrow('files.root-operation-denied');
   });
 
+  it('appends binary chunks without truncating, and rejects a stale offset or read-only grant', async () => {
+    const { handle } = await choose(true);
+    const first = Buffer.alloc(512 * 1024, 149);
+    const path = 'song.part';
+    await call('writeFile', { handle, path, encoding: 'base64', data: first.toString('base64') });
+    const chunk = { handle, path, offset: first.length, encoding: 'base64', data: 'AP8=' };
+    await expect(call('appendFile', chunk)).resolves.toMatchObject({ bytesWritten: 2 });
+    await expect(call('appendFile', chunk)).rejects.toThrow('files.size-changed');
+    await expect(call('appendFile', { ...chunk, offset: undefined })).rejects.toThrow(
+      'files.invalid-argument',
+    );
+    await expect(call('appendFile', { ...chunk, handle: (await choose()).handle })).rejects.toThrow(
+      'files.read-only',
+    );
+    expect(await fs.readFile(`${folder}/${path}`)).toEqual(
+      Buffer.concat([first, Buffer.from([0, 255])]),
+    );
+  });
+
   it('rejects traversal, platform path aliases and symbolic-link escapes', async () => {
     const { handle } = await choose(true);
     for (const candidate of [

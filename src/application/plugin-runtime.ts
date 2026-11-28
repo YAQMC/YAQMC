@@ -523,7 +523,8 @@ var ctx = {
   },
   track: {
     get: function () { return __yaqmcCall('track.get'); },
-    read: function () { return __yaqmcCall('track.read'); }
+    read: function () { return __yaqmcCall('track.read'); },
+    readDownloadChunk: function (options) { return __yaqmcCall('track.readDownloadChunk', options || {}); }
   },
   lyrics: {
     get: function () { return __yaqmcCall('lyrics.get'); },
@@ -554,6 +555,7 @@ var ctx = {
     list: function (handle, options) { return __yaqmcCall('files.list', Object.assign({}, options, { handle: handle })); },
     readFile: function (handle, options) { return __yaqmcCall('files.readFile', Object.assign({}, options, { handle: handle })); },
     writeFile: function (handle, options) { return __yaqmcCall('files.writeFile', Object.assign({}, options, { handle: handle })); },
+    appendFile: function (handle, options) { return __yaqmcCall('files.appendFile', Object.assign({}, options, { handle: handle })); },
     mkdir: function (handle, path) { return __yaqmcCall('files.mkdir', { handle: handle, path: path }); },
     rename: function (handle, path, name) { return __yaqmcCall('files.rename', { handle: handle, path: path || '', name: name }); },
     remove: function (handle, path) { return __yaqmcCall('files.remove', { handle: handle, path: path || '' }); },

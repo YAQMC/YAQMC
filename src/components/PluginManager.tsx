@@ -61,6 +61,7 @@ function isSensitivePermission(permission: string): boolean {
     permission === 'provider.account' ||
     permission === 'files.read' ||
     permission === 'files.write' ||
+    permission === 'track.download' ||
     permission === 'provider.localFiles' ||
     permission === 'playlists.write' ||
     permission.startsWith('network:')

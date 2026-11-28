@@ -1,6 +1,8 @@
 package org.yaqmc.android.plugin
 
 import org.json.JSONObject
+import java.nio.channels.FileChannel
+import java.nio.ByteBuffer
 import java.util.Base64
 
 /** Portable names keep the same relative-path contract on SAF, Windows, Linux and macOS. */
@@ -33,6 +35,13 @@ internal object PluginFilePolicy {
         val value = p.opt("encoding") ?: "utf8"
         require(value == "utf8" || value == "base64") { "files.invalid-argument" }
         return value.toString()
+    }
+
+    fun append(channel: FileChannel, offset: Long, data: ByteArray) {
+        require(channel.size() == offset) { "files.size-changed" }
+        channel.position(offset)
+        val bytes = ByteBuffer.wrap(data)
+        while (bytes.hasRemaining()) check(channel.write(bytes) > 0) { "files.io" }
     }
 
     fun data(p: JSONObject): ByteArray {

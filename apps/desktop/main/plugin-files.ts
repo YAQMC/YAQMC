@@ -221,9 +221,13 @@ export class PluginFilesHost {
       return { ok: true };
     }
     const parts = relativeFilePath(p.path);
-    const writing = ['files.writeFile', 'files.mkdir', 'files.rename', 'files.remove'].includes(
-      request.method,
-    );
+    const writing = [
+      'files.writeFile',
+      'files.appendFile',
+      'files.mkdir',
+      'files.rename',
+      'files.remove',
+    ].includes(request.method);
     if (writing && !grant.writable) return fail('read-only');
     const target = await this.resolve(
       grant,
@@ -299,7 +303,11 @@ export class PluginFilesHost {
           await file.close();
         }
       }
-      case 'files.writeFile': {
+      case 'files.writeFile':
+      case 'files.appendFile': {
+        const append = request.method === 'files.appendFile';
+        const offset = append ? integer(p.offset, -1, Number.MAX_SAFE_INTEGER) : 0;
+        if (offset < 0 || (append && p.overwrite !== undefined)) return fail('invalid-argument');
         if (
           typeof p.data !== 'string' ||
           (p.encoding !== undefined && p.encoding !== 'utf8' && p.encoding !== 'base64') ||
@@ -317,12 +325,14 @@ export class PluginFilesHost {
           if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
         }
         if (before && !before.isFile()) return fail('not-a-file');
-        if (before && p.overwrite !== true) return fail('exists');
+        if (append && !before) return fail('not-found');
+        if (!append && before && p.overwrite !== true) return fail('exists');
         await check();
         await this.resolve(grant, parts, true);
         const file = await fs.open(
           target,
           constants.O_WRONLY |
+            (append ? constants.O_APPEND : 0) |
             (constants.O_NOFOLLOW ?? 0) |
             (before ? 0 : constants.O_CREAT | constants.O_EXCL),
           0o600,
@@ -335,7 +345,9 @@ export class PluginFilesHost {
           )
             return fail('entry-changed');
           await check();
-          await file.truncate(0);
+          if (append) {
+            if ((await file.stat()).size !== offset) return fail('size-changed');
+          } else await file.truncate(0);
           await file.writeFile(data);
           return { ok: true, bytesWritten: data.length };
         } finally {

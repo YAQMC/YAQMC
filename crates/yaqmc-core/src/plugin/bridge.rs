@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 
 use crate::player::PlayerService;
@@ -23,6 +24,7 @@ fn is_page_ui_method(method: &str) -> bool {
 pub fn required_permission(method: &str) -> Result<Option<PluginPermission>, String> {
     match method {
         "track.get" | "track.read" => Ok(Some(PluginPermission::TrackRead)),
+        "track.readDownloadChunk" => Ok(Some(PluginPermission::TrackDownload)),
         "lyrics.get" | "lyrics.read" => Ok(Some(PluginPermission::LyricsRead)),
         "player.get" | "player.read" => Ok(Some(PluginPermission::PlayerRead)),
         "player.play" | "player.pause" | "player.toggle" | "player.next" | "player.previous"
@@ -60,9 +62,8 @@ pub fn required_permission(method: &str) -> Result<Option<PluginPermission>, Str
         | "files.stat"
         | "files.list"
         | "files.readFile" => Ok(Some(PluginPermission::FilesRead)),
-        "files.writeFile" | "files.mkdir" | "files.rename" | "files.remove" => {
-            Ok(Some(PluginPermission::FilesWrite))
-        }
+        "files.writeFile" | "files.appendFile" | "files.mkdir" | "files.rename"
+        | "files.remove" => Ok(Some(PluginPermission::FilesWrite)),
         "files.capabilities" | "files.close" => Ok(None),
         "scenes.onMount"
         | "scenes.onUnmount"
@@ -206,6 +207,8 @@ async fn dispatch_active_bridge(
     }
     let rate_key = if request.method == "player.seek" {
         "player.seek"
+    } else if request.method == "files.appendFile" {
+        "files.appendFile"
     } else if request.method.starts_with("player.") {
         "player"
     } else if request.method.starts_with("storage.") || request.method.starts_with("settings.") {
@@ -274,6 +277,26 @@ async fn dispatch_active_bridge(
                 "queueEntryId": snapshot.current_queue_entry_id,
                 "sessionId": snapshot.session_id,
             }))
+        }
+        "track.readDownloadChunk" => {
+            let params = &request.payload;
+            let session = params["sessionId"]
+                .as_u64()
+                .ok_or("invalid-track-session")?;
+            let number = |key: &str| {
+                params[key]
+                    .as_u64()
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or("invalid-download-range")
+            };
+            let offset = number("offset")?;
+            let (format, total, bytes) = player
+                .download_chunk(session, offset, number("length")?)
+                .await?;
+            Ok(
+                json!({ "data": STANDARD.encode(&bytes), "bytesRead": bytes.len(), "totalBytes": total,
+                "extension": format.extension(), "eof": offset + bytes.len() == total }),
+            )
         }
         "lyrics.get" | "lyrics.read" => {
             let snapshot = player.snapshot().await;
@@ -521,6 +544,10 @@ mod tests {
 
     #[test]
     fn file_methods_are_explicit_and_split_read_write_permissions() {
+        assert_eq!(
+            required_permission("track.readDownloadChunk").unwrap(),
+            Some(PluginPermission::TrackDownload)
+        );
         for method in [
             "files.pickFile",
             "files.pickDirectory",
@@ -535,6 +562,7 @@ mod tests {
         }
         for method in [
             "files.writeFile",
+            "files.appendFile",
             "files.rename",
             "files.remove",
             "files.mkdir",

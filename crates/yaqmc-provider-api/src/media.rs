@@ -160,6 +160,12 @@ pub trait EncryptedMedia: Send + Sync + fmt::Debug {
 pub trait OpaquePlaybackSource: Send + Sync + fmt::Debug {
     fn content_length(&self) -> u64;
 
+    /// An immutable copyable rendition explicitly licensed for export by the provider.
+    /// Return `None` for playback-only or revoked sources, including on subsequent calls.
+    fn download_bytes(&self) -> Option<Arc<[u8]>> {
+        None
+    }
+
     /// Read exactly the requested byte range unless cancellation or an error
     /// occurs. Callers bound `length`, so implementations never return an
     /// unbounded provider response.

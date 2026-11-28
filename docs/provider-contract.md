@@ -120,6 +120,14 @@ playback. The host supplies the platform runtime, so plugin code does not change
 its codec/CDM capabilities or runtime signature requirements. Updating the player
 assets requires a plugin update rather than a YAQMC rebuild.
 
+## Downloading the current track from a worker
+
+A provider that permits a separate copy of its own in-memory audio can set `downloadable: true` on its `source: { kind: "cache", key, downloadable: true }` playback recipe. Omission means playback only. The provider is responsible for checking that the recording may be exported before opting in. Preview tracks, built-in QQ Music streams, HTTPS/local recipes and protected HLS do not expose download bytes. No WIT change is required.
+
+An API v6 worker must request `track.download` separately from `track.read`. Capture `sessionId` from `ctx.track.read()` once. Call `ctx.track.readDownloadChunk({ sessionId, offset, length })` starting at offset `0`, with `length` between 1 and 524288 bytes. The result is `{ data, bytesRead, totalBytes, extension, eof }`; `data` is base64 and `extension` has no leading dot. Advance by `bytesRead`, not the base64 length. The cache recipe currently supports at most 4 MiB per asset. A new session rejects the old ID (`track-session-changed`); an unavailable, revoked or preview source returns `track-not-downloadable`. Do not resume with another session ID.
+
+To save on desktop or Android, request `files.read` and `files.write`, then call `ctx.files.pickDirectory({ writable: true })`. If the user cancels, stop. Create a new `.part` file with `ctx.files.writeFile(handle, { path, encoding: 'base64', data })` for the first chunk. For each later chunk call `ctx.files.appendFile(handle, { path, offset, encoding: 'base64', data })`; it requires an existing file of exactly `offset` bytes and a seekable file on Android. Rename only after `eof`; on failure report the incomplete file rather than overwriting or treating it as complete. The host does not provide media URLs, keys or general access to player memory.
+
 ## Error contract
 
 Provider errors include a stable `code`, restrained user-facing `message`, and `retryable` flag. Network outage,

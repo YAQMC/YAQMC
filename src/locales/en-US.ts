@@ -1251,6 +1251,7 @@ export const enUS = {
       permissionsRemoved: 'Removed permissions',
       permission: {
         track_read: 'Read current track',
+        track_download: 'Copy the current track’s audio when its provider allows downloads',
         lyrics_read: 'Read lyrics',
         player_read: 'Read playback state',
         player_control: 'Control playback',

@@ -7,6 +7,7 @@ pub const LOCAL_BACKEND_ORIGIN: &str = "http://127.0.0.1:43821";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PluginPermission {
     TrackRead,
+    TrackDownload,
     LyricsRead,
     PlayerRead,
     PlayerControl,
@@ -85,6 +86,7 @@ pub const V3_PERMISSIONS: &[PluginPermission] = &[
 ];
 
 pub const V6_PERMISSIONS: &[PluginPermission] = &[
+    PluginPermission::TrackDownload,
     PluginPermission::ShortcutsRegister,
     PluginPermission::PlaylistsRead,
     PluginPermission::PlaylistsWrite,
@@ -113,6 +115,7 @@ impl PluginPermission {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::TrackRead => "track.read",
+            Self::TrackDownload => "track.download",
             Self::LyricsRead => "lyrics.read",
             Self::PlayerRead => "player.read",
             Self::PlayerControl => "player.control",
@@ -149,6 +152,7 @@ impl PluginPermission {
     pub fn label(self) -> &'static str {
         match self {
             Self::TrackRead => "Read current track",
+            Self::TrackDownload => "Download the current track when permitted by its provider",
             Self::LyricsRead => "Read lyrics",
             Self::PlayerRead => "Read playback state",
             Self::PlayerControl => "Control playback",
@@ -186,6 +190,7 @@ impl PluginPermission {
         matches!(
             self,
             Self::PlayerControl
+                | Self::TrackDownload
                 | Self::Network
                 | Self::ProviderPlayback
                 | Self::ProviderAccount
@@ -343,7 +348,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn command_and_playlist_permissions_require_worker_v6() {
+    fn worker_v6_permissions_are_not_granted_to_previous_versions() {
         for permission in V6_PERMISSIONS {
             assert_eq!(
                 parse_permission(permission.as_str()).unwrap().0,
@@ -355,6 +360,7 @@ mod tests {
             assert!(permission_allowed_for_api(*permission, 6));
         }
         assert!(PluginPermission::PlaylistsWrite.sensitive());
+        assert!(PluginPermission::TrackDownload.sensitive());
     }
 
     #[test]

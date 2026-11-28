@@ -222,7 +222,7 @@ internal class PluginFiles(
         val grant = grants[handle]?.takeIf { it.token == operation.token } ?: error("files.invalid-handle")
         if (operation.method == "files.close") { grants.remove(handle); return JSONObject().put("ok", true) }
         val parts = PluginFilePolicy.parts(p.opt("path"))
-        val writing = operation.method in setOf("files.writeFile", "files.mkdir", "files.rename", "files.remove")
+        val writing = operation.method in setOf("files.writeFile", "files.appendFile", "files.mkdir", "files.rename", "files.remove")
         require(!writing || grant.writable) { "files.read-only" }
         if (operation.method == "files.mkdir" || operation.method == "files.writeFile") {
             val data = if (operation.method == "files.writeFile") PluginFilePolicy.data(p) else null
@@ -253,6 +253,18 @@ internal class PluginFiles(
         }
         val target = resolve(grant, parts)
         return when (operation.method) {
+            "files.appendFile" -> {
+                val data = PluginFilePolicy.data(p)
+                val offset = PluginFilePolicy.number(p.opt("offset"), -1, 9007199254740991L)
+                require(offset >= 0 && !p.has("overwrite")) { "files.invalid-argument" }
+                require(info(target, true).getString("type") == "file") { "files.not-a-file" }
+                check(operation)
+                val descriptor = requireNotNull(resolver.openFileDescriptor(target, "rw", operation.signal)) { "files.io" }
+                ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+                    PluginFilePolicy.append(output.channel, offset, data)
+                }
+                JSONObject().put("ok", true).put("bytesWritten", data.size)
+            }
             "files.stat" -> info(target, grant.writable)
             "files.list" -> {
                 val offset = PluginFilePolicy.number(p.opt("cursor"), 0, 1_000_000)

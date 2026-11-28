@@ -4,8 +4,23 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import org.json.JSONObject
+import java.io.RandomAccessFile
+import java.nio.file.Files
 
 class PluginFilePolicyTest {
+    @Test
+    fun `binary append rejects a stale offset without modifying the file`() {
+        val file = Files.createTempFile("yaqmc-plugin-", ".part").toFile()
+        try {
+            RandomAccessFile(file, "rw").use { output ->
+                output.write(byteArrayOf(0, -1))
+                PluginFilePolicy.append(output.channel, 2, byteArrayOf(3, 4))
+                assertFailsWith<IllegalArgumentException> { PluginFilePolicy.append(output.channel, 2, byteArrayOf(5)) }
+            }
+            assertEquals(listOf<Byte>(0, -1, 3, 4), file.readBytes().toList())
+        } finally { file.delete() }
+    }
+
     @Test
     fun `portable paths reject traversal absolute paths aliases and malformed components`() {
         assertEquals(listOf("notes", "中文.txt"), PluginFilePolicy.parts("notes/中文.txt"))

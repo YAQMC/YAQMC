@@ -1209,6 +1209,7 @@ export const zhCN = {
       permissionsRemoved: '已移除权限',
       permission: {
         track_read: '读取当前曲目',
+        track_download: '在音源允许下载时复制当前曲目的音频',
         lyrics_read: '读取歌词',
         player_read: '读取播放状态',
         player_control: '控制播放',

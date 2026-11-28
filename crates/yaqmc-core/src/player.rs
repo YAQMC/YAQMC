@@ -2,7 +2,10 @@ pub use crate::playback_types::{AudioCodec, AudioFormatInfo, AudioQuality};
 use crate::{
     audio::{AudioEngine, AudioEngineError, AudioOutputDevice},
     logging,
-    media::{MediaPreparer, PlaybackEpochGuard, PlaybackSourceError, PlaybackSourceResolver},
+    media::{
+        AudioFormat, MediaPreparer, OpaquePlaybackSource, PlaybackEpochGuard, PlaybackLocation,
+        PlaybackSourceError, PlaybackSourceResolver, ResolvedPlaybackSource,
+    },
     playback_session::SeekMailbox,
     playback_types::{AudioQualityPreference, PlaybackSourceSelection},
 };
@@ -272,6 +275,11 @@ pub enum PlayerError {
     Playback(String),
 }
 
+struct ActivePlayback {
+    guard: PlaybackEpochGuard,
+    download: Option<(AudioFormat, Arc<dyn OpaquePlaybackSource>)>,
+}
+
 #[derive(Default)]
 struct PlayerCore {
     queue: Vec<Song>,
@@ -293,7 +301,7 @@ struct PlayerCore {
     shuffle_generation: u64,
     lyrics: Option<LyricDocument>,
     source_selection: Option<PlaybackSourceSelection>,
-    active_epoch_guard: Option<PlaybackEpochGuard>,
+    active_playback: Option<ActivePlayback>,
     session_id: u64,
     snapshot_revision: u64,
     source_generation: u64,
@@ -555,6 +563,38 @@ impl PlayerService {
         self.core.read().await.current_song().cloned()
     }
 
+    pub(crate) async fn download_chunk(
+        &self,
+        session: u64,
+        offset: usize,
+        length: usize,
+    ) -> Result<(AudioFormat, usize, Vec<u8>), &'static str> {
+        if !(1..=512 * 1024).contains(&length) {
+            return Err("invalid-download-range");
+        }
+        let core = self.core.read().await;
+        if core.session_id != session {
+            return Err("track-session-changed");
+        }
+        let active = core
+            .active_playback
+            .as_ref()
+            .ok_or("track-not-downloadable")?;
+        active
+            .guard
+            .validate_and_run(|| {
+                let (format, source) = active.download.as_ref().ok_or("track-not-downloadable")?;
+                let bytes = source.download_bytes().ok_or("track-not-downloadable")?;
+                let remaining = bytes.get(offset..).ok_or("invalid-download-range")?;
+                Ok((
+                    *format,
+                    bytes.len(),
+                    remaining[..length.min(remaining.len())].to_vec(),
+                ))
+            })
+            .map_err(|_| "track-not-downloadable")?
+    }
+
     pub async fn queue_snapshot(&self) -> QueueSnapshot {
         let core = self.core.read().await;
         QueueSnapshot {
@@ -713,7 +753,7 @@ impl PlayerService {
             core.playback_error = None;
             core.timeline_offset_ms = 0;
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             core.lyrics = None;
             core.snapshot()
         };
@@ -793,6 +833,7 @@ impl PlayerService {
                 .map(|_| new_queue_entry_id())
                 .collect();
             core.current_index = Some(index);
+            core.active_playback = None;
             core.position_ms = 0;
             core.lyrics = None;
             if let Some(shuffle) = request.shuffle {
@@ -845,7 +886,9 @@ impl PlayerService {
                 core.current_index.ok_or(PlayerError::EmptyQueue)?,
                 core.position_ms,
                 engine.loaded && engine.source_error.is_none(),
-                core.active_epoch_guard.clone(),
+                core.active_playback
+                    .as_ref()
+                    .map(|active| active.guard.clone()),
             )
         };
         if guard
@@ -876,9 +919,9 @@ impl PlayerService {
             if guard.validate().is_err() {
                 Err(PlaybackSourceError::Cancelled)
             } else if !core
-                .active_epoch_guard
+                .active_playback
                 .as_ref()
-                .is_some_and(|active| active.same_instance(&guard))
+                .is_some_and(|active| active.guard.same_instance(&guard))
             {
                 return Ok(core.snapshot());
             } else {
@@ -924,7 +967,7 @@ impl PlayerService {
             core.playback_state = PlaybackState::Stopped;
             core.playback_error = None;
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             Ok(())
         })
         .await
@@ -1316,7 +1359,7 @@ impl PlayerService {
                 core.playback_state = PlaybackState::Idle;
                 core.playback_duration_ms = None;
                 core.source_selection = None;
-                core.active_epoch_guard = None;
+                core.active_playback = None;
             } else if let Some(current) = core.current_index {
                 core.current_index = Some(if index < current {
                     current - 1
@@ -1538,7 +1581,7 @@ impl PlayerService {
             core.playback_duration_ms = Some(core.queue[index].duration_ms);
             core.timeline_offset_ms = 0;
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             core.session_id = session;
             core.source_generation = 0;
             core.snapshot_revision = core.snapshot_revision.saturating_add(1);
@@ -1597,7 +1640,25 @@ impl PlayerService {
 
         let mut failed_selection = resolved.selection.clone();
         let mut source_guard = resolved.epoch_guard.clone();
-        let mut preparation = match self.preparer.prepare(resolved).await {
+        let prepare = |source: ResolvedPlaybackSource| {
+            let download = match &source.location {
+                PlaybackLocation::Opaque(opaque)
+                    if !source.is_preview
+                        && !source.selection.preview
+                        && opaque.download_bytes().is_some() =>
+                {
+                    Some((source.format, Arc::clone(opaque)))
+                }
+                _ => None,
+            };
+            async move {
+                self.preparer
+                    .prepare(source)
+                    .await
+                    .map(|prepared| (prepared, download))
+            }
+        };
+        let mut preparation = match prepare(resolved).await {
             Ok(source) => Ok(source),
             Err(PlaybackSourceError::UrlExpired) if allow_runtime_expiry_retry => {
                 if let Err(error) = source_guard.validate() {
@@ -1615,7 +1676,7 @@ impl PlayerService {
                 }
                 failed_selection = refreshed.selection.clone();
                 source_guard = refreshed.epoch_guard.clone();
-                self.preparer.prepare(refreshed).await
+                prepare(refreshed).await
             }
             Err(error) => Err(error),
         };
@@ -1669,9 +1730,9 @@ impl PlayerService {
             }
             failed_selection = fallback.selection.clone();
             source_guard = fallback.epoch_guard.clone();
-            preparation = self.preparer.prepare(fallback).await;
+            preparation = prepare(fallback).await;
         }
-        let mut prepared = match preparation {
+        let (mut prepared, mut download) = match preparation {
             Ok(source) => source,
             Err(error)
                 if matches!(
@@ -1697,7 +1758,7 @@ impl PlayerService {
                 if generation != self.load_generation.load(Ordering::Acquire) {
                     return Ok(self.snapshot().await);
                 }
-                match self.preparer.prepare(fallback).await {
+                match prepare(fallback).await {
                     Ok(source) => source,
                     Err(fallback_error) => {
                         return self.fail_load(generation, &fallback_error).await
@@ -1745,7 +1806,7 @@ impl PlayerService {
                 if generation != self.load_generation.load(Ordering::Acquire) {
                     return Ok(self.snapshot().await);
                 }
-                let fallback = match self.preparer.prepare(fallback).await {
+                let (fallback, fallback_download) = match prepare(fallback).await {
                     Ok(source) => source,
                     Err(fallback_error) => {
                         return self.fail_load(generation, &fallback_error).await
@@ -1771,6 +1832,7 @@ impl PlayerService {
                     }
                 };
                 prepared = fallback;
+                download = fallback_download;
                 metadata
             }
             Err(error) => return Err(self.record_audio_failure(&error, Some(session)).await),
@@ -1855,7 +1917,10 @@ impl PlayerService {
                 };
                 core.playback_error = None;
                 core.source_selection = Some(prepared.selection.clone());
-                core.active_epoch_guard = Some(prepared.epoch_guard.clone());
+                core.active_playback = Some(ActivePlayback {
+                    guard: prepared.epoch_guard.clone(),
+                    download,
+                });
                 core.source_generation = engine_generation;
                 core.snapshot_revision = core.snapshot_revision.saturating_add(1);
                 core.snapshot()
@@ -1902,7 +1967,7 @@ impl PlayerService {
             };
             core.playback_error = Some(failure.clone());
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             core.snapshot_revision = core.snapshot_revision.saturating_add(1);
             core.snapshot()
         };
@@ -1944,7 +2009,7 @@ impl PlayerService {
             };
             core.playback_error = Some(failure.clone());
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             core.snapshot_revision = core.snapshot_revision.saturating_add(1);
             core.snapshot()
         };
@@ -1964,7 +2029,7 @@ impl PlayerService {
             };
             core.playback_error = None;
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             core.snapshot()
         };
         self.publish("player.playback", &snapshot);
@@ -1985,9 +2050,9 @@ impl PlayerService {
             let snapshot = {
                 let mut core = core.write().await;
                 if !core
-                    .active_epoch_guard
+                    .active_playback
                     .as_ref()
-                    .is_some_and(|active| active.same_instance(&guard))
+                    .is_some_and(|active| active.guard.same_instance(&guard))
                 {
                     return;
                 }
@@ -2000,7 +2065,7 @@ impl PlayerService {
                 };
                 core.playback_error = None;
                 core.source_selection = None;
-                core.active_epoch_guard = None;
+                core.active_playback = None;
                 core.snapshot()
             };
             let data = serde_json::to_value(&snapshot).unwrap_or_else(|_| json!({}));
@@ -2078,7 +2143,7 @@ impl PlayerService {
             }
             core.playback_state = PlaybackState::Ended;
             core.source_selection = None;
-            core.active_epoch_guard = None;
+            core.active_playback = None;
             self.stamped(core.snapshot())
         };
         self.publish("player.playback", &snapshot);
