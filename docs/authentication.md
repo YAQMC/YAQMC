@@ -45,6 +45,8 @@ only the exact HTTPS hosts required by the selected QQ or WeChat flow, denies po
 uses an incognito profile, and validates the callback origin, path, login type, return URL, unique state, and bounded
 code. The visible account dialog renews an opaque native owner lease; closing/reloading the owner, closing or losing
 the OAuth window, or missing the lease deadline cancels the attempt. Each attempt is bounded to five minutes.
+On desktop, starting built-in QQ Music OAuth returns the selected profile's waiting snapshot before the popup
+finishes, so the dialog can renew its lease. Component providers still receive the final authorization result.
 
 After confirmation, the native service follows a transactional sequence. In a
 `qmapi` build, activation also persists and reads back credential-v2 before the

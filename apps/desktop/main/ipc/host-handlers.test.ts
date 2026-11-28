@@ -946,6 +946,60 @@ describe('IpcRouter host intercepts', () => {
     expect(createWindow).not.toHaveBeenCalled();
   });
 
+  it.each(['qq', 'wechat'])(
+    'returns the scoped QQ Music lease before %s authorization finishes',
+    async (methodId) => {
+      const scope = { providerId: 'qqmusic', profileId: 'work' };
+      const attemptId = 'attempt-qq';
+      const waiting = { state: 'waiting-for-confirmation', attemptId, ownerLeaseId: 'lease-qq' };
+      const prepared = {
+        attemptId,
+        url: 'https://graph.qq.com/oauth2.0/show',
+        navigationAllowlist: ['https://graph.qq.com/**'],
+        callbackMatcher: { urlPrefix: 'https://y.qq.com/portal/wx_redirect.html' },
+      };
+      const invoke = vi.fn<OAuthHostDeps['invoke']>(async (method) =>
+        method === 'provider_auth_oauth_prepare' ? prepared : waiting,
+      );
+      let closed: (() => void) | undefined;
+      const popup = {
+        webContents: { on: vi.fn(), setWindowOpenHandler: vi.fn() },
+        loadURL: vi.fn(),
+        close: vi.fn(),
+        on: vi.fn((_event: 'closed', listener: () => void) => {
+          closed = listener;
+        }),
+      };
+      const handlers = createHostHandlers({
+        openExternal: vi.fn(),
+        lyrics: mockLyrics(),
+        unlock: mockUnlock(),
+        capabilities: () => lyricsSurfaceCapabilities({ platform: 'win32', nativeWayland: false }),
+        showMainAndOpenSettings: vi.fn(),
+        oauth: { createWindow: () => popup, fromPartition: () => ({}), isPackaged: true, invoke },
+      });
+      const router = new IpcRouter({ methods, hostHandlers: handlers });
+      router.registerWindow(1, 'main');
+      const started = router.invoke(1, {
+        method: 'provider_auth_oauth_start',
+        params: { ...scope, methodId },
+      });
+      try {
+        await vi.waitFor(() =>
+          expect(invoke).toHaveBeenCalledWith('provider_account_snapshot', scope),
+        );
+        await expect(started).resolves.toEqual({ ok: true, result: waiting });
+        expect(popup.loadURL).toHaveBeenCalledWith(prepared.url);
+        expect(invoke).not.toHaveBeenCalledWith('provider_auth_oauth_cancel', expect.anything());
+      } finally {
+        closed?.();
+      }
+      await vi.waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith('provider_auth_oauth_cancel', { ...scope, attemptId }),
+      );
+    },
+  );
+
   it.each([undefined, 'wechat-profile'])(
     'keeps provider OAuth startup, callback and cancellation scoped to profile %s',
     async (profileId) => {

@@ -33,6 +33,7 @@
 歌词窗口和远程 OAuth 窗口无法调用账号命令。OAuth 只允许所需 HTTPS 域名，禁止 popup、自动填充和
 devtools，并验证回调 origin/path、登录类型、return URL、唯一 state 和 code 长度。主窗口对话框用不透明
 lease 保持所有权；所有者关闭/重载、OAuth 窗口丢失或 lease 超时会取消，单次最长五分钟。
+桌面端启动内置 QQ 音乐 OAuth 时，会在弹窗完成前返回当前配置的等待快照，让主窗口续约。Component 提供器的登录调用仍返回最终授权结果。
 
 确认后的事务顺序是：验证候选；读取旧凭据槽；写入并回读 staging；验证 staging；写入并回读 legacy
 active；在 `qmapi` 构建中写入并回读 credential-v2；删除 staging/旧账号缓存；发布脱敏资料。
