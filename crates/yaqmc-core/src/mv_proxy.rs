@@ -189,7 +189,10 @@ async fn serve_media(
                 .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
         );
     }
-    if !output.contains_key(header::CONTENT_LENGTH) && source.content_length > 0 {
+    if status == StatusCode::OK
+        && !output.contains_key(header::CONTENT_LENGTH)
+        && source.content_length > 0
+    {
         if let Ok(value) = HeaderValue::from_str(&source.content_length.to_string()) {
             output.insert(header::CONTENT_LENGTH, value);
         }
@@ -212,6 +215,15 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_exposes_an_opaque_url_and_forwards_ranges_with_upstream_headers() {
+        check_range_response(false).await;
+    }
+
+    #[tokio::test]
+    async fn partial_response_without_length_does_not_advertise_full_video_size() {
+        check_range_response(true).await;
+    }
+
+    async fn check_range_response(chunked: bool) {
         let received = Arc::new(RwLock::new(HeaderMap::new()));
         let upstream_state = Arc::clone(&received);
         let upstream = Router::new()
@@ -221,14 +233,22 @@ mod tests {
                     let state = Arc::clone(&upstream_state);
                     async move {
                         *state.write().await = headers;
-                        Response::builder()
+                        let response = Response::builder()
                             .status(StatusCode::PARTIAL_CONTENT)
                             .header(header::CONTENT_TYPE, "video/mp4")
                             .header(header::CONTENT_RANGE, "bytes 2-5/10")
-                            .header(header::CONTENT_LENGTH, "4")
-                            .header(header::ACCEPT_RANGES, "bytes")
-                            .body(Body::from("2345"))
-                            .expect("valid upstream response")
+                            .header(header::ACCEPT_RANGES, "bytes");
+                        if chunked {
+                            let stream = futures_util::stream::once(async {
+                                Ok::<_, std::io::Error>("2345")
+                            });
+                            response.body(Body::from_stream(stream))
+                        } else {
+                            response
+                                .header(header::CONTENT_LENGTH, "4")
+                                .body(Body::from("2345"))
+                        }
+                        .expect("valid upstream response")
                     }
                 }),
             )
@@ -283,6 +303,10 @@ mod tests {
             .await
             .expect("request proxied media");
         assert_eq!(response.status(), reqwest::StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            response.content_length(),
+            if chunked { None } else { Some(4) }
+        );
         assert_eq!(
             response
                 .headers()
