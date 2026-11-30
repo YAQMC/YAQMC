@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
-import { pluginSettingsGet, pluginSettingsSet } from '../application/plugin-runtime';
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  pluginSettingVariables,
+  pluginSettingsGet,
+  pluginSettingsSet,
+} from '../application/plugin-runtime';
 import { getYaqmcClient } from '../application/yaqmc-runtime';
+
+type SettingsOption = string | { value: string; label?: string };
 
 interface SettingsField {
   id: string;
@@ -11,15 +18,47 @@ interface SettingsField {
   min?: number;
   max?: number;
   step?: number;
-  options?: Array<string | { value: string; label?: string }>;
+  options?: SettingsOption[];
+  group?: string;
+  /** Fields whose value applies, in order, while this one has none of its own. */
+  inherits?: string[];
+  /** Render a replayable sample that plugin CSS animates (`[data-yaqmc-setting-preview]`). */
+  preview?: boolean;
+}
+
+interface SettingsGroup {
+  id: string;
+  label?: string;
+  description?: string;
+  collapsed?: boolean;
+}
+
+const optionValue = (option: SettingsOption) =>
+  typeof option === 'string' ? option : option.value;
+const optionLabel = (option: SettingsOption) =>
+  typeof option === 'string' ? option : (option.label ?? option.value);
+
+/** The value in effect for `field` and the field that supplied it (own value, inherited, or a default). */
+function resolveSetting(
+  field: SettingsField,
+  byId: ReadonlyMap<string, SettingsField>,
+  values: Record<string, unknown>,
+): { value: unknown; source: SettingsField | null } {
+  const chain = [field, ...(field.inherits ?? []).flatMap((id) => byId.get(id) ?? [])];
+  const set = chain.find((candidate) => values[candidate.id] !== undefined);
+  if (set) return { value: values[set.id], source: set };
+  const fallback = chain.find((candidate) => candidate.default !== undefined);
+  return { value: fallback?.default, source: fallback ?? null };
 }
 
 export function PluginSettingsForm({ pluginId, schema }: { pluginId: string; schema: unknown }) {
-  const fields = Array.isArray((schema as { fields?: SettingsField[] } | null)?.fields)
-    ? ((schema as { fields: SettingsField[] }).fields ?? [])
-    : [];
+  const { t } = useTranslation('settings', { keyPrefix: 'plugins.center' });
+  const shape = (schema ?? {}) as { fields?: SettingsField[]; groups?: SettingsGroup[] };
+  const fields = Array.isArray(shape.fields) ? shape.fields : [];
+  const groups = Array.isArray(shape.groups) ? shape.groups : [];
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [error, setError] = useState<string | null>(null);
+  const [replays, setReplays] = useState<Record<string, number>>({});
 
   useEffect(() => {
     let active = true;
@@ -47,6 +86,9 @@ export function PluginSettingsForm({ pluginId, schema }: { pluginId: string; sch
 
   if (fields.length === 0) return null;
 
+  const byId = new Map(fields.map((field) => [field.id, field]));
+  const groupLabel = new Map(groups.map((group) => [group.id, group.label ?? group.id]));
+
   const commit = async (id: string, value: unknown) => {
     setError(null);
     try {
@@ -57,6 +99,232 @@ export function PluginSettingsForm({ pluginId, schema }: { pluginId: string; sch
     }
   };
 
+  const describeValue = (field: SettingsField, value: unknown) => {
+    const option = field.options?.find((candidate) => optionValue(candidate) === value);
+    return option ? optionLabel(option) : String(value ?? '—');
+  };
+  const describeField = (field: SettingsField) => {
+    const label = field.label ?? field.id;
+    const group = field.group ? groupLabel.get(field.group) : undefined;
+    return group ? `${group} › ${label}` : label;
+  };
+
+  const renderPlain = (field: SettingsField) => {
+    const value = values[field.id] ?? field.default;
+    const label = field.label ?? field.id;
+    if (field.type === 'boolean') {
+      return (
+        <label key={field.id} className="settings-row">
+          <span>{label}</span>
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(event) => void commit(field.id, event.target.checked)}
+          />
+        </label>
+      );
+    }
+    if (field.type === 'color') {
+      return (
+        <label key={field.id} className="settings-row">
+          <span>{label}</span>
+          <input
+            type="color"
+            value={typeof value === 'string' ? value : '#ffffff'}
+            onChange={(event) => void commit(field.id, event.target.value.toUpperCase())}
+          />
+        </label>
+      );
+    }
+    if (field.type === 'select') {
+      return (
+        <label key={field.id} className="settings-row">
+          <span>{label}</span>
+          <select
+            value={typeof value === 'string' ? value : ''}
+            onChange={(event) => void commit(field.id, event.target.value)}
+          >
+            {(field.options ?? []).map((option) => (
+              <option key={optionValue(option)} value={optionValue(option)}>
+                {optionLabel(option)}
+              </option>
+            ))}
+          </select>
+        </label>
+      );
+    }
+    if (field.type === 'multiselect') {
+      const selected = Array.isArray(value) ? value.map(String) : [];
+      return (
+        <fieldset key={field.id} className="plugin-settings">
+          <legend>{label}</legend>
+          {(field.options ?? []).map((option) => {
+            const current = optionValue(option);
+            return (
+              <label key={current}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(current)}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? [...selected, current]
+                      : selected.filter((item) => item !== current);
+                    void commit(field.id, next);
+                  }}
+                />
+                {optionLabel(option)}
+              </label>
+            );
+          })}
+        </fieldset>
+      );
+    }
+    if (field.type === 'slider' || field.type === 'number') {
+      return (
+        <label key={field.id} className="settings-row">
+          <span>{label}</span>
+          <input
+            type={field.type === 'slider' ? 'range' : 'number'}
+            min={field.min}
+            max={field.max}
+            step={field.step ?? 1}
+            value={typeof value === 'number' ? value : Number(value ?? 0)}
+            onChange={(event) => void commit(field.id, Number(event.target.value))}
+          />
+        </label>
+      );
+    }
+    return (
+      <label key={field.id} className="settings-row">
+        <span>{label}</span>
+        <input
+          type={field.type === 'password' ? 'password' : 'text'}
+          value={typeof value === 'string' ? value : ''}
+          autoComplete="off"
+          onBlur={(event) => void commit(field.id, event.target.value)}
+          onChange={(event) =>
+            setValues((current) => ({ ...current, [field.id]: event.target.value }))
+          }
+        />
+      </label>
+    );
+  };
+
+  /** Select/number rows that can inherit, show where their value comes from, reset, and preview. */
+  const renderRule = (field: SettingsField) => {
+    const inherits = Array.isArray(field.inherits) && field.inherits.length > 0;
+    const own = values[field.id];
+    const { value, source } = resolveSetting(field, byId, values);
+    const controlId = `plugin-setting-${pluginId}-${field.id}`;
+    const sourceId = `${controlId}-source`;
+    const shown = describeValue(field, value);
+    let sourceText: string | null = null;
+    if (inherits) {
+      sourceText =
+        own !== undefined
+          ? t('settingSetHere')
+          : source
+            ? t('settingInheritedFrom', { value: shown, source: describeField(source) })
+            : t('settingDefault', { value: shown });
+    }
+    const control =
+      field.type === 'select' ? (
+        <select
+          id={controlId}
+          aria-describedby={sourceText ? sourceId : undefined}
+          value={own === undefined && inherits ? '' : String(own ?? value ?? '')}
+          onChange={(event) =>
+            void commit(field.id, event.target.value === '' && inherits ? null : event.target.value)
+          }
+        >
+          {inherits && <option value="">{t('settingInherit', { value: shown })}</option>}
+          {(field.options ?? []).map((option) => (
+            <option key={optionValue(option)} value={optionValue(option)}>
+              {optionLabel(option)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          id={controlId}
+          type="number"
+          inputMode="numeric"
+          aria-describedby={sourceText ? sourceId : undefined}
+          min={field.min}
+          max={field.max}
+          step={field.step ?? 1}
+          placeholder={inherits ? String(value ?? '') : undefined}
+          value={typeof own === 'number' ? own : inherits ? '' : Number(value ?? 0)}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (raw === '' && inherits) void commit(field.id, null);
+            else if (raw !== '' && Number.isFinite(Number(raw))) void commit(field.id, Number(raw));
+          }}
+        />
+      );
+    const replay = replays[field.id] ?? 0;
+    return (
+      <div
+        key={field.id}
+        className="plugin-settings__field"
+        data-inherited={(inherits && own === undefined) || undefined}
+      >
+        <div className="plugin-settings__label">
+          <label htmlFor={controlId}>{field.label ?? field.id}</label>
+          {field.description && <small>{field.description}</small>}
+          {sourceText && (
+            <small id={sourceId} className="plugin-settings__source">
+              {sourceText}
+            </small>
+          )}
+        </div>
+        <div className="plugin-settings__control">{control}</div>
+        <div className="plugin-settings__tools">
+          {field.preview && (
+            <>
+              <span
+                key={`${replay}:${String(value)}`}
+                className="plugin-settings__preview"
+                data-yaqmc-setting-preview={field.id}
+                data-value={String(value ?? '')}
+                style={pluginSettingVariables(pluginId, values) as CSSProperties}
+                aria-hidden="true"
+              >
+                <span data-yaqmc-setting-preview-sample="" />
+              </span>
+              <button
+                type="button"
+                className="button button--quiet"
+                aria-label={t('settingReplayLabel', { field: describeField(field) })}
+                onClick={() => setReplays((current) => ({ ...current, [field.id]: replay + 1 }))}
+              >
+                {t('settingReplay')}
+              </button>
+            </>
+          )}
+          {inherits && (
+            <button
+              type="button"
+              className="button button--quiet"
+              disabled={own === undefined}
+              aria-label={t('settingResetLabel', { field: describeField(field) })}
+              onClick={() => void commit(field.id, null)}
+            >
+              {t('settingReset')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderField = (field: SettingsField): ReactNode =>
+    (field.type === 'select' || field.type === 'number') &&
+    (field.inherits || field.preview || field.group)
+      ? renderRule(field)
+      : renderPlain(field);
+
+  const ungrouped = fields.filter((field) => !field.group || !groupLabel.has(field.group));
   return (
     <div className="plugin-settings">
       {error && (
@@ -64,111 +332,26 @@ export function PluginSettingsForm({ pluginId, schema }: { pluginId: string; sch
           {error}
         </p>
       )}
-      {fields.map((field) => {
-        const value = values[field.id] ?? field.default;
-        const label = field.label ?? field.id;
-        if (field.type === 'boolean') {
-          return (
-            <label key={field.id} className="settings-row">
-              <span>{label}</span>
-              <input
-                type="checkbox"
-                checked={value === true}
-                onChange={(event) => void commit(field.id, event.target.checked)}
-              />
-            </label>
-          );
-        }
-        if (field.type === 'color') {
-          return (
-            <label key={field.id} className="settings-row">
-              <span>{label}</span>
-              <input
-                type="color"
-                value={typeof value === 'string' ? value : '#ffffff'}
-                onChange={(event) => void commit(field.id, event.target.value.toUpperCase())}
-              />
-            </label>
-          );
-        }
-        if (field.type === 'select') {
-          const options = field.options ?? [];
-          return (
-            <label key={field.id} className="settings-row">
-              <span>{label}</span>
-              <select
-                value={typeof value === 'string' ? value : ''}
-                onChange={(event) => void commit(field.id, event.target.value)}
-              >
-                {options.map((option) => {
-                  const optionValue = typeof option === 'string' ? option : option.value;
-                  const optionLabel =
-                    typeof option === 'string' ? option : (option.label ?? option.value);
-                  return (
-                    <option key={optionValue} value={optionValue}>
-                      {optionLabel}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          );
-        }
-        if (field.type === 'multiselect') {
-          const selected = Array.isArray(value) ? value.map(String) : [];
-          const options = field.options ?? [];
-          return (
-            <fieldset key={field.id} className="plugin-settings">
-              <legend>{label}</legend>
-              {options.map((option) => {
-                const optionValue = typeof option === 'string' ? option : option.value;
-                return (
-                  <label key={optionValue}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(optionValue)}
-                      onChange={(event) => {
-                        const next = event.target.checked
-                          ? [...selected, optionValue]
-                          : selected.filter((item) => item !== optionValue);
-                        void commit(field.id, next);
-                      }}
-                    />
-                    {typeof option === 'string' ? option : (option.label ?? option.value)}
-                  </label>
-                );
-              })}
-            </fieldset>
-          );
-        }
-        if (field.type === 'slider' || field.type === 'number') {
-          return (
-            <label key={field.id} className="settings-row">
-              <span>{label}</span>
-              <input
-                type={field.type === 'slider' ? 'range' : 'number'}
-                min={field.min}
-                max={field.max}
-                step={field.step ?? 1}
-                value={typeof value === 'number' ? value : Number(value ?? 0)}
-                onChange={(event) => void commit(field.id, Number(event.target.value))}
-              />
-            </label>
-          );
-        }
+      {ungrouped.map(renderField)}
+      {groups.map((group) => {
+        const members = fields.filter((field) => field.group === group.id);
+        if (members.length === 0) return <Fragment key={group.id} />;
+        const overrides = members.filter(
+          (field) => field.inherits && values[field.id] !== undefined,
+        ).length;
         return (
-          <label key={field.id} className="settings-row">
-            <span>{label}</span>
-            <input
-              type={field.type === 'password' ? 'password' : 'text'}
-              value={typeof value === 'string' ? value : ''}
-              autoComplete="off"
-              onBlur={(event) => void commit(field.id, event.target.value)}
-              onChange={(event) =>
-                setValues((current) => ({ ...current, [field.id]: event.target.value }))
-              }
-            />
-          </label>
+          <details key={group.id} className="plugin-settings__group" open={!group.collapsed}>
+            <summary>
+              <span>{group.label ?? group.id}</span>
+              {overrides > 0 && (
+                <small className="plugin-settings__badge">
+                  {t('settingOverrides', { count: overrides })}
+                </small>
+              )}
+            </summary>
+            {group.description && <p className="plugin-settings__hint">{group.description}</p>}
+            {members.map(renderField)}
+          </details>
         );
       })}
     </div>

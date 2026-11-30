@@ -344,14 +344,21 @@ function LyricsPanelStage({
     if (!stageElement) return;
     const settle = (event: AnimationEvent) => {
       if (event.target !== stageElement) return;
+      // A style plugin may replace the stage keyframes: whichever animation runs on the stage
+      // element ends the current enter/exit once none of its animations is still running.
+      if (stageElement.getAnimations?.().some((animation) => animation.playState === 'running'))
+        return;
       const raw = stageElement.dataset.stageGeneration;
       const generation = raw === undefined ? undefined : Number(raw);
+      const stageName =
+        stageElement.dataset.stage === 'entering'
+          ? LYRICS_STAGE_ENTER_ANIMATION
+          : stageElement.dataset.stage === 'exiting'
+            ? LYRICS_STAGE_EXIT_ANIMATION
+            : event.animationName;
       useLyricsStageStore
         .getState()
-        .notifyTransitionFinished(
-          event.animationName,
-          Number.isFinite(generation) ? generation : undefined,
-        );
+        .notifyTransitionFinished(stageName, Number.isFinite(generation) ? generation : undefined);
     };
     stageElement.addEventListener('animationend', settle);
     return () => stageElement.removeEventListener('animationend', settle);
@@ -400,7 +407,11 @@ function LyricsPanelStage({
     const frames: number[] = [];
     const arm = () => {
       node.dataset.stageArmed = '';
-      timer = window.setTimeout(finish, LYRICS_STAGE_TRANSITION_MS - elapsed + 80);
+      // A zero-length stage animation (e.g. a plugin's `animation: none`) may never fire animationend.
+      const durationMs = cssAnimationEndMs(getComputedStyle(node)) ?? LYRICS_STAGE_TRANSITION_MS;
+      if (durationMs === 0) return finish();
+      useLyricsStageStore.setState({ transitionMs: durationMs });
+      timer = window.setTimeout(finish, durationMs - elapsed + 80);
     };
     if (stageState === 'entering' && hiddenFraction === null) {
       // A fresh enter mounts the whole scene. Hold it offscreen for two frames so mount effects,
@@ -470,6 +481,7 @@ function LyricsPanelStage({
     <section
       ref={stage}
       className="lyrics-stage"
+      data-yaqmc="lyrics-stage"
       style={style}
       aria-label={t('region')}
       data-stage={stageState}
@@ -569,11 +581,28 @@ function LyricsPanelStage({
   );
 }
 
+/** Longest delay + duration among the element's CSS animations, in ms. */
+function cssAnimationEndMs(style: CSSStyleDeclaration): number | null {
+  // `auto` is the initial duration of time-based animations, i.e. 0s.
+  const ms = (value: string) =>
+    value.trim() === 'auto'
+      ? 0
+      : value.trim().endsWith('ms')
+        ? parseFloat(value)
+        : parseFloat(value) * 1000;
+  const durations = style.animationDuration.split(',').map(ms);
+  const delays = style.animationDelay.split(',').map(ms);
+  const ends = durations.map((duration, index) => duration + Math.max(0, delays[index] || 0));
+  const longest = Math.max(...ends.filter(Number.isFinite));
+  return Number.isFinite(longest) ? longest : null;
+}
+
 function stageHiddenFraction(node: HTMLElement): number | null {
   const height = node.offsetHeight;
   if (height <= 0) return null;
   const transform = getComputedStyle(node).transform;
-  if (!transform || transform === 'none') return 0;
+  if (!transform || transform === 'none')
+    return getComputedStyle(node).animationName.startsWith('lyrics-stage-') ? 0 : null;
   try {
     return Math.min(1, Math.max(0, new DOMMatrixReadOnly(transform).m42 / height));
   } catch {

@@ -130,6 +130,9 @@ pub struct ActivePluginResources {
     pub scripts: Vec<ActiveScriptResource>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub song_badges: Vec<ActiveSongBadge>,
+    /// Public settings of active style plugins whose schema opts into `cssVariables`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub style_settings: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1672,9 +1675,11 @@ impl ExtensionHost {
                 scenes: Vec::new(),
                 scripts: Vec::new(),
                 song_badges: Vec::new(),
+                style_settings: BTreeMap::new(),
             };
         }
         let mut styles = Vec::new();
+        let mut style_settings = BTreeMap::new();
         let mut seen_styles = HashSet::new();
         for id in inner.host.style_order.iter().chain(inner.records.keys()) {
             if !seen_styles.insert(id.clone()) {
@@ -1698,6 +1703,24 @@ impl ExtensionHost {
                     plugin_id: id.clone(),
                     css,
                 });
+            }
+            if let Some(schema) = manifest.settings_schema.as_ref().filter(|schema| {
+                !manifest.entrypoints.styles.is_empty()
+                    && schema
+                        .get("cssVariables")
+                        .and_then(serde_json::Value::as_bool)
+                        == Some(true)
+            }) {
+                if let Ok(fields) = crate::plugin::settings::parse_settings_fields(schema) {
+                    let stored =
+                        inner.settings.get(id).cloned().unwrap_or_else(|| {
+                            crate::plugin::settings::defaults_from_schema(schema)
+                        });
+                    style_settings.insert(
+                        id.clone(),
+                        crate::plugin::settings::public_settings(&fields, &stored),
+                    );
+                }
             }
         }
         let mut scenes = Vec::new();
@@ -1770,6 +1793,7 @@ impl ExtensionHost {
             scenes,
             scripts,
             song_badges,
+            style_settings,
         }
     }
 
@@ -3268,6 +3292,41 @@ mod tests {
         assert_eq!(host.active_resources().song_badges.len(), 1);
         host.uninstall(id, false).unwrap();
         assert!(host.active_resources().song_badges.is_empty());
+    }
+
+    #[test]
+    fn style_settings_are_exposed_only_for_opted_in_active_styles() {
+        let root = tempfile::tempdir().unwrap();
+        let host = ExtensionHost::open(root.path().to_path_buf()).unwrap();
+        let id = "dev.example.motion";
+        let mut package = style_inspection(id);
+        package.manifest.settings_schema = Some(serde_json::json!({
+            "cssVariables": true,
+            "fields": [
+                { "id": "preset", "type": "select", "default": "fade", "options": ["fade", "none"] },
+                { "id": "menu", "type": "select", "inherits": ["preset"], "options": ["fade", "none"] }
+            ]
+        }));
+        package
+            .files
+            .iter_mut()
+            .find(|file| file.path == "manifest.json")
+            .unwrap()
+            .bytes = serde_json::to_vec(&package.manifest).unwrap();
+        host.install_inspection(package, true, &[], "test").unwrap();
+        assert_eq!(
+            host.active_resources().style_settings.get(id),
+            Some(&serde_json::json!({ "preset": "fade" }))
+        );
+        let mut patch = serde_json::Map::new();
+        patch.insert("menu".into(), serde_json::json!("none"));
+        host.settings_set(id, patch).unwrap();
+        assert_eq!(
+            host.active_resources().style_settings.get(id),
+            Some(&serde_json::json!({ "preset": "fade", "menu": "none" }))
+        );
+        host.set_enabled(id, false).unwrap();
+        assert!(host.active_resources().style_settings.is_empty());
     }
 
     fn scene_inspection(id: &str) -> PackageInspection {

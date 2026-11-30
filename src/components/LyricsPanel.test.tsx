@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultPreferences, usePreferencesStore } from '../application/preferences';
 import { initialPlayerState, usePlayerStore } from '../application/player-store';
-import { resetLyricsStageForTests } from '../application/lyrics-stage-machine';
+import { resetLyricsStageForTests, useLyricsStageStore } from '../application/lyrics-stage-machine';
 import { useLyricsStore } from '../application/lyrics-store';
 import type { LyricDocument } from '../domain/music';
 import { allSongs, lyricsBySong } from '../providers/fake/fixtures';
@@ -232,6 +232,18 @@ describe('LyricsPanel', () => {
     expect(container.querySelectorAll('.lyrics-stage')).toHaveLength(1);
   });
 
+  it('settles plugin-replaced stage animations, and closes at once when they last 0s', () => {
+    const { container } = render(<LyricsPanel {...props()} />);
+    const stage = container.querySelector<HTMLElement>('.lyrics-stage')!;
+    expect(stage).toHaveAttribute('data-yaqmc', 'lyrics-stage');
+    act(() => stage.dispatchEvent(stageAnimationEvent('animationend', 'plugin-fade')));
+    expect(stage).toHaveAttribute('data-stage', 'open');
+
+    stage.style.animationDuration = '0s';
+    act(() => useLyricsStageStore.getState().requestClose());
+    expect(useLyricsStageStore.getState().stage).toBe('closed');
+  });
+
   it('holds a fresh entrance offscreen until two frames have painted, then arms it', () => {
     const frames: FrameRequestCallback[] = [];
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -243,6 +255,7 @@ describe('LyricsPanel', () => {
 
     expect(stage).toHaveAttribute('data-stage', 'entering');
     expect(stage).not.toHaveAttribute('data-stage-armed');
+    stage.style.animationDuration = '500ms'; // jsdom does not compute the stylesheet's shorthand
     act(() => frames.splice(0).forEach((callback) => callback(16)));
     expect(stage).not.toHaveAttribute('data-stage-armed');
     act(() => frames.splice(0).forEach((callback) => callback(32)));

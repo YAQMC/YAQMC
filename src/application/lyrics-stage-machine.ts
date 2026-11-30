@@ -48,6 +48,8 @@ interface LyricsStageMachine {
   stage: LyricsStageState;
   generation: number;
   surfaceCount: number;
+  /** Length of the running enter/exit animation; plugin styles may change it. */
+  transitionMs: number;
   requestOpen: () => void;
   requestClose: () => void;
   notifyTransitionFinished: (animationName: string, generation?: number) => void;
@@ -67,6 +69,7 @@ export const useLyricsStageStore = create<LyricsStageMachine>((set, get) => ({
   stage: 'closed',
   generation: 0,
   surfaceCount: 0,
+  transitionMs: LYRICS_STAGE_TRANSITION_MS,
   requestOpen: () => {
     const { stage } = get();
     if (stage === 'open' || stage === 'entering') return;
@@ -105,7 +108,12 @@ export const useLyricsStageStore = create<LyricsStageMachine>((set, get) => ({
 }));
 
 export function resetLyricsStageForTests(): void {
-  useLyricsStageStore.setState({ stage: 'closed', generation: 0, surfaceCount: 0 });
+  useLyricsStageStore.setState({
+    stage: 'closed',
+    generation: 0,
+    surfaceCount: 0,
+    transitionMs: LYRICS_STAGE_TRANSITION_MS,
+  });
 }
 
 /**
@@ -114,7 +122,7 @@ export function resetLyricsStageForTests(): void {
  * it never tears down a stage the user has reopened.
  */
 export function waitForLyricsStageClosed(
-  timeoutMs = LYRICS_STAGE_TRANSITION_MS + 250,
+  timeoutMs = useLyricsStageStore.getState().transitionMs + 250,
 ): Promise<boolean> {
   const initial = useLyricsStageStore.getState().stage;
   if (initial === 'closed') return Promise.resolve(true);
