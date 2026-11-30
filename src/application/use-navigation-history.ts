@@ -5,6 +5,8 @@ import { runAfterLyricsClose } from './lyrics-presentation-actions';
 export interface NavigationHistory {
   entries: AppRoute[];
   index: number;
+  /** How the current entry was reached; exposed to styles as `html[data-yaqmc-nav]`. */
+  direction?: 'forward' | 'back';
 }
 
 const initialRoute: AppRoute = { page: 'home' };
@@ -35,6 +37,7 @@ export interface NavigationHistoryController {
   route: AppRoute;
   canGoBack: boolean;
   canGoForward: boolean;
+  direction: 'forward' | 'back';
   /** Live view for event handlers registered once (e.g. the Android back button). */
   historyRef: RefObject<NavigationHistory>;
   navigate: (route: AppRoute) => void;
@@ -61,6 +64,7 @@ export function useNavigationHistory(providerId: string): NavigationHistoryContr
           return {
             entries: [...current.entries.slice(0, current.index + 1), scopedRoute],
             index: current.index + 1,
+            direction: 'forward',
           };
         });
       });
@@ -70,16 +74,19 @@ export function useNavigationHistory(providerId: string): NavigationHistoryContr
 
   const goBack = useCallback(() => {
     void runAfterLyricsClose(() => {
-      setHistory((current) => ({ ...current, index: Math.max(0, current.index - 1) }));
+      setHistory((current) =>
+        current.index === 0 ? current : { ...current, index: current.index - 1, direction: 'back' },
+      );
     });
   }, []);
 
   const goForward = useCallback(() => {
     void runAfterLyricsClose(() => {
-      setHistory((current) => ({
-        ...current,
-        index: Math.min(current.entries.length - 1, current.index + 1),
-      }));
+      setHistory((current) =>
+        current.index >= current.entries.length - 1
+          ? current
+          : { ...current, index: current.index + 1, direction: 'forward' },
+      );
     });
   }, []);
 
@@ -87,6 +94,7 @@ export function useNavigationHistory(providerId: string): NavigationHistoryContr
     route: history.entries[history.index] ?? initialRoute,
     canGoBack: history.index > 0,
     canGoForward: history.index < history.entries.length - 1,
+    direction: history.direction ?? 'forward',
     historyRef,
     navigate,
     goBack,

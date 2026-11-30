@@ -1064,6 +1064,15 @@ export const enUS = {
         release: 'Release',
         notGranted: 'not granted',
         configuration: 'Configuration',
+        settingInherit: 'Inherit ({{value}})',
+        settingInheritedFrom: 'Inherited: {{value}} from {{source}}',
+        settingDefault: 'Default: {{value}}',
+        settingSetHere: 'Set here; overrides inherited rules',
+        settingReset: 'Reset',
+        settingResetLabel: 'Reset {{field}} to inherit',
+        settingReplay: 'Replay',
+        settingReplayLabel: 'Replay preview of {{field}}',
+        settingOverrides: 'Overrides: {{count}}',
       },
       store: {
         unavailable:

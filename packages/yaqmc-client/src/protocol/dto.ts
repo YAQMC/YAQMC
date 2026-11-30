@@ -1298,6 +1298,8 @@ export interface ActivePluginResources {
   scenes: ActiveSceneResource[];
   scripts: ActiveScriptResource[];
   songBadges?: ActiveSongBadge[];
+  /** Public settings of active style plugins whose settings schema sets `cssVariables: true`. */
+  styleSettings?: Record<string, Record<string, unknown>>;
 }
 
 export interface PluginInspectResult {

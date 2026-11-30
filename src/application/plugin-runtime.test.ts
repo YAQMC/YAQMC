@@ -261,3 +261,26 @@ describe('plugin runtime isolation', () => {
     expect(isPluginSceneMutationCurrent('plugin.b', 0)).toBe(false);
   });
 });
+
+describe('pluginSettingVariables', () => {
+  it('exposes only declaration-safe setting values under the plugin namespace', async () => {
+    const { pluginSettingVariables } = await import('./plugin-runtime');
+    expect(
+      pluginSettingVariables('dev.example.motion', {
+        preset: 'fade',
+        ms: 220,
+        on: true,
+        tint: '#AABBCC',
+        evil: 'red; } body { display: none',
+        url: 'url(x)',
+        list: ['a'],
+        'bad id': 'fade',
+      }),
+    ).toEqual({
+      '--yaqmc-setting-dev-example-motion--preset': 'fade',
+      '--yaqmc-setting-dev-example-motion--ms': '220',
+      '--yaqmc-setting-dev-example-motion--on': '1',
+      '--yaqmc-setting-dev-example-motion--tint': '#AABBCC',
+    });
+  });
+});

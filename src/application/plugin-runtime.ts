@@ -144,6 +144,8 @@ export interface ActivePluginResources {
   scenes: ActiveSceneResource[];
   scripts: ActiveScriptResource[];
   songBadges?: ActiveSongBadge[];
+  /** Public settings of active style plugins whose settings schema sets `cssVariables: true`. */
+  styleSettings?: Record<string, Record<string, unknown>>;
 }
 
 export interface PluginInspectResult {
@@ -654,15 +656,53 @@ function cssIdent(pluginId: string): string {
   return pluginId.replace(/[^a-z0-9-]+/gi, '-');
 }
 
-function applyStyleSheets(sheets: ActiveStyleSheet[]): void {
-  syncStyleNodes(
-    STYLE_ATTR,
-    sheets.map((sheet, index) => ({
+/**
+ * Settings of a `cssVariables` style plugin as `--yaqmc-setting-<plugin>--<field>` custom properties.
+ * Only values that cannot break out of a declaration are exposed: numbers, booleans (1/0), `#RRGGBB`
+ * colors and ident-like strings (select options). Unset fields stay undefined so CSS can fall back.
+ */
+export function pluginSettingVariables(
+  pluginId: string,
+  values: Record<string, unknown>,
+): Record<string, string> {
+  const variables: Record<string, string> = {};
+  for (const [field, value] of Object.entries(values)) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(field)) continue;
+    let css: string | null = null;
+    if (typeof value === 'number' && Number.isFinite(value)) css = String(value);
+    else if (typeof value === 'boolean') css = value ? '1' : '0';
+    else if (typeof value === 'string' && /^(#[0-9A-Fa-f]{6}|[A-Za-z0-9_-]{1,64})$/.test(value))
+      css = value;
+    if (css !== null) variables[`--yaqmc-setting-${cssIdent(pluginId)}--${field}`] = css;
+  }
+  return variables;
+}
+
+function applyStyleSheets(
+  sheets: ActiveStyleSheet[],
+  settings: Record<string, Record<string, unknown>> = {},
+): void {
+  const layer = (pluginId: string, css: string) =>
+    `@layer yaqmc-plugin-style.${cssIdent(pluginId)} {\n${css}\n}`;
+  syncStyleNodes(STYLE_ATTR, [
+    ...Object.entries(settings)
+      .filter(([pluginId]) => sheets.some((sheet) => sheet.pluginId === pluginId))
+      .map(([pluginId, values]) => ({
+        id: pluginId,
+        key: `${pluginId}:settings`,
+        css: layer(
+          pluginId,
+          `:root {\n${Object.entries(pluginSettingVariables(pluginId, values ?? {}))
+            .map(([name, value]) => `  ${name}: ${value};`)
+            .join('\n')}\n}`,
+        ),
+      })),
+    ...sheets.map((sheet, index) => ({
       id: sheet.pluginId,
       key: `${sheet.pluginId}:${index}`,
-      css: `@layer yaqmc-plugin-style.${cssIdent(sheet.pluginId)} {\n${sheet.css}\n}`,
+      css: layer(sheet.pluginId, sheet.css),
     })),
-  );
+  ]);
 }
 
 function applySceneSheets(scenes: ActiveSceneResource[]): void {
@@ -1244,10 +1284,14 @@ export async function pluginSettingsGet(id: string): Promise<Record<string, unkn
   return client.invoke('plugin_settings_get', { id });
 }
 
+/** Settings writes whose `plugin://changed` echo only needs a resource re-sync (plugin id → expiry). */
+const settingsWrites = new Map<string, number>();
+
 export async function pluginSettingsSet(
   id: string,
   values: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+  settingsWrites.set(id, Date.now() + 5_000);
   const next = await client.invoke('plugin_settings_set', {
     request: { id, values },
   });
@@ -1307,6 +1351,7 @@ async function applyPluginResourcesSnapshot(
   if (resources.safeMode) stopScripts();
   applyStyleSheets(
     resources.safeMode ? [] : resources.styles.filter((s) => !quiescingPlugins.has(s.pluginId)),
+    resources.styleSettings,
   );
   applySceneSheets(
     resources.safeMode ? [] : resources.scenes.filter((s) => !quiescingPlugins.has(s.pluginId)),
@@ -1613,7 +1658,12 @@ export function usePluginHost(): void {
       });
     };
     const unlisten = client.on('plugin://changed', ({ pluginId, updateOperationId }) => {
-      if (updateOperationId) {
+      // A settings write of a plugin without a worker changes nothing but its CSS variables:
+      // re-sync in place instead of dropping its styles, which would replay every animation.
+      const settingsOnly =
+        (settingsWrites.get(pluginId) ?? 0) > Date.now() && !workers.has(pluginId);
+      settingsWrites.delete(pluginId);
+      if (updateOperationId || settingsOnly) {
         refresh();
         return;
       }
