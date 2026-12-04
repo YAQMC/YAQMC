@@ -1,5 +1,5 @@
 import { FocusTrackContext } from './application/navigation-context';
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useCatalog } from './application/use-catalog';
 import { useTheme } from './application/use-theme';
 import { NavigationProvider } from './application/navigation-context';
@@ -67,8 +67,18 @@ export default function App() {
   const fullscreenError = useLyricsPresentationStore((state) => state.error);
   const syncFullscreen = useLyricsPresentationStore((state) => state.sync);
   const previousLyricsOpen = useRef(lyricsOpen);
-  const { route, canGoBack, canGoForward, historyRef, navigate, goBack, goForward } =
+  const { route, canGoBack, canGoForward, direction, historyRef, navigate, goBack, goForward } =
     useNavigationHistory(provider.id);
+
+  // Stable style hooks (Plugin Style API): the current route page, how it was reached, and whether
+  // the lyrics surface covers it. On <html> so portaled menus and dialogs can match them too.
+  useLayoutEffect(() => {
+    const root = document.documentElement.dataset;
+    root.yaqmcPage = route.page;
+    root.yaqmcNav = direction;
+    if (lyricsSurfaceVisible) root.yaqmcLyrics = '';
+    else delete root.yaqmcLyrics;
+  }, [route, direction, lyricsSurfaceVisible]);
 
   const toggleLyricsFullscreen = useCallback(() => {
     const presentation = useLyricsPresentationStore.getState();
@@ -190,6 +200,7 @@ export default function App() {
             />
             <main
               className="main-content"
+              data-yaqmc="page"
               key={
                 route.page +
                 ('id' in route

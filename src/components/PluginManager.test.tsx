@@ -255,6 +255,55 @@ describe('PluginManager', () => {
     expect(pluginSettingsSet).toHaveBeenCalledWith(providerPlugin.id, { delay: 3.5 });
   });
 
+  it('preserves translated groups and inherited settings when opening plugin configuration', async () => {
+    await i18n.changeLanguage('zh-CN');
+    const options = [
+      { value: 'fade', label: 'Fade' },
+      { value: 'none', label: 'None' },
+    ];
+    vi.mocked(listPlugins).mockResolvedValue([
+      {
+        ...providerPlugin,
+        settingsSchema: {
+          groups: [{ id: 'motion', label: 'Motion' }],
+          fields: [
+            {
+              id: 'preset',
+              type: 'select',
+              label: 'Preset',
+              group: 'motion',
+              default: 'fade',
+              options,
+            },
+            {
+              id: 'page',
+              type: 'select',
+              label: 'Page',
+              group: 'motion',
+              inherits: ['preset'],
+              options,
+            },
+          ],
+          i18n: {
+            'zh-CN': { Motion: '动效', Preset: '默认', Page: '页面', Fade: '淡入', None: '无' },
+          },
+        },
+      },
+    ]);
+    vi.mocked(pluginSettingsGet).mockResolvedValue({ preset: 'fade' });
+    vi.mocked(pluginSettingsSet).mockResolvedValue({ preset: 'fade', page: 'none' });
+    render(<PluginManager />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置' }));
+    const settings = within(await screen.findByRole('region', { name: '配置' }));
+    expect(await settings.findByText('继承：淡入，来自 动效 › 默认')).toBeVisible();
+    const page = settings.getByRole('combobox', { name: '页面' });
+    expect(within(page).getByRole('option', { name: '无' })).toHaveValue('none');
+    fireEvent.change(page, { target: { value: 'none' } });
+    await waitFor(() =>
+      expect(pluginSettingsSet).toHaveBeenCalledWith(providerPlugin.id, { page: 'none' }),
+    );
+  });
+
   it('does not clear a stored password when tabbing through the form', async () => {
     vi.mocked(listPlugins).mockResolvedValue([
       {

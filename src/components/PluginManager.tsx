@@ -649,7 +649,11 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
               </p>
             )}
             {fields.length > 0 && (
-              <PluginSettingsForm key={details.id} pluginId={details.id} fields={fields} />
+              <PluginSettingsForm
+                key={details.id}
+                pluginId={details.id}
+                schema={details.settingsSchema}
+              />
             )}
             <dl className="plugin-details__facts">
               <dt>{t('center.pluginId')}</dt>
