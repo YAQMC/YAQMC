@@ -8,6 +8,16 @@ import type {
 import { applyPrimaryPlaybackMode, type PrimaryPlaybackMode } from './playback-mode';
 import { dispatchPlayerCommand } from './player-command-adapter';
 import type { ContinuationKind } from '@yaqmc/client';
+import type { PlaybackOrigin } from './navigation';
+
+let pendingOrigin: { tracks: Song[]; origin: PlaybackOrigin } | null = null;
+export function bindPlaybackOrigin(tracks: Song[], entries: QueueEntry[]) {
+  if (pendingOrigin?.tracks !== tracks) return;
+  usePlayerStore.setState({
+    playbackOrigin: { ...pendingOrigin.origin, entries: new Set(entries.map((entry) => entry.id)) },
+  });
+  pendingOrigin = null;
+}
 
 export type RepeatMode = 'off' | 'all' | 'one';
 export type PlaybackOrder = 'sequential' | 'shuffle';
@@ -33,6 +43,8 @@ export interface PlaybackFailure {
 }
 
 export interface PlayerState {
+  playbackOrigin: (PlaybackOrigin & { entries: Set<string> }) | null;
+  previewSleepTimer: { deadline: number; finish: boolean } | null;
   queue: Song[];
   queueEntries: QueueEntry[];
   currentIndex: number;
@@ -70,7 +82,12 @@ export interface PlayerState {
 
 interface PlayerActions {
   hydrateQueue: (tracks: Song[]) => void;
-  playTracks: (tracks: Song[], startAtId?: EntityId, shuffle?: boolean) => void;
+  playTracks: (
+    tracks: Song[],
+    startAtId?: EntityId,
+    shuffle?: boolean,
+    origin?: PlaybackOrigin,
+  ) => void;
   startContinuation: (
     providerId: string,
     kind: ContinuationKind,
@@ -142,6 +159,8 @@ export interface AuthoritativePlayerSnapshot {
 }
 
 export const initialPlayerState: PlayerState = {
+  playbackOrigin: null,
+  previewSleepTimer: null,
   queue: [],
   queueEntries: [],
   currentIndex: -1,
@@ -269,6 +288,12 @@ function fallbackOrderState(
 function sameTrack(previous: Song, incoming: Song | undefined): boolean {
   return (
     previous.id === incoming?.id &&
+    (previous.unavailableQualities?.length ?? 0) ===
+      (incoming?.unavailableQualities?.length ?? 0) &&
+    (previous.unavailableQualities?.every((quality) =>
+      incoming?.unavailableQualities?.includes(quality),
+    ) ??
+      true) &&
     previous.provider?.providerId === incoming?.provider?.providerId &&
     previous.provider?.originProviderId === incoming?.provider?.originProviderId
   );
@@ -402,13 +427,15 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       };
     }),
 
-  playTracks: (tracks, startAtId, shuffle) => {
+  playTracks: (tracks, startAtId, shuffle, origin) => {
     const playable = tracks.filter((track) => track.availability.status !== 'unavailable');
     if (playable.length === 0) return;
+    pendingOrigin = origin ? { tracks: playable, origin } : null;
     if (dispatchPlayerCommand({ type: 'playTracks', tracks: playable, startAtId, shuffle })) return;
     const requestedIndex = startAtId ? playable.findIndex((track) => track.id === startAtId) : 0;
     const currentIndex = requestedIndex >= 0 ? requestedIndex : 0;
     const queueEntries = entriesForTracks(playable);
+    bindPlaybackOrigin(playable, queueEntries);
     const currentQueueEntryId = queueEntries[currentIndex]?.id ?? null;
     const playbackOrder =
       shuffle === undefined ? get().playbackOrder : shuffle ? 'shuffle' : 'sequential';
@@ -655,10 +682,20 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   tick: (elapsedMs) =>
     set((state) => {
+      const timerDue = state.previewSleepTimer && Date.now() >= state.previewSleepTimer.deadline;
+      if (timerDue && !state.isPlaying) return { previewSleepTimer: null };
       if (state.isScrubbing || !state.isPlaying || state.currentIndex < 0) return state;
       const current = state.queue[state.currentIndex];
       if (!current) return state;
       const nextPosition = state.positionMs + elapsedMs;
+      if (timerDue && (!state.previewSleepTimer?.finish || nextPosition >= current.durationMs))
+        return {
+          previewSleepTimer: null,
+          isPlaying: false,
+          playbackState: 'paused',
+          positionMs: Math.min(nextPosition, current.durationMs),
+          observedAtMs: performance.now(),
+        };
       if (nextPosition < current.durationMs) {
         return { positionMs: nextPosition, observedAtMs: performance.now() };
       }

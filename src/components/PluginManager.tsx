@@ -31,7 +31,7 @@ import { storeSourceRepository } from '../application/plugin-store';
 import { getYaqmcClient } from '../application/yaqmc-runtime';
 import { openExternalUrl } from '../application/external-links';
 import { PluginDialog } from './PluginDialog';
-import { PluginSettingsForm } from './PluginSettingsForm';
+import { PluginSettingsForm, type PluginSettingsField } from './PluginSettingsForm';
 import { PluginUpdatePanel } from './PluginUpdatePanel';
 import { Select } from './ui/Select';
 import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
@@ -96,6 +96,11 @@ function statusReason(plugin: PluginRecord, interruptedLabel: string): string | 
   return reason === 'plugin-activation-interrupted' ? interruptedLabel : reason;
 }
 
+function settingsFields(plugin: PluginRecord): PluginSettingsField[] {
+  const schema = plugin.settingsSchema as { fields?: PluginSettingsField[] } | undefined;
+  return Array.isArray(schema?.fields) ? schema.fields : [];
+}
+
 interface PluginManagerProps {
   /** Opens this plugin's details once it appears (e.g. after a store installation). */
   focusPluginId?: string | null;
@@ -122,6 +127,7 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
   const available = hasHostCapability('plugins');
   const android = isAndroidRuntime();
   const details = plugins.find((plugin) => plugin.id === detailsId) ?? null;
+  const fields = details ? settingsFields(details) : [];
   const enableReview = plugins.find((plugin) => plugin.id === enableReviewId) ?? null;
 
   const refresh = useCallback(async () => {
@@ -505,7 +511,9 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
                     className="button button--quiet"
                     onClick={() => setDetailsId(plugin.id)}
                   >
-                    {t('center.details')}
+                    {settingsFields(plugin).length > 0
+                      ? t('center.configuration')
+                      : t('center.details')}
                   </button>
                   <ActionMenu label={t('center.moreActions', { name: plugin.name })} size="small">
                     <ActionMenuItem disabled={busy} onClick={() => openUpdate(plugin)}>
@@ -640,6 +648,9 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
                 {statusReason(details, t('activationInterrupted'))}
               </p>
             )}
+            {fields.length > 0 && (
+              <PluginSettingsForm key={details.id} pluginId={details.id} fields={fields} />
+            )}
             <dl className="plugin-details__facts">
               <dt>{t('center.pluginId')}</dt>
               <dd>
@@ -730,16 +741,6 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
                 ))}
               </ul>
             )}
-            {details.settingsSchema ? (
-              <>
-                <h3>{t('center.configuration')}</h3>
-                <PluginSettingsForm
-                  key={details.id}
-                  pluginId={details.id}
-                  schema={details.settingsSchema}
-                />
-              </>
-            ) : null}
             <div className="plugin-review__actions">
               <button
                 type="button"

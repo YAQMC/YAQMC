@@ -113,6 +113,7 @@ Android 用户：
 - 支持自定义背景、字体和歌词样式。
 - 可从[示例插件](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/zh-CN/plugin-examples.md)安装本地 `*.yaqmc-plugin`：旧版样式/歌词场景/隔离脚本，以及受 Wasmtime
   能力沙箱约束的 API v3 音乐平台 Component。全部默认不启用，当前均为未验证发行方的本地旁加载包。
+- 在「插件 → 插件管理」中，点已安装插件卡片上的「配置」即可调整它提供的选项；没有可配置项的插件只显示「详情」入口。
 
 ## 第一次使用
 

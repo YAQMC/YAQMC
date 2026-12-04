@@ -44,6 +44,13 @@ use std::{
 use tokio::sync::Mutex;
 #[cfg(test)]
 use tokio::sync::Notify;
+pub use yaqmc_provider_api::{
+    AccountCapabilities, AccountPlaylistReference, AccountProfile, CollectPlaylistRequest,
+    CreatePlaylistRequest, DeletePlaylistRequest, EntitlementFeature, EntitlementRestriction,
+    EntitlementRestrictionReason, FavoriteMutationRequest, FavoriteMutationResult, MembershipState,
+    MutationStatus, Page, PlaylistCapabilities, PlaylistOwnership, PlaylistTrackMutationRequest,
+    ProviderErrorCode, RenamePlaylistRequest, SecondaryEntitlement,
+};
 use yaqmc_provider_api::{
     Artwork, AudioQuality, ProviderCacheMutation, ProviderStorage, ProviderStorageExt, Song,
 };
@@ -82,64 +89,12 @@ struct WriteBarrier {
     release: Notify,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Page<T> {
-    pub items: Vec<T>,
-    pub next_cursor: Option<String>,
-    pub total: Option<u64>,
-    pub fetched_at_ms: u64,
-    pub stale: bool,
-    pub auth_revision: u64,
+trait QqPlaylistReference {
+    fn stable_id(&self) -> Result<String, QQMusicError>;
+    fn generic_tid(&self) -> Result<&str, QQMusicError>;
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlaylistCapabilities {
-    pub can_add_tracks: bool,
-    pub can_remove_tracks: bool,
-    pub can_rename: bool,
-    pub can_delete: bool,
-    pub can_reorder: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum PlaylistOwnership {
-    Owned,
-    Collected,
-    Favorite,
-    System,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase"
-)]
-pub enum AccountPlaylistReference {
-    Owned {
-        tid: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        dir_id: Option<u64>,
-    },
-    Collected {
-        tid: String,
-    },
-    FavoriteSongs {
-        dir_id: u64,
-    },
-    SystemCollection {
-        dir_id: u64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        tid: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        collection_type: Option<String>,
-    },
-}
-
-impl AccountPlaylistReference {
+impl QqPlaylistReference for AccountPlaylistReference {
     fn stable_id(&self) -> Result<String, QQMusicError> {
         match self {
             Self::Owned { tid, .. } | Self::Collected { tid } => {
@@ -221,59 +176,6 @@ pub enum EntitlementTier {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum SecondaryEntitlement {
-    LuxuryGreenDiamond,
-    AnnualGreenDiamond,
-    AnnualLuxuryGreenDiamond,
-    Star,
-    AnnualStar,
-    EightPlatform,
-    TwelvePlatform,
-    Family,
-    Child,
-    Trial,
-    Couple,
-    AdFree,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum MembershipState {
-    Active,
-    Expired,
-    Inactive,
-    Unknown,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum EntitlementFeature {
-    Playback,
-    FavoriteWrite,
-    PlaylistWrite,
-    Quality,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum EntitlementRestrictionReason {
-    MembershipRequired,
-    RegionRestricted,
-    UpstreamRestricted,
-    Unknown,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EntitlementRestriction {
-    pub feature: EntitlementFeature,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quality: Option<AudioQuality>,
-    pub reason: EntitlementRestrictionReason,
-}
-
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountEntitlement {
@@ -285,25 +187,6 @@ pub struct AccountEntitlement {
     pub permitted_qualities: Vec<AudioQuality>,
     pub observed_maximum_quality: Option<AudioQuality>,
     pub restrictions: Vec<EntitlementRestriction>,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountProfile {
-    pub avatar_url: Option<String>,
-    pub nickname: String,
-    pub masked_identity: String,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountCapabilities {
-    pub qr_login: bool,
-    pub favorite_read: bool,
-    pub favorite_write: bool,
-    pub playlist_read: bool,
-    pub playlist_write: bool,
-    pub recent_history_read: bool,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -465,98 +348,14 @@ impl AccountSnapshot {
     }
 }
 
-impl PlaylistCapabilities {
-    pub(crate) fn read_only() -> Self {
-        Self {
-            can_add_tracks: false,
-            can_remove_tracks: false,
-            can_rename: false,
-            can_delete: false,
-            can_reorder: false,
-        }
+fn read_only_capabilities() -> PlaylistCapabilities {
+    PlaylistCapabilities {
+        can_add_tracks: false,
+        can_remove_tracks: false,
+        can_rename: false,
+        can_delete: false,
+        can_reorder: false,
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ProviderErrorCode {
-    Offline,
-    Timeout,
-    AuthenticationExpired,
-    AuthorizationRejected,
-    EntitlementUnavailable,
-    EntitlementUnknown,
-    ClientUnsupported,
-    RateLimited,
-    SchemaChanged,
-    SongUnavailable,
-    MalformedResponse,
-    Unavailable,
-    ProviderFailure,
-    Cancelled,
-    NotFound,
-    InvalidRequest,
-    UnsupportedOperation,
-    MutationInProgress,
-    StorageFailure,
-    InvalidPlaylistIdentifier,
-    UnsupportedAccountCollection,
-}
-
-impl ProviderErrorCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Offline => "offline",
-            Self::Timeout => "timeout",
-            Self::AuthenticationExpired => "authentication-expired",
-            Self::AuthorizationRejected => "authorization-rejected",
-            Self::EntitlementUnavailable => "entitlement-unavailable",
-            Self::EntitlementUnknown => "entitlement-unknown",
-            Self::ClientUnsupported => "client-unsupported",
-            Self::RateLimited => "rate-limited",
-            Self::SchemaChanged => "schema-changed",
-            Self::SongUnavailable => "song-unavailable",
-            Self::MalformedResponse => "malformed-response",
-            Self::Unavailable => "unavailable",
-            Self::ProviderFailure => "provider-failure",
-            Self::Cancelled => "cancelled",
-            Self::NotFound => "not-found",
-            Self::InvalidRequest => "invalid-request",
-            Self::UnsupportedOperation => "unsupported-operation",
-            Self::MutationInProgress => "mutation-in-progress",
-            Self::StorageFailure => "storage-failure",
-            Self::InvalidPlaylistIdentifier => "invalid-playlist-identifier",
-            Self::UnsupportedAccountCollection => "unsupported-account-collection",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum MutationStatus {
-    Applied,
-    Rejected,
-    Reconciled,
-    OutcomeUnknown,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FavoriteMutationRequest {
-    pub track_id: String,
-    pub favorite: bool,
-    pub client_operation_id: String,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FavoriteMutationResult {
-    pub client_operation_id: String,
-    pub status: MutationStatus,
-    pub track_id: String,
-    pub favorite: bool,
-    pub error_code: Option<ProviderErrorCode>,
-    pub auth_revision: u64,
 }
 
 #[derive(Default)]
@@ -622,36 +421,6 @@ impl MutationState {
         self.playlist_in_flight.clear();
         self.playlist_completed.clear();
     }
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreatePlaylistRequest {
-    pub title: String,
-    pub client_operation_id: String,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RenamePlaylistRequest {
-    pub playlist_id: String,
-    pub title: String,
-    pub client_operation_id: String,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlaylistTrackMutationRequest {
-    pub playlist_id: String,
-    pub track_id: String,
-    pub client_operation_id: String,
-}
-
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DeletePlaylistRequest {
-    pub playlist_id: String,
-    pub client_operation_id: String,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -3142,14 +2911,6 @@ impl QQMusicAccountService {
     }
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CollectPlaylistRequest {
-    pub playlist_id: String,
-    pub collected: bool,
-    pub client_operation_id: String,
-}
-
 fn provider_offset(cursor: &str) -> Result<u64, QQMusicError> {
     cursor
         .parse::<u64>()
@@ -3483,7 +3244,7 @@ fn normalize_playlist_value_with_ownership(
             can_reorder: false,
         }
     } else {
-        PlaylistCapabilities::read_only()
+        read_only_capabilities()
     };
     let artwork_src = raw
         .picture_url
@@ -4498,7 +4259,7 @@ mod tests {
                 tid: "SANITIZED_PLAYLIST_COLLECTED".to_owned(),
             }
         );
-        assert_eq!(playlist.capabilities, PlaylistCapabilities::read_only());
+        assert_eq!(playlist.capabilities, read_only_capabilities());
     }
 
     #[test]
@@ -5649,7 +5410,7 @@ mod tests {
                 variants: Vec::new(),
             },
             ownership: PlaylistOwnership::Collected,
-            capabilities: PlaylistCapabilities::read_only(),
+            capabilities: read_only_capabilities(),
             track_count: 0,
             updated_at_ms: None,
         };
@@ -5678,7 +5439,7 @@ mod tests {
                 variants: Vec::new(),
             },
             ownership: PlaylistOwnership::System,
-            capabilities: PlaylistCapabilities::read_only(),
+            capabilities: read_only_capabilities(),
             track_count: 0,
             updated_at_ms: None,
         };

@@ -64,8 +64,12 @@ export function ShortcutSettings() {
   };
   return (
     <section className="settings-section" aria-label={t('title')}>
-      <h2>{t('title')}</h2>
-      <p>{t('description')}</p>
+      <div className="settings-section__heading">
+        <div>
+          <h2>{t('title')}</h2>
+          <p>{t('description')}</p>
+        </div>
+      </div>
       <div className="settings-card">
         {rows.map((row) => (
           <div className="settings-row" key={row.key}>

@@ -217,6 +217,8 @@ export const MIGRATED_METHOD_NAMES = [
   'player_previous',
   'player_seek',
   'player_set_volume',
+  'player_set_sleep_timer',
+  'player_get_sleep_timer',
   'player_toggle_muted',
   'player_toggle_shuffle',
   'player_set_shuffle',
@@ -567,6 +569,8 @@ export type MethodParams = Exhaustive<{
   player_previous: void;
   player_seek: { positionMs: number };
   player_set_volume: { volume: number };
+  player_set_sleep_timer: { minutes: number | null; finishTrack: boolean };
+  player_get_sleep_timer: undefined;
   player_toggle_muted: void;
   player_toggle_shuffle: void;
   player_set_shuffle: { enabled: boolean };
@@ -812,6 +816,8 @@ export type MethodResult = Exhaustive<{
   player_previous: PlayerSnapshot;
   player_seek: PlayerSnapshot;
   player_set_volume: PlayerSnapshot;
+  player_set_sleep_timer: null;
+  player_get_sleep_timer: [number, boolean] | null;
   player_toggle_muted: PlayerSnapshot;
   player_toggle_shuffle: PlayerSnapshot;
   player_set_shuffle: PlayerSnapshot;

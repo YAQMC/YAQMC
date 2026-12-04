@@ -238,6 +238,7 @@ mod tests {
             quality: AudioQuality::Standard,
             availability: SongAvailability::Available,
             audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
             playback_capability: None,
             provider: Some(ProviderTrackReference {
                 provider_id: "plugin.missing".to_owned(),

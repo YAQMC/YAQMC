@@ -282,6 +282,7 @@ struct ActivePlayback {
 
 #[derive(Default)]
 struct PlayerCore {
+    sleep_timer: Option<(Instant, bool)>,
     queue: Vec<Song>,
     queue_entry_ids: Vec<String>,
     current_index: Option<usize>,
@@ -1133,6 +1134,31 @@ impl PlayerService {
         .await
     }
 
+    pub async fn set_sleep_timer(&self, minutes: Option<u16>, finish_track: bool) {
+        self.core.write().await.sleep_timer = minutes.map(|value| {
+            (
+                Instant::now() + Duration::from_secs(u64::from(value) * 60),
+                finish_track,
+            )
+        });
+        self.wake_clock();
+    }
+
+    pub async fn sleep_timer(&self) -> Option<(u64, bool)> {
+        self.core
+            .read()
+            .await
+            .sleep_timer
+            .map(|(deadline, finish)| {
+                (
+                    deadline
+                        .saturating_duration_since(Instant::now())
+                        .as_millis() as u64,
+                    finish,
+                )
+            })
+    }
+
     pub async fn set_volume(&self, volume: f64) -> Result<PlayerSnapshot, PlayerError> {
         if !(0.0..=1.0).contains(&volume) || !volume.is_finite() {
             return Err(PlayerError::InvalidVolume);
@@ -1631,13 +1657,6 @@ impl PlayerService {
         if generation != self.load_generation.load(Ordering::Acquire) {
             return Ok(self.snapshot().await);
         }
-        let buffering = {
-            let mut core = self.core.write().await;
-            core.playback_state = PlaybackState::Buffering;
-            self.stamped(core.snapshot())
-        };
-        self.publish("player.playback", &buffering);
-
         let mut failed_selection = resolved.selection.clone();
         let mut source_guard = resolved.epoch_guard.clone();
         let prepare = |source: ResolvedPlaybackSource| {
@@ -1652,6 +1671,18 @@ impl PlayerService {
                 _ => None,
             };
             async move {
+                let buffering = {
+                    let mut core = self.core.write().await;
+                    if generation != self.load_generation.load(Ordering::Acquire) {
+                        return Err(PlaybackSourceError::Cancelled);
+                    }
+                    source.epoch_guard.validate()?;
+                    core.source_selection = Some(source.selection.clone());
+                    core.playback_state = PlaybackState::Buffering;
+                    core.snapshot_revision = core.snapshot_revision.saturating_add(1);
+                    self.stamped(core.snapshot())
+                };
+                self.publish("player.playback", &buffering);
                 self.preparer
                     .prepare(source)
                     .await
@@ -1966,7 +1997,12 @@ impl PlayerService {
                 PlaybackState::FatalError
             };
             core.playback_error = Some(failure.clone());
-            core.source_selection = None;
+            if !matches!(
+                error,
+                PlaybackSourceError::Network | PlaybackSourceError::UrlExpired
+            ) {
+                core.source_selection = None;
+            }
             core.active_playback = None;
             core.snapshot_revision = core.snapshot_revision.saturating_add(1);
             core.snapshot()
@@ -2294,6 +2330,7 @@ impl PlayerService {
                     snapshot,
                     should_advance,
                     playback_changed,
+                    sleep_pause,
                     lyric_state,
                     recovery,
                     eos_session,
@@ -2441,6 +2478,9 @@ impl PlayerService {
                     let matches = engine_matches_core(&engine, &core);
                     let should_advance = !hold_active
                         && natural_end_of_stream(&engine, &core, previous_state, stalled);
+                    let active = matches!(previous_state, PlaybackState::Playing | PlaybackState::Buffering);
+                    let sleep_due = core.sleep_timer.is_some_and(|(deadline, finish)| now >= deadline && (!finish || should_advance || !active));
+                    if sleep_due { core.sleep_timer = None; }
                     if stalled && last_stall_log.elapsed() >= Duration::from_secs(2) {
                         last_stall_log = now;
                         tracing::info!(
@@ -2498,12 +2538,24 @@ impl PlayerService {
                         snapshot,
                         should_advance,
                         previous_state != core.playback_state,
+                        sleep_due && (active || should_advance),
                         lyrics,
                         recovery,
                         eos_session,
                     )
                 };
 
+                if sleep_pause {
+                    if service.session_id.load(Ordering::Acquire) == eos_session {
+                        if should_advance {
+                            service.publish_transition(PlaybackTransitionReason::Completed);
+                            service.mark_ended().await;
+                        } else {
+                            let _ = service.pause().await;
+                        }
+                    }
+                    continue;
+                }
                 if playback_changed {
                     service.publish("player.playback", &snapshot);
                 }
@@ -3026,6 +3078,7 @@ mod tests {
             quality: AudioQuality::Lossless,
             availability: SongAvailability::Available,
             audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
             playback_capability: None,
             provider: None,
         }
@@ -5024,6 +5077,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sleep_timer_finishes_before_repeating_or_advancing() {
+        let engine = Arc::new(crate::audio::TestAudioEngine::default());
+        let player = test_runtime_player(Arc::clone(&engine));
+        player
+            .play_tracks(PlayTracksRequest {
+                tracks: vec![song("one", 1_000), song("two", 1_000)],
+                start_at_id: None,
+                shuffle: None,
+            })
+            .await
+            .unwrap();
+        player.set_repeat(RepeatMode::One).await;
+        player.core.write().await.sleep_timer = Some((Instant::now(), true));
+        player.start_clock();
+        engine.finish();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while player.snapshot().await.playback_state != PlaybackState::Ended {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("timer consumed EOS");
+        assert_eq!(player.snapshot().await.current_index, Some(0));
+        assert!(player.sleep_timer().await.is_none());
+        player.stop_clock();
+    }
+
+    #[tokio::test]
     async fn clock_end_of_stream_honors_repeat_one_all_and_off() {
         for repeat in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
             let engine = Arc::new(crate::audio::TestAudioEngine::default());
@@ -5655,6 +5736,7 @@ mod tests {
         );
         let mut track = song("explicit-hires", 10_000);
         track.quality = AudioQuality::HiRes;
+        let mut events = player.subscribe();
         assert!(player
             .play_tracks(PlayTracksRequest {
                 tracks: vec![track],
@@ -5664,6 +5746,15 @@ mod tests {
             .await
             .is_err());
         let expected = vec![AudioQuality::HiRes, AudioQuality::HiRes];
+        let failed = player.snapshot().await;
+        assert_eq!(
+            failed.source_selection.unwrap().resolved_quality,
+            AudioQuality::HiRes
+        );
+        assert!(std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| event.event_type == "player.playback"
+                && event.data["playbackState"] == "buffering"
+                && event.data["sourceSelection"]["resolvedQuality"] == "hi-res"));
         assert_eq!(*resolver_calls.lock().unwrap(), expected);
         assert_eq!(*preparer_calls.lock().unwrap(), expected);
     }

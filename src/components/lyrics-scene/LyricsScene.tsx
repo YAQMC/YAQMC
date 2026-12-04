@@ -790,6 +790,8 @@ export function LyricsScene({
             presentationOffsetMs={bindings.presentationOffsetMs}
             getPositionMs={bindings.getPositionMs}
             seek={bindings.seek}
+            selectLyricLine={editor ? undefined : bindings.selectLyricLine}
+            suspendNative={bindings.suspendNativeLyrics}
             translation={bindings.translation}
             romanization={bindings.romanization}
             wordEffect={bindings.wordEffect}

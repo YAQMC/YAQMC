@@ -55,6 +55,37 @@ describe('player store', () => {
     vi.restoreAllMocks();
   });
 
+  it('records the source for queue entries, not other copies of the same song', () => {
+    const store = usePlayerStore.getState();
+    const song = track('one');
+    store.playTracks([song], undefined, false, {
+      title: 'Mix',
+      route: { page: 'playlist', id: 'mix' },
+    });
+    const original = usePlayerStore.getState();
+    expect(original.playbackOrigin?.entries.has(original.currentQueueEntryId!)).toBe(true);
+    store.addToQueue(song);
+    const duplicate = usePlayerStore.getState().queueEntries[1]!;
+    expect(original.playbackOrigin?.entries.has(duplicate.id)).toBe(false);
+  });
+
+  it('lets the current preview song finish without repeating or advancing', () => {
+    const store = usePlayerStore.getState();
+    store.playTracks([track('one'), track('two')]);
+    usePlayerStore.setState({
+      repeat: 'one',
+      previewSleepTimer: { deadline: Date.now() - 1, finish: true },
+    });
+    store.tick(1000);
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
+    store.tick(9000);
+    expect(usePlayerStore.getState()).toMatchObject({
+      currentIndex: 0,
+      isPlaying: false,
+      previewSleepTimer: null,
+    });
+  });
+
   it('does not mutate the player queue or active track during a favorite mutation', async () => {
     const song = track('one');
     const queue = [song];
@@ -513,6 +544,16 @@ describe('player store', () => {
     usePlayerStore.getState().applyExternalSnapshot(snapshot(overrides));
 
     expect(usePlayerStore.getState().timelineRevision).toBe(12);
+  });
+
+  it('refreshes catalog quality evidence for the same queued track', () => {
+    const song = track('one');
+    const apply = usePlayerStore.getState().applyExternalSnapshot;
+    apply(snapshot({ queue: [song] }));
+    apply(snapshot({ queue: [{ ...song, unavailableQualities: ['hi-res'] }] }));
+    expect(usePlayerStore.getState().queue[0]?.unavailableQualities).toEqual(['hi-res']);
+    apply(snapshot({ queue: [song] }));
+    expect(usePlayerStore.getState().queue[0]?.unavailableQualities).toBeUndefined();
   });
 
   it('reuses queue object identity across position-only snapshots', () => {

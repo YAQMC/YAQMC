@@ -1,5 +1,7 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultHostCapabilities } from '@yaqmc/client';
+import i18n from '../i18n';
 import { initialPlayerState, usePlayerStore } from '../application/player-store';
 import { ProviderContext } from '../application/provider-context';
 import { NavigationProvider } from '../application/navigation-context';
@@ -19,6 +21,7 @@ const hostRuntime = vi.hoisted(() => ({ android: false }));
 
 vi.mock('../application/host-capabilities', () => ({
   isAndroidRuntime: () => hostRuntime.android,
+  hostCapabilities: () => defaultHostCapabilities(hostRuntime.android ? 'android' : 'electron'),
 }));
 
 function pagedSong(index: number): Song {
@@ -136,6 +139,59 @@ describe('SearchPage', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it('matches an abbreviated Chinese setting title', async () => {
+    const provider = new FakeMusicProvider();
+    await i18n.changeLanguage('zh-CN');
+    try {
+      const navigate = vi.fn();
+      render(
+        <ProviderContext.Provider value={provider}>
+          <SearchPage initialQuery="/歌词偏移" onNavigate={navigate} />
+        </ProviderContext.Provider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: '歌词时间偏移' }));
+      expect(navigate).toHaveBeenCalledWith({ page: 'settings', setting: 'lyrics.timing' });
+    } finally {
+      await i18n.changeLanguage('en-US');
+    }
+  });
+
+  it.each(['android', 'electron'] as const)('respects file export capability on %s', (host) => {
+    hostRuntime.android = host === 'android';
+    const provider = new FakeMusicProvider();
+    const navigate = vi.fn();
+    const title = i18n.t('settings:diagnostics.exportBundle');
+    render(
+      <ProviderContext.Provider value={provider}>
+        <SearchPage initialQuery={`/${title}`} onNavigate={navigate} />
+      </ProviderContext.Provider>,
+    );
+    if (host === 'android') {
+      expect(screen.queryByRole('button', { name: title })).not.toBeInTheDocument();
+      expect(screen.getByText(i18n.t('details:empty'))).toBeVisible();
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: title }));
+      expect(navigate).toHaveBeenCalledWith({
+        page: 'settings',
+        setting: 'diagnostics.exportBundle',
+      });
+    }
+  });
+
+  it('finds a setting without sending command text to a music provider', async () => {
+    const provider = new FakeMusicProvider();
+    const search = vi.spyOn(provider, 'search');
+    const navigate = vi.fn();
+    render(
+      <ProviderContext.Provider value={provider}>
+        <SearchPage initialQuery="/sleep" onNavigate={navigate} />
+      </ProviderContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Sleep timer' }));
+    expect(navigate).toHaveBeenCalledWith({ page: 'settings', setting: 'timer' });
+    expect(search).not.toHaveBeenCalled();
+  });
 
   it('buffers Android IME composition and lets the keyboard search action submit once', async () => {
     hostRuntime.android = true;

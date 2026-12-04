@@ -1,6 +1,12 @@
 import type { AccountPlaylistSummary, EntityId } from '../domain/music';
+import type { SettingId } from './setting-shortcuts';
 
-export type AppRoute =
+export type AppRoute = Route & { focusTrackId?: string };
+export interface PlaybackOrigin {
+  route: AppRoute;
+  title: string;
+}
+type Route =
   | { page: 'home' }
   | { page: 'search'; query?: string }
   | { page: 'explore' }
@@ -9,7 +15,7 @@ export type AppRoute =
   | { page: 'account-playlists' }
   | { page: 'account-playlist'; playlist: AccountPlaylistSummary }
   | { page: 'account-recent' }
-  | { page: 'settings' }
+  | { page: 'settings'; setting?: SettingId }
   | { page: 'statistics' }
   /** Host plugin center; distinct from plugin-defined `plugin-page` routes. */
   | { page: 'plugins'; tab?: PluginsTab }

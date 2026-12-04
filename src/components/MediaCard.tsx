@@ -8,12 +8,13 @@ import { useTranslation } from 'react-i18next';
 import type { ContextMenuItem } from './ui/ContextMenu';
 import { useContextMenu } from './ui/use-context-menu';
 import { EntityLink } from './EntityLink';
+import type { PlaybackOrigin } from '../application/navigation';
 
 interface MediaCardProps {
   item: Album | Playlist | Song;
   type: 'album' | 'playlist' | 'song';
   onOpen: () => void;
-  onPlay: () => void;
+  onPlay: (origin?: PlaybackOrigin) => void;
   size?: 'regular' | 'wide' | 'hero';
   title?: string;
   subtitle?: string;
@@ -51,15 +52,24 @@ export function MediaCard({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const play = () => {
+    const origin =
+      type === 'song'
+        ? undefined
+        : {
+            title: title ?? item.title,
+            route: { page: type, id: item.id, providerId: provider?.id },
+          };
     if (!provider || type === 'song' || (item as Album | Playlist).tracks.length > 0) {
-      onPlay();
+      onPlay(origin);
       return;
     }
     if (loading) return;
     setLoading(true);
     setFailed(false);
     void (type === 'album' ? provider.getAlbum(item.id) : provider.getPlaylist(item.id))
-      .then((collection) => usePlayerStore.getState().playTracks(collection.tracks))
+      .then((collection) =>
+        usePlayerStore.getState().playTracks(collection.tracks, undefined, undefined, origin),
+      )
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   };

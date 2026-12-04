@@ -65,6 +65,65 @@ test.describe('FE-06 fake-mode UI', () => {
     await expect(queue.getByText('Quiet Light')).toBeVisible();
   });
 
+  test('seeks by five visible seconds with focused arrow keys, but not Tab', async ({ page }) => {
+    await openFakeHome(page);
+    await waitForHydratedPlayer(page);
+    const slider = playerBar(page).getByRole('slider', { name: 'Playback position' });
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    await expect(slider).toHaveValue('5000');
+    await slider.press('Tab');
+    await expect(slider).not.toBeFocused();
+    await expect(slider).toHaveValue('5000');
+    await slider.press('ArrowLeft');
+    await expect(slider).toHaveValue('0');
+  });
+
+  test('scrolls the installed font list without scrolling settings', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'queryLocalFonts', {
+        value: async () =>
+          Array.from({ length: 100 }, (_, index) => ({
+            fullName: `Test Font ${String(index).padStart(2, '0')}`,
+          })),
+      });
+    });
+    await openFakeHome(page);
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', { name: 'Settings' })
+      .click();
+    await page.getByRole('button', { name: 'List installed fonts' }).click();
+    const picker = page.getByRole('combobox', { name: 'Choose installed font: Chinese' });
+    await picker.click();
+    const list = page.getByRole('listbox', { name: 'Choose installed font: Chinese' });
+    const settings = page.locator('.main-content');
+    await list.hover();
+    const settingsTop = await settings.evaluate((node) => node.scrollTop);
+    await page.mouse.wheel(0, 550);
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    expect(await settings.evaluate((node) => node.scrollTop)).toBe(settingsTop);
+    await picker.press('End');
+    const last = list.getByRole('option', { name: 'Test Font 99' });
+    await expect(last).toBeInViewport();
+    await last.click();
+    const input = page.getByRole('textbox', { name: 'Chinese', exact: true });
+    await expect(input).toHaveValue('Test Font 99');
+    await expect(page.getByRole('textbox', { name: 'Japanese', exact: true })).toHaveValue('');
+    await input.fill('Font 42');
+    await picker.click();
+    await expect(list.getByRole('option')).toHaveCount(2);
+    await list.getByRole('option', { name: 'Test Font 42' }).click();
+    await expect(input).toHaveValue('Test Font 42');
+    await input.fill('Manual Font');
+    await input.press('Enter');
+    await expect(input).toHaveValue('Manual Font');
+    await picker.click();
+    await expect(list.getByRole('option')).toHaveCount(101);
+    await list.getByRole('option', { name: 'Use interface font' }).click();
+    await expect(input).toHaveValue('');
+  });
+
   test('adds a radar track to the queue', async ({ page }) => {
     await openFakeHome(page);
     await waitForHydratedPlayer(page);

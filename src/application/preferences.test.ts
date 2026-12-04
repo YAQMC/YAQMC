@@ -58,6 +58,20 @@ describe('preference persistence model', () => {
     expect(document.documentElement.style.getPropertyValue('--ui-font-scale')).toBe('1.2');
   });
 
+  it('uses local fonts for specified scripts and removes overrides on reset', () => {
+    const appearance = normalizePreferences({
+      appearance: { scriptFonts: { ja: ' 游明朝 ', ko: 'Malgun Gothic', zh: 'bad";}', latin: 5 } },
+    }).appearance;
+    expect(appearance.scriptFonts).toEqual({ ja: '游明朝', ko: 'Malgun Gothic' });
+    applyAppearance(appearance, 'dark');
+    const css = document.getElementById('yaqmc-script-fonts')?.textContent;
+    expect(css).toContain('local("游明朝")');
+    expect(css).toContain(':lang(ja)');
+    expect(css).not.toContain('bad');
+    applyAppearance(defaultPreferences.appearance, 'dark');
+    expect(document.getElementById('yaqmc-script-fonts')).toBeNull();
+  });
+
   it('restricts interface fonts to curated stacks and applies the selected stack', () => {
     const appearance = normalizePreferences({
       appearance: { interfaceFontFamily: 'monospace' },
@@ -87,6 +101,7 @@ describe('preference persistence model', () => {
       translation: 'hide',
       romanization: 'show',
       timingOffsetMs: -320,
+      snapSeek: false,
       fontSize: 'medium',
       coverLayout: 'split',
       focusSidebarCollapsed: false,

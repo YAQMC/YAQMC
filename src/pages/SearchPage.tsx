@@ -1,3 +1,5 @@
+import { matchesShortcut, settingShortcuts } from '../application/setting-shortcuts';
+import { hostCapabilities } from '../application/host-capabilities';
 import { LoaderCircle, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +35,10 @@ const SEARCH_DEBOUNCE_MS = 280;
 export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPageProps) {
   const { t } = useTranslation('pages', { keyPrefix: 'search' });
   const { t: errors } = useTranslation('errors');
+  const { t: details } = useTranslation('details');
+  const { t: settings } = useTranslation('settings');
+  const { t: nav } = useTranslation('navigation');
+  const { t: player } = useTranslation('player');
   const provider = useMusicProvider();
   const playTracks = usePlayerStore((state) => state.playTracks);
   const [inputValue, setInputValue] = useState(initialQuery);
@@ -41,9 +47,35 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
   const inputRef = useRef<HTMLInputElement>(null);
   const loadMoreTargetRef = useRef<HTMLDivElement>(null);
   const normalizedInput = inputValue.trim();
+  const commandsMode = normalizedInput.startsWith('/');
+  const commands = commandsMode
+    ? [
+        ...settingShortcuts(settings, details, hostCapabilities()).map(({ key, title }) => ({
+          key,
+          title,
+          run: () => onNavigate({ page: 'settings', setting: key }),
+        })),
+        ...(['settings', 'home', 'explore', 'library', 'favorites'] as const).map((page) => ({
+          key: page,
+          title: nav(page),
+          run: () => onNavigate({ page }),
+        })),
+        { key: 'next', title: player('next'), run: () => usePlayerStore.getState().next() },
+        {
+          key: 'previous',
+          title: player('previous'),
+          run: () => usePlayerStore.getState().previous(),
+        },
+        {
+          key: 'showQueue',
+          title: player('showQueue'),
+          run: () => usePlayerStore.getState().toggleQueue(),
+        },
+      ].filter(({ title }) => matchesShortcut(title, normalizedInput.slice(1)))
+    : [];
   const search = useCatalogSearch({
     provider,
-    query: requestQuery,
+    query: commandsMode || requestQuery.startsWith('/') ? '' : requestQuery,
   });
   const category = search.categories[search.activeKind];
   const loadMore = search.loadMore;
@@ -51,6 +83,7 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
   const categoryLabel = t(categoryLabelKey(search.activeKind));
   const queryPending = normalizedInput !== search.query;
   const searching = Boolean(
+    !commandsMode &&
     normalizedInput &&
     (queryPending ||
       category.status === 'loading' ||
@@ -115,6 +148,10 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
+          if (commandsMode) {
+            if (!isComposing) commands[0]?.run();
+            return;
+          }
           setRequestQuery(normalizedInput);
           inputRef.current?.blur();
         }}
@@ -140,7 +177,21 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
         )}
       </form>
 
-      {!normalizedInput ? (
+      {!normalizedInput && <p className="search-command-hint">{details('commandHint')}</p>}
+      {commandsMode ? (
+        <section aria-label={details('commands')} className="settings-card search-commands">
+          <h2>{details('commands')}</h2>
+          {commands.length ? (
+            commands.map(({ key, title, run }) => (
+              <button type="button" className="button button--quiet" key={key} onClick={run}>
+                {title}
+              </button>
+            ))
+          ) : (
+            <p>{details('empty')}</p>
+          )}
+        </section>
+      ) : !normalizedInput ? (
         <>
           <header className="search-page__intro">
             <p className="eyebrow">{t('introEyebrow')}</p>
@@ -167,7 +218,7 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
                     item={playlist}
                     type="playlist"
                     onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
-                    onPlay={() => playTracks(playlist.tracks)}
+                    onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
                   />
                 ))}
               </div>
@@ -263,7 +314,15 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
                 {search.activeKind === 'song' && (
                   <section className="content-section">
                     <h2 className="search-results__category-heading">{categoryLabel}</h2>
-                    <TrackList tracks={category.items as Song[]} showAlbum compact />
+                    <TrackList
+                      tracks={category.items as Song[]}
+                      showAlbum
+                      compact
+                      origin={{
+                        title: search.query,
+                        route: { page: 'search', query: search.query },
+                      }}
+                    />
                   </section>
                 )}
                 {search.activeKind === 'artist' && (

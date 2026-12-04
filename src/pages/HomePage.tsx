@@ -71,7 +71,7 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
               artworkFallback={<DailyMixArtwork />}
               subtitle={t('trackCount', { count: daily.tracks.length })}
               onOpen={() => onNavigate({ page: 'playlist', id: daily.id })}
-              onPlay={() => playTracks(daily.tracks)}
+              onPlay={(origin) => playTracks(daily.tracks, undefined, undefined, origin)}
             />
           )}
 
@@ -82,7 +82,9 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
               title={t('newSongRecommend')}
               subtitle={t('trackCount', { count: feed.newSongSonglist.tracks.length })}
               onOpen={() => onNavigate({ page: 'playlist', id: feed.newSongSonglist!.id })}
-              onPlay={() => playTracks(feed.newSongSonglist!.tracks)}
+              onPlay={(origin) =>
+                playTracks(feed.newSongSonglist!.tracks, undefined, undefined, origin)
+              }
             />
           )}
         </div>
@@ -138,7 +140,7 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
                 item={playlist}
                 type="playlist"
                 onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
-                onPlay={() => playTracks(playlist.tracks)}
+                onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
               />
             ))}
           </div>

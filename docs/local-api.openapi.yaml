@@ -345,6 +345,9 @@ components:
         audioFormats:
           type: array
           items: { $ref: '#/components/schemas/AudioFormatInfo' }
+        unavailableQualities:
+          type: array
+          items: { type: string, enum: [standard, high, lossless, hi-res, master] }
         playbackCapability: { $ref: '#/components/schemas/PlaybackCapability' }
         provider: { $ref: '#/components/schemas/ProviderTrackReference' }
     PlaybackFailure:

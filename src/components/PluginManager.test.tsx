@@ -1,11 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import studio from '../../tests/fixtures/plugins/studio/manifest.json';
 import i18n from '../i18n';
 import {
   choosePluginFile,
   listPlugins,
   pluginHostSafeMode,
   pluginHostDeveloperMode,
+  pluginSettingsGet,
+  pluginSettingsSet,
   reloadPlugin,
   setPluginEnabled,
   setPluginSafeMode,
@@ -41,6 +44,8 @@ vi.mock('../application/plugin-runtime', () => ({
   listPlugins: vi.fn(async () => []),
   pluginHostSafeMode: vi.fn(async () => false),
   pluginHostDeveloperMode: vi.fn(async () => false),
+  pluginSettingsGet: vi.fn(),
+  pluginSettingsSet: vi.fn(),
   choosePluginFile: vi.fn(),
   choosePluginDirectory: vi.fn(),
   inspectPluginPath: vi.fn(),
@@ -63,6 +68,8 @@ describe('PluginManager', () => {
     vi.mocked(setPluginSafeMode).mockReset();
     vi.mocked(setPluginEnabled).mockReset();
     vi.mocked(pluginHostDeveloperMode).mockResolvedValue(false);
+    vi.mocked(pluginSettingsGet).mockReset();
+    vi.mocked(pluginSettingsSet).mockReset();
     vi.mocked(reloadPlugin).mockReset();
     updates.prepareUpdate.mockReset();
   });
@@ -176,6 +183,99 @@ describe('PluginManager', () => {
     platforms: ['win32'],
     unpackedPath: '/test/provider',
   };
+
+  it('opens the existing Studio settings from its card and restores saved values on reopen', async () => {
+    const plugin = {
+      ...providerPlugin,
+      id: studio.id,
+      name: studio.name,
+      settingsSchema: studio.settingsSchema,
+    };
+    vi.mocked(listPlugins).mockResolvedValue([plugin, providerPlugin]);
+    let saved: Record<string, unknown> = { resume: false, scene: 'studio-vinyl' };
+    vi.mocked(pluginSettingsGet).mockImplementation(async () => saved);
+    vi.mocked(pluginSettingsSet).mockImplementation(
+      async (_id, patch) => (saved = { ...saved, ...patch }),
+    );
+    render(<PluginManager />);
+
+    const opener = await screen.findByRole('button', { name: 'Configuration' });
+    expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(1);
+    fireEvent.click(opener);
+    const settings = within(await screen.findByRole('region', { name: 'Configuration' }));
+    expect(settings.getByRole('switch', { name: 'Restore last position' })).not.toBeChecked();
+    expect(settings.getByRole('combobox', { name: 'Preferred scene' })).toHaveValue('studio-vinyl');
+    expect(settings.getByRole('spinbutton', { name: 'Corner radius' })).toHaveValue(14);
+    fireEvent.click(settings.getByText('Restore last position'));
+    await waitFor(() => expect(settings.getByRole('switch')).toBeChecked());
+    expect(pluginSettingsSet).toHaveBeenCalledWith(studio.id, { resume: true });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(opener);
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Restore last position' })).toBeChecked(),
+    );
+    expect(screen.getByRole('combobox', { name: 'Preferred scene' })).toHaveValue('studio-vinyl');
+  });
+
+  it('describes grouped choices and the slider without changing their stored keys or types', async () => {
+    const fields = [
+      {
+        id: 'pages',
+        type: 'multiselect',
+        label: 'Pages',
+        description: 'Choose visible pages.',
+        options: ['Home', 'Queue'],
+      },
+      {
+        id: 'delay',
+        type: 'slider',
+        label: 'Delay',
+        description: 'Delay in seconds.',
+        min: 0,
+        max: 10,
+        step: 0.5,
+      },
+    ];
+    vi.mocked(listPlugins).mockResolvedValue([{ ...providerPlugin, settingsSchema: { fields } }]);
+    let saved = { pages: ['Home'], delay: 2 };
+    vi.mocked(pluginSettingsGet).mockResolvedValue(saved);
+    vi.mocked(pluginSettingsSet).mockImplementation(
+      async (_id, patch) => (saved = { ...saved, ...patch }),
+    );
+    render(<PluginManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Test provider details' }));
+    const group = await screen.findByRole('group', { name: 'Pages' });
+    expect(group).toHaveAccessibleDescription('Choose visible pages.');
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'Queue' }));
+    expect(pluginSettingsSet).toHaveBeenCalledWith(providerPlugin.id, { pages: ['Home', 'Queue'] });
+    const slider = screen.getByRole('slider', { name: 'Delay' });
+    expect(slider).toHaveAccessibleDescription('Delay in seconds.');
+    fireEvent.change(slider, { target: { value: '3.5' } });
+    expect(await screen.findByText('3.5')).toBeVisible();
+    expect(pluginSettingsSet).toHaveBeenCalledWith(providerPlugin.id, { delay: 3.5 });
+  });
+
+  it('does not clear a stored password when tabbing through the form', async () => {
+    vi.mocked(listPlugins).mockResolvedValue([
+      {
+        ...providerPlugin,
+        settingsSchema: { fields: [{ id: 'key', type: 'password', label: 'Access key' }] },
+      },
+    ]);
+    vi.mocked(pluginSettingsGet).mockResolvedValue({ key: true });
+    vi.mocked(pluginSettingsSet).mockResolvedValue({ key: true });
+    render(<PluginManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Test provider details' }));
+    const input = await screen.findByLabelText('Access key');
+    expect(input).toHaveValue('');
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(pluginSettingsSet).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'replacement' } });
+    fireEvent.blur(input);
+    expect(pluginSettingsSet).toHaveBeenCalledWith(providerPlugin.id, { key: 'replacement' });
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
 
   it('explains interrupted activation and lets the user retry the suspended plugin', async () => {
     const plugin: PluginRecord = {

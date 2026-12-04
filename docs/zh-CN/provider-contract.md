@@ -22,7 +22,7 @@
 都会失效。无账号能力的提供器使用稳定访客代次 `0`，不会因此失去推荐能力。上游路由名、请求 JSON、凭据和
 提供器专用响应 DTO 保留在固定版本的适配器边界之后。
 
-进入 React 的值统一使用 `src/domain/music.ts`。QQ 的歌曲 MID、数字 song ID、album MID/ID 和 media MID
+进入 React 的值统一使用 `src/domain/music.ts`：共享 DTO 从 `@yaqmc/client` 重新导出，前端专用类型和错误码保留在本地。QQ 的歌曲 MID、数字 song ID、album MID/ID 和 media MID
 不是同一个标识，不能互换。
 
 ## Provider 标识与路由
@@ -39,6 +39,7 @@
 歌曲可带：
 
 - `audioFormats`：codec、名义音质/码率、采样率、位深和无损标记；
+- `unavailableQualities`：可选，仅列出目录明确确认这首歌没有的音质。不从不完整的 `audioFormats` 推断，不填账号限制；播放解析结果可进一步更新菜单。
 - `playbackCapability`：完整播放、有限官方试听或不可播放；
 - `availability`：可用、不可用或需要权益；
 - `provider`：稳定提供器 ID 和原生解析所需不透明 ID。

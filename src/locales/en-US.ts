@@ -1,6 +1,8 @@
+import { detailsEn } from './player-details';
 import { enUS as pluginUpdates } from './plugin-updates';
 import { appUpdatesEnUS } from './app-updates';
 export const enUS = {
+  details: detailsEn,
   common: {
     projectName: 'YAQMC',
     play: 'Play',
@@ -537,6 +539,7 @@ export const enUS = {
     qualityHiRes: 'Hi-Res',
     qualityMaster: 'Master quality',
     qualityAutomaticResolved: 'Automatic selection: currently {{quality}}',
+    qualityTrackUnavailable: 'Not available for this track',
     qualityCapabilitySummary:
       'Account: {{entitlement}} · Resource: {{resource}} · Client: {{client}}',
     qualityEntitlement: {
@@ -1064,6 +1067,7 @@ export const enUS = {
         release: 'Release',
         notGranted: 'not granted',
         configuration: 'Configuration',
+        storedSecretHint: 'Already set. Type to replace.',
       },
       store: {
         unavailable:

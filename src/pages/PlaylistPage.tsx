@@ -32,6 +32,12 @@ export function PlaylistPage({
   const { t, i18n } = useTranslation('pages', { keyPrefix: 'playlist' });
   const { t: common } = useTranslation('common');
   const provider = useContext(ProviderContext);
+  const origin = {
+    title: playlist.title,
+    route: accountSummary
+      ? { page: 'account-playlist' as const, playlist: accountSummary }
+      : { page: 'playlist' as const, id: playlist.id, providerId: provider?.id },
+  };
   const accountProvider = provider && isAccountMusicProvider(provider) ? provider : null;
   const playTracks = usePlayerStore((state) => state.playTracks);
   const addTracksToQueue = usePlayerStore((state) => state.addTracksToQueue);
@@ -160,7 +166,7 @@ export function PlaylistPage({
               type="button"
               className="button button--primary"
               disabled={playlist.tracks.length === 0}
-              onClick={() => playTracks(playlist.tracks, undefined, false)}
+              onClick={() => playTracks(playlist.tracks, undefined, false, origin)}
             >
               <Play size={16} fill="currentColor" />
               {t('play')}
@@ -170,7 +176,7 @@ export function PlaylistPage({
               className="button button--secondary"
               aria-pressed={shuffle}
               disabled={playlist.tracks.length === 0}
-              onClick={() => playTracks(playlist.tracks, undefined, !shuffle)}
+              onClick={() => playTracks(playlist.tracks, undefined, !shuffle, origin)}
             >
               <Shuffle size={16} />
               {shuffle ? t('ordered') : t('shuffle')}
@@ -284,7 +290,7 @@ export function PlaylistPage({
             {t('empty')}
           </p>
         ) : (
-          <TrackList tracks={playlist.tracks} showAlbum />
+          <TrackList tracks={playlist.tracks} showAlbum origin={origin} />
         )}
         {(hasMore || loadingMore) && (
           <div className="account-library-pagination">

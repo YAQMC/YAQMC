@@ -90,7 +90,7 @@ describe('application update controls', () => {
     render(<SettingsUpdateSection />);
     act(() => mocks.handler?.(payload()));
     mocks.invoke.mockResolvedValue(payload({ state: 'checking', allowPrerelease: true }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Receive prereleases' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Receive prereleases' }));
     await waitFor(() =>
       expect(mocks.invoke).toHaveBeenCalledWith('host_updater_preferences', {
         includePrerelease: true,
@@ -114,7 +114,7 @@ describe('application update controls', () => {
     expect(
       screen.queryByRole('button', { name: 'Download, update and restart' }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Receive prereleases' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Receive prereleases' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open release page' }));
     expect(mocks.open).toHaveBeenCalledWith(candidate.releaseUrl);
   });

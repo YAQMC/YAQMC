@@ -45,6 +45,7 @@ fn fixture_song(id: &str, duration_ms: u64) -> Song {
         quality: AudioQuality::Lossless,
         availability: SongAvailability::Available,
         audio_formats: Vec::new(),
+        unavailable_qualities: Vec::new(),
         playback_capability: None,
         provider: None,
     }

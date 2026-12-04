@@ -53,6 +53,7 @@
   max-height: var(--select-max-height);
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: calc(var(--radius-md) + 1px);

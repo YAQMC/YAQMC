@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CacheStats } from '@yaqmc/client';
+import { defaultHostCapabilities, type CacheStats, type HostCapabilities } from '@yaqmc/client';
 import i18n from '../i18n';
+import * as nativeRuntime from '../application/native-player-runtime';
+import { settingShortcuts, type SettingId } from '../application/setting-shortcuts';
 import { resetAccountRuntimeForTest, useAccountStore } from '../application/account-runtime';
 import { defaultPreferences, usePreferencesStore } from '../application/preferences';
 import { resolveLyricsPreset } from '../application/lyrics-preset';
@@ -29,23 +31,14 @@ const runtime = vi.hoisted(() => ({ android: false }));
 vi.mock('../application/storage-settings', () => ({ useStorageSettings: () => storageSettings }));
 
 vi.mock('../application/host-capabilities', () => {
-  const desktop = {
-    windowControls: true,
-    lyricsSurfaces: true,
-    plugins: true,
-    localApi: true,
-    fileExport: true,
-    fileImport: true,
-    nativeShare: false,
-    deepLinks: true,
-    updateMode: 'install',
-  } as const;
+  const hostCapabilities = () => defaultHostCapabilities(runtime.android ? 'android' : 'electron');
   return {
-    hostCapabilities: () => desktop,
-    hasHostCapability: (capability: keyof typeof desktop) => Boolean(desktop[capability]),
+    hostCapabilities,
+    hasHostCapability: (capability: keyof HostCapabilities) =>
+      Boolean(hostCapabilities()[capability]),
     isAndroidRuntime: () => runtime.android,
-    supportsLyricsSurfaces: () => true,
-    supportsWindowControls: () => true,
+    supportsLyricsSurfaces: () => hostCapabilities().lyricsSurfaces,
+    supportsWindowControls: () => hostCapabilities().windowControls,
   };
 });
 
@@ -136,10 +129,10 @@ function accountProvider(overrides: Partial<AccountMusicProvider> = {}) {
   };
 }
 
-function renderSettings(provider: MusicProvider) {
+function renderSettings(provider: MusicProvider, setting?: SettingId) {
   return render(
     <ProviderContext.Provider value={provider}>
-      <SettingsPage />
+      <SettingsPage setting={setting} />
     </ProviderContext.Provider>,
   );
 }
@@ -210,6 +203,51 @@ describe('SettingsPage account section', () => {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     });
+  });
+
+  it('focuses the exact control named by a setting shortcut', () => {
+    renderSettings(accountProvider().value, 'lyrics.timing');
+    expect(screen.getByRole('slider', { name: i18n.t('settings:lyrics.timing') })).toHaveFocus();
+  });
+
+  it.each(['android', 'electron'] as const)(
+    'renders a destination for every %s setting shortcut',
+    (host) => {
+      runtime.android = host === 'android';
+      renderSettings(accountProvider().value);
+      const shortcuts = settingShortcuts(
+        i18n.getFixedT(null, 'settings'),
+        i18n.getFixedT(null, 'details'),
+        defaultHostCapabilities(host),
+      );
+      for (const { key, title } of shortcuts) {
+        expect(document.getElementById(`setting-${key}`)).toHaveTextContent(title);
+      }
+      if (host === 'android')
+        expect(
+          screen.queryByText(i18n.t('settings:diagnostics.exportBundle')),
+        ).not.toBeInTheDocument();
+    },
+  );
+
+  it('focuses desktop export even when another row has the same translated title', () => {
+    const native = vi.spyOn(nativeRuntime, 'isNativeRuntime', 'get').mockReturnValue(true);
+    const original = i18n.t('settings:diagnostics.openFolder');
+    i18n.addResource(
+      'en-US',
+      'settings',
+      'diagnostics.openFolder',
+      i18n.t('settings:diagnostics.exportBundle'),
+    );
+    try {
+      renderSettings(accountProvider().value, 'diagnostics.exportBundle');
+      expect(
+        screen.getByRole('button', { name: i18n.t('settings:diagnostics.exportBundleAction') }),
+      ).toHaveFocus();
+    } finally {
+      i18n.addResource('en-US', 'settings', 'diagnostics.openFolder', original);
+      native.mockRestore();
+    }
   });
 
   it('disables system Fluid Cloud on Android even with an old enabled island preference', async () => {

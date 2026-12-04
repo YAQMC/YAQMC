@@ -49,6 +49,7 @@ the architecture and tested scope.
   backgrounds, native output-device selection, and optional local [example plugins](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/plugin-examples.md), including
   capability-sandboxed API v3 music-platform Components. All examples are disabled by default and are unverified local
   sideloads.
+- In **Plugins → Plugin Management**, select **Configuration** on an installed plugin's card to edit its settings. Plugins without settings show **Details** instead.
 - Seekable HTTP Range streaming, bounded cache, queue persistence, one-time signed-URL recovery, and an optional
   authenticated loopback API bound to `127.0.0.1`.
 - A current-track quality menu in PlayerBar, with Settings remaining the default for later tracks. Account-entitled

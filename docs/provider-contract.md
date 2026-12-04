@@ -34,7 +34,7 @@ accountless provider uses the stable guest generation `0`; lack of an account ca
 recommendations. Upstream route names, request JSON, credentials, and provider-specific response DTOs remain behind
 the pinned adapter.
 
-All values crossing into React use `src/domain/music.ts`. Song identity distinguishes the provider track MID,
+All values crossing into React use `src/domain/music.ts`. It re-exports shared DTOs from `@yaqmc/client` and keeps renderer-specific types, including its error codes, local. Song identity distinguishes the provider track MID,
 numeric song ID, album MID/ID, and media MID; those identifiers are not treated as interchangeable.
 
 ## Provider identity and routing
@@ -55,6 +55,7 @@ same-named track on another platform.
 A song may include:
 
 - `audioFormats`: codec, nominal quality/bitrate, sample rate, bit depth, and lossless flag when known
+- `unavailableQualities`: optional list of tiers the catalog confirms are missing **for this track**. Do not infer absence from an incomplete `audioFormats` list or put account restrictions here. Live resolution can refine the menu.
 - `playbackCapability`: full, bounded official preview, or unavailable
 - `availability`: available, unavailable, or entitlement required
 - `provider`: stable provider ID plus opaque IDs needed by the native resolver

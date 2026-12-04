@@ -192,7 +192,7 @@ export function RouteContent({ route, catalog, accountProvider, onNavigate }: Ro
             <LoadingState label={settings ? t('loadingSettings') : t('statistics.loading')} />
           }
         >
-          {settings ? <SettingsPage /> : <StatisticsPage />}
+          {settings ? <SettingsPage setting={route.setting} /> : <StatisticsPage />}
         </Suspense>
       </RouteErrorBoundary>
     );

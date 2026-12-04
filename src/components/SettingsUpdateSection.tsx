@@ -1,3 +1,4 @@
+import { Toggle } from './ui/Toggle';
 import { CHANNEL_HOST_UPDATE, type UpdatePayload, type UpdateState } from '@yaqmc/client';
 import { Download, ExternalLink, RefreshCw, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -246,14 +247,13 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
               <strong>{t('prerelease')}</strong>
               <span>{t('prereleaseDescription')}</span>
             </div>
-            <input
-              type="checkbox"
-              aria-label={t('prerelease')}
-              checked={payload.allowPrerelease}
+            <Toggle
+              label={t('prerelease')}
+              checked={!!payload.allowPrerelease}
               disabled={busy || showInstall}
-              onChange={(event) => {
+              onChange={(includePrerelease) => {
                 void getYaqmcClient()
-                  .invoke('host_updater_preferences', { includePrerelease: event.target.checked })
+                  .invoke('host_updater_preferences', { includePrerelease })
                   .then(setPayload)
                   .catch((error) =>
                     setPayload((current) => ({ ...current, state: 'error', error: String(error) })),

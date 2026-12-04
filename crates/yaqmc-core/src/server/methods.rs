@@ -155,6 +155,8 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "player_previous",
     "player_seek",
     "player_set_volume",
+    "player_set_sleep_timer",
+    "player_get_sleep_timer",
     "player_toggle_muted",
     "player_toggle_shuffle",
     "player_set_shuffle",
@@ -1657,6 +1659,26 @@ async fn invoke_core(
                 .await
                 .map_err(|error| error.to_string()))
         }
+        "player_set_sleep_timer" => {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct TimerParams {
+                minutes: Option<u16>,
+                finish_track: bool,
+            }
+            let TimerParams {
+                minutes,
+                finish_track,
+            } = parse(&params)?;
+            if minutes.is_some_and(|value| !(1..=1440).contains(&value)) {
+                return Err(DispatchError::InvalidParams(
+                    "minutes must be 1..1440".into(),
+                ));
+            }
+            core.player().set_sleep_timer(minutes, finish_track).await;
+            ok(())
+        }
+        "player_get_sleep_timer" => ok(core.player().sleep_timer().await),
         "player_toggle_muted" => cmd(core
             .player()
             .toggle_muted()

@@ -20,6 +20,7 @@ import type {
   SecondaryLyricVisibility,
 } from '../../application/preferences';
 import { isAndroidRuntime } from '../../application/host-capabilities';
+import { usePreferencesStore } from '../../application/preferences';
 import { useLyricsStageStore } from '../../application/lyrics-stage-machine';
 import { useCommentsPanelStore } from '../../application/comments-panel-store';
 import { usePlayerStore } from '../../application/player-store';
@@ -133,12 +134,14 @@ function LyricsMessage({
 
 function StaticLyrics({
   document,
+  selectLyricLine,
   align,
   allowSeek,
   seek,
   presentationOffsetMs,
 }: {
   document: LyricDocument;
+  selectLyricLine?: (index: number) => void;
   align: 'left' | 'center' | 'right';
   allowSeek: boolean;
   seek: (positionMs: number) => void;
@@ -150,13 +153,26 @@ function StaticLyrics({
     [chineseScript, document],
   );
   return (
-    <div className="lyrics-stage__amll-static" data-align={align} style={{ textAlign: align }}>
-      {lines.map((line) => (
+    <div
+      lang={document.metadata.language}
+      className="lyrics-stage__amll-static"
+      data-align={align}
+      style={{ textAlign: align }}
+    >
+      {lines.map((line, index) => (
         <button
           key={line.id}
           type="button"
           className="lyrics-stage__static-line"
           aria-label={line.text}
+          onContextMenu={
+            selectLyricLine
+              ? (event) => {
+                  event.preventDefault();
+                  selectLyricLine(index);
+                }
+              : undefined
+          }
           aria-disabled={line.startMs === null || undefined}
           onClick={() =>
             allowSeek &&
@@ -173,7 +189,9 @@ function StaticLyrics({
 
 export function LyricsViewport({
   document,
+  selectLyricLine,
   status,
+  suspendNative = false,
   isPlaying: isPlayingProp,
   timelineRevision: timelineRevisionProp,
   presentationOffsetMs,
@@ -194,7 +212,9 @@ export function LyricsViewport({
   styleKey,
 }: {
   document: LyricDocument | null;
+  selectLyricLine?: (index: number) => void;
   status: 'idle' | 'loading' | 'ready' | 'error' | 'missing';
+  suspendNative?: boolean;
   isPlaying: boolean;
   timelineRevision: number;
   presentationOffsetMs: number;
@@ -222,7 +242,10 @@ export function LyricsViewport({
   const isPlaying = editorGesture ? isPlayingProp : runtimePlaying;
   const timelineRevision = editorGesture ? timelineRevisionProp : runtimeRevision;
   const isAndroid = isAndroidRuntime();
-  const useNativeOverlay = isAndroid && !editorGesture && !wordAnimation;
+  const customFonts = usePreferencesStore(
+    (state) => Object.keys(state.appearance.scriptFonts).length > 0,
+  );
+  const useNativeOverlay = isAndroid && !editorGesture && !wordAnimation && !customFonts;
   // The Android overlay reads Media3's clock natively on Choreographer; a WebView rAF clock here
   // would re-render this component every frame for a value nothing consumes.
   const currentTime = useAmllCurrentTime(
@@ -259,6 +282,7 @@ export function LyricsViewport({
     document?.syncMode !== 'unsynchronized' &&
     (model?.lines.length ?? 0) > 0 &&
     stage === 'open' &&
+    !suspendNative &&
     !commentsOpen;
   const documentOffsetMs = document?.metadata.offsetMs ?? 0;
   const nativeOptions = useCallback(
@@ -383,6 +407,7 @@ export function LyricsViewport({
     return (
       <StaticLyrics
         document={document}
+        selectLyricLine={selectLyricLine}
         align={align}
         allowSeek={allowSeek}
         seek={seek}
@@ -417,6 +442,7 @@ export function LyricsViewport({
   return (
     <div
       ref={wordAnimationRoot}
+      lang={document.metadata.language}
       className="lyrics-stage__amll"
       data-yaqmc="lyrics-viewport"
       data-align={align}
@@ -439,6 +465,17 @@ export function LyricsViewport({
         hidePassedLines={amll.hidePassedLines}
         wordFadeWidth={amll.wordFadeWidth}
         onLyricLineClick={onLyricLineClick}
+        onLyricLineContextMenu={
+          selectLyricLine
+            ? (event) => {
+                const index = model.lines[event.lineIndex]?.sourceLineIndex;
+                if (index !== undefined) {
+                  event.preventDefault();
+                  selectLyricLine(index);
+                }
+              }
+            : undefined
+        }
       />
     </div>
   );

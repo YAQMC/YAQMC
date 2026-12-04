@@ -45,6 +45,8 @@ import { usePluginUiSnapshot } from '../application/plugin-ui';
 import { isAndroidRuntime, supportsLyricsSurfaces } from '../application/host-capabilities';
 import { isNativeRuntime } from '../application/native-player-runtime';
 import { usePreferencesStore } from '../application/preferences';
+import { useLyricsStore } from '../application/lyrics-store';
+import { selectLyricCursor } from '../application/lyrics-timing';
 import type { AudioQuality, AudioQualityPreference, QualityCapabilityState } from '../domain/music';
 import { EntityLink } from './EntityLink';
 import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
@@ -58,6 +60,19 @@ function VolumeIcon({ muted, volume }: { muted: boolean; volume: number }) {
   if (volume < 0.5) return <Volume1 size={17} />;
   return <Volume2 size={17} />;
 }
+
+const rangeKeys = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
+
+const arrowSeekStepMs = 5_000;
 
 function PlayerProgressSlider({
   current,
@@ -73,10 +88,16 @@ function PlayerProgressSlider({
   const beginScrub = usePlayerStore((state) => state.beginScrub);
   const previewScrub = usePlayerStore((state) => state.previewScrub);
   const commitScrub = usePlayerStore((state) => state.commitScrub);
-  const dragging = useRef(false);
+  const interaction = useRef<string | number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const [draft, setDraft] = useState<number | null>(null);
+  const [hoverMs, setHoverMs] = useState<number | null>(null);
+  const lyrics = useLyricsStore((state) => (state.songId === current?.id ? state.document : null));
+  const offset = usePreferencesStore((state) => state.lyrics.timingOffsetMs);
+  const snap = usePreferencesStore((state) => state.lyrics.snapSeek);
+  const preview = draft ?? hoverMs;
+  const line = preview === null ? null : selectLyricCursor(lyrics, preview + offset).line;
   const [visualMs, setVisualMs] = useState(() => getEstimatedPositionMs());
   const duration = playbackDurationMs ?? current?.durationMs ?? 0;
   const displayPosition = draft ?? visualMs;
@@ -84,7 +105,7 @@ function PlayerProgressSlider({
 
   useEffect(() => {
     if (pausedPositionMs === null) return;
-    if (!dragging.current) setVisualMs(pausedPositionMs);
+    if (interaction.current === null) setVisualMs(pausedPositionMs);
   }, [pausedPositionMs]);
 
   useEffect(() => {
@@ -93,7 +114,7 @@ function PlayerProgressSlider({
     let lastLabel = '';
     let lastCommit = 0;
     const tick = (now: number) => {
-      if (!dragging.current) {
+      if (interaction.current === null) {
         const ms = getEstimatedPositionMs();
         const node = inputRef.current;
         if (node && document.documentElement.dataset.compositorProbe !== 'no-progress-raf') {
@@ -118,7 +139,8 @@ function PlayerProgressSlider({
   }, [isPlaying, isScrubbing]);
 
   const capture = (event: ReactPointerEvent<HTMLInputElement>) => {
-    dragging.current = true;
+    if (interaction.current !== null || event.button !== 0) return;
+    interaction.current = event.pointerId;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -130,12 +152,43 @@ function PlayerProgressSlider({
   const release = (
     event: ReactPointerEvent<HTMLInputElement> | ReactKeyboardEvent<HTMLInputElement>,
   ) => {
-    dragging.current = false;
-    const next = Number(event.currentTarget.value);
+    const pointer = !('key' in event);
+    if (interaction.current !== (pointer ? event.pointerId : event.key)) return;
+    interaction.current = null;
+    let next = Number(event.currentTarget.value);
+    if (snap && lyrics && lyrics.syncMode !== 'unsynchronized' && pointer) {
+      const nearest = lyrics.lines.reduce<number | null>((best, candidate) => {
+        if (candidate.startMs === null) return best;
+        const start = candidate.startMs + lyrics.metadata.offsetMs - offset;
+        return Math.abs(start - next) <= 450 &&
+          (best === null || Math.abs(start - next) < Math.abs(best - next))
+          ? start
+          : best;
+      }, null);
+      if (nearest !== null) next = Math.max(0, Math.min(duration, nearest));
+    }
     setDraft(null);
+    setHoverMs(null);
     setVisualMs(next);
     commitScrub(next);
   };
+  const cancel = () => {
+    setHoverMs(null);
+    if (interaction.current === null) return;
+    interaction.current = null;
+    usePlayerStore.getState().cancelScrub();
+    setDraft(null);
+    setVisualMs(getEstimatedPositionMs());
+  };
+  const cancelPointer = (event: ReactPointerEvent<HTMLInputElement>) => {
+    if (interaction.current === event.pointerId) cancel();
+  };
+  useEffect(
+    () => () => {
+      if (interaction.current !== null) usePlayerStore.getState().cancelScrub();
+    },
+    [],
+  );
 
   return (
     <div className="player-progress">
@@ -148,22 +201,50 @@ function PlayerProgressSlider({
         step={1}
         value={displayPosition}
         onPointerDown={capture}
+        onPointerMove={(event) => {
+          if (interaction.current !== null || event.pointerType === 'touch') return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (rect.width > 0)
+            setHoverMs(
+              duration * Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+            );
+        }}
+        onPointerLeave={() => setHoverMs(null)}
         onPointerUp={release}
-        onPointerCancel={release}
+        onPointerCancel={cancelPointer}
+        onLostPointerCapture={cancelPointer}
+        onBlur={cancel}
         onKeyDown={(event) => {
-          dragging.current = true;
-          beginScrub();
-          setDraft(Number(event.currentTarget.value));
+          if (!rangeKeys.has(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+          if (interaction.current !== null && interaction.current !== event.key) {
+            event.preventDefault();
+            return;
+          }
+          if (interaction.current === null) {
+            interaction.current = event.key;
+            beginScrub();
+          }
+          let next = Number(event.currentTarget.value);
+          if (event.key.startsWith('Arrow')) {
+            event.preventDefault();
+            const forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+            next = Math.max(
+              0,
+              Math.min(duration, next + (forward ? arrowSeekStepMs : -arrowSeekStepMs)),
+            );
+            previewScrub(next);
+          }
+          setDraft(next);
         }}
         onKeyUp={release}
         onChange={(event) => {
-          if (!dragging.current) return;
+          if (interaction.current === null) return;
           const next = Number(event.target.value);
           setDraft(next);
           previewScrub(next);
         }}
         onInput={(event) => {
-          if (!dragging.current) return;
+          if (interaction.current === null) return;
           const next = Number(event.currentTarget.value);
           setDraft(next);
           previewScrub(next);
@@ -173,6 +254,12 @@ function PlayerProgressSlider({
         style={{ '--range-progress': `${progress}%` } as CSSProperties}
       />
       <span>{formatDuration(duration)}</span>
+      {preview !== null && current && (
+        <output className="seek-lyric-preview">
+          {formatDuration(preview)}
+          {line?.text ? ` · ${line.text}` : ''}
+        </output>
+      )}
     </div>
   );
 }
@@ -306,11 +393,24 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
     label: string,
   ): SelectOption<AudioQualityPreference> => {
     const capability = capabilityByQuality.get(quality);
+    const catalogMissing =
+      current?.unavailableQualities?.includes(quality) &&
+      (!capability || capability.resource === 'unknown') &&
+      (sourceSelection?.preview !== false || sourceSelection.resolvedQuality !== quality);
     return {
       value: quality,
       label,
-      description: capability ? qualityCapabilityLabel(capability, t) : undefined,
-      disabled: capability ? qualityCapabilityDefinitelyUnavailable(capability) : false,
+      description: capability
+        ? qualityCapabilityLabel(
+            catalogMissing ? { ...capability, resource: 'unavailable' } : capability,
+            t,
+          )
+        : catalogMissing
+          ? t('qualityTrackUnavailable')
+          : undefined,
+      disabled:
+        Boolean(catalogMissing) ||
+        (capability !== undefined && qualityCapabilityDefinitelyUnavailable(capability)),
     };
   };
   const qualityOptions: readonly SelectOption<AudioQualityPreference>[] = [

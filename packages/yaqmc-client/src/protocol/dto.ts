@@ -1,5 +1,5 @@
 import type { PluginReleaseInfo } from './plugin-updates';
-/** DTO mirror seeded from `src/domain/music.ts` and command-facing frontend types. */
+/** Client wire DTOs; the renderer re-exports shared types from `src/domain/music.ts`. */
 
 /** Profile used by the pre-profile provider API and legacy response decoder. */
 export const DEFAULT_PROFILE_ID = 'default';
@@ -149,6 +149,7 @@ export interface Song {
   quality: AudioQuality;
   availability: SongAvailability;
   audioFormats?: AudioFormatInfo[];
+  unavailableQualities?: AudioQuality[];
   playbackCapability?: PlaybackCapability;
   provider?: ProviderTrackReference;
 }

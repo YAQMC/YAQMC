@@ -1480,6 +1480,32 @@
       "main"
     ],
     "mainWindowOnly": true,
+    "name": "player_set_sleep_timer",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "control",
+    "timeoutMs": 10000
+  },
+  {
+    "allowedOrigins": [
+      "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
+    "name": "player_get_sleep_timer",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "control",
+    "timeoutMs": 10000
+  },
+  {
+    "allowedOrigins": [
+      "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
     "name": "player_toggle_muted",
     "owner": "core",
     "requestCap": 1048576,

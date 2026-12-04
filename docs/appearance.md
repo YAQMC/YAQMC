@@ -2,6 +2,10 @@
 
 > [简体中文](zh-CN/appearance.md) | **English**
 
+Under **Appearance → Fonts by language**, choose installed Chinese, Japanese, Korean and Latin fonts for the interface and web-rendered lyrics. Leave a field blank to keep the interface fallback. Where supported, click **List installed fonts**, then open the arrow next to a language to scroll the list; type part of a name first to filter it. You can still enter a name without granting font access. Shared Han characters use the sung language when known, otherwise the Chinese fallback. Custom fonts use the web lyric renderer on Android.
+
+In Search, enter `/` to find a setting available on this device, open a page or run a playback shortcut. The playback bar shows timed lyrics while seeking; snapping near a line start is opt-in. On the focused playback bar slider, Left/Right moves by five seconds per step; release the key to seek. Tab or Shift+Tab leaves the slider without seeking. The lyrics view can return to the source playlist or album. Use its song menu to copy selected lines, or use the line context menu in web-rendered lyrics. The sleep timer in Playback settings can stop at its deadline or finish the current song first.
+
 Appearance is a versioned, serializable preference domain rather than arbitrary CSS. The stored model separates
 color mode, palette/colors, background, surface material, lyric presentation, and independent lyric-window
 settings. This keeps a future import/export format possible without accepting user-supplied CSS or JavaScript.

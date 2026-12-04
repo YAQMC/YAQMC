@@ -102,6 +102,62 @@ test.describe('Plugins page on native renderer + production Core', () => {
     await page.goBack().catch(() => undefined);
   });
 
+  test('edits Studio configuration at desktop and phone widths', async () => {
+    const { page } = session;
+    const id = 'dev.yaqmc.example.studio';
+    const original = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const archive = path.join(
+      repoRoot,
+      'tests',
+      'fixtures',
+      'plugins',
+      'packages',
+      `${id}-1.0.0.yaqmc-plugin`,
+    );
+    await invoke(page, 'plugin_install_from', {
+      request: { path: archive, enable: false, grant: [] },
+    });
+    try {
+      await page.getByRole('button', { name: 'Plugins', exact: true }).click();
+      await page.getByRole('tab', { name: 'Plugin Management' }).click();
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+      const opener = page
+        .locator('.plugin-card', { hasText: 'Studio' })
+        .getByRole('button', { name: 'Configuration' });
+      const settings = page.getByRole('region', { name: 'Configuration' });
+      const input = settings.getByRole('textbox', { name: 'Studio label' });
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 820 });
+        await opener.click();
+        await expect(input).toBeEnabled();
+        await expect(input).toHaveValue(width === 1280 ? 'Studio' : 'Rehearsal');
+        const layout = await input.evaluate((element: HTMLInputElement) => {
+          const label = element.labels![0]!.getBoundingClientRect();
+          const control = element.getBoundingClientRect();
+          const dialog = element.closest('[role="dialog"]')!;
+          return {
+            stacked: label.bottom <= control.top,
+            overflow: dialog.scrollWidth > dialog.clientWidth,
+          };
+        });
+        expect(layout).toEqual({ stacked: width === 390, overflow: false });
+        await settings.screenshot({ path: path.join(shots, `plugin-settings-${width}.png`) });
+        if (width === 1280) {
+          await input.fill('Rehearsal');
+          await input.press('Tab');
+          await expect
+            .poll(() => invoke(page, 'plugin_settings_get', { id }))
+            .toMatchObject({ label: 'Rehearsal' });
+        }
+        await page.keyboard.press('Escape');
+        await expect(opener).toBeFocused();
+      }
+    } finally {
+      await page.setViewportSize(original);
+      await invoke(page, 'plugin_uninstall', { request: { id, removeData: true } });
+    }
+  });
+
   test('store queries the live yaqmc-plugin topic or reports why it cannot', async () => {
     const { page } = session;
     await page.getByRole('button', { name: 'Plugins', exact: true }).click();

@@ -1,3 +1,4 @@
+import { useNavigate } from '../application/navigation-context';
 import {
   useContext,
   useEffect,
@@ -31,7 +32,9 @@ import { ProviderContext } from '../application/provider-context';
 import { isAccountMusicProvider } from '../providers/music-provider';
 import { joinArtistNames } from '../utils/format';
 import { IconButton } from './ui/IconButton';
-import { ActionMenu } from './ui/ActionMenu';
+import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
+import { LyricExcerptDialog } from './LyricExcerptDialog';
+import { selectLyricCursor } from '../application/lyrics-timing';
 import { SongShareMenuItems } from './SongShareActions';
 import { useTranslation } from 'react-i18next';
 import { usePreferencesStore } from '../application/preferences';
@@ -104,6 +107,14 @@ function LyricsPanelStage({
   stageState,
 }: LyricsPanelProps & { stageState: LyricsStageState }) {
   noteLyricsPanelCommit();
+  const navigate = useNavigate();
+  const origin = usePlayerStore((state) =>
+    state.currentQueueEntryId && state.playbackOrigin?.entries.has(state.currentQueueEntryId)
+      ? state.playbackOrigin
+      : null,
+  );
+  const { t: details } = useTranslation('details');
+  const [excerpt, setExcerpt] = useState<{ songId: string; index: number } | null>(null);
   const compact = useCompactPlayerLayout();
   const windowControls = supportsWindowControls();
   const stage = useRef<HTMLElement>(null);
@@ -435,6 +446,10 @@ function LyricsPanelStage({
           : 'ready';
 
   const bindings: LyricsSceneBindings = {
+    suspendNativeLyrics: excerpt?.songId === currentTrackId,
+    selectLyricLine: (index) => {
+      if (currentTrackId) setExcerpt({ songId: currentTrackId, index });
+    },
     songId: currentTrackId,
     title: currentTitle,
     provider: currentTrack?.provider,
@@ -526,6 +541,14 @@ function LyricsPanelStage({
         data-hidden={(!compact && controlsHidden) || undefined}
       >
         <PluginLyricsActions includeWindowActions={!windowControls} />
+        {origin && navigate && (
+          <button
+            className="button button--quiet"
+            onClick={() => navigate({ ...origin.route, focusTrackId: currentTrackId ?? undefined })}
+          >
+            {details('from', { name: origin.title })}
+          </button>
+        )}
       </div>
 
       <div
@@ -562,9 +585,37 @@ function LyricsPanelStage({
         {currentTrack && (
           <ActionMenu label={player('moreActions', { title: currentTrack.title })} size="large">
             <SongShareMenuItems song={currentTrack} />
+            {document?.songId === currentTrack.id && document.lines.length > 0 && (
+              <ActionMenuItem
+                onClick={() =>
+                  setExcerpt({
+                    songId: currentTrack.id,
+                    index: Math.max(
+                      0,
+                      selectLyricCursor(document, bindings.getPositionMs() + presentationOffsetMs)
+                        .lineIndex,
+                    ),
+                  })
+                }
+              >
+                {details('copy')}
+              </ActionMenuItem>
+            )}
           </ActionMenu>
         )}
       </div>
+      {excerpt &&
+        currentTrack &&
+        excerpt.songId === currentTrack.id &&
+        document?.songId === currentTrack.id && (
+          <LyricExcerptDialog
+            key={currentTrack.id}
+            lyrics={document}
+            song={currentTrack}
+            initial={excerpt.index}
+            onClose={() => setExcerpt(null)}
+          />
+        )}
     </section>
   );
 }

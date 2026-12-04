@@ -102,6 +102,8 @@ pub struct Song {
     pub availability: SongAvailability,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audio_formats: Vec<AudioFormatInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_qualities: Vec<AudioQuality>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback_capability: Option<PlaybackCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

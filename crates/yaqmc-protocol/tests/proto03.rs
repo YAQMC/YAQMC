@@ -7,9 +7,9 @@ use yaqmc_protocol::{
 };
 
 #[test]
-fn registry_is_the_218_method_single_source_of_truth() {
+fn registry_is_the_220_method_single_source_of_truth() {
     let registry = methods();
-    assert_eq!(registry.len(), 192 + PROTOCOL_ONLY_METHODS.len());
+    assert_eq!(registry.len(), 194 + PROTOCOL_ONLY_METHODS.len());
     let names: HashSet<&str> = registry.iter().map(|spec| spec.name).collect();
     assert_eq!(names.len(), registry.len());
     assert!(method("player_snapshot").is_some());
@@ -24,6 +24,8 @@ fn registry_is_the_218_method_single_source_of_truth() {
         "provider_device_playback_takeover",
         "provider_device_playback_sharing",
         "provider_search_cancel",
+        "player_set_sleep_timer",
+        "player_get_sleep_timer",
         "app_cache_stats",
         "app_clear_cache",
     ] {

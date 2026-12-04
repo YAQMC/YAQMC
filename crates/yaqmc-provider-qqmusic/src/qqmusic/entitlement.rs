@@ -83,15 +83,6 @@ fn rank(quality: AudioQuality) -> u8 {
     }
 }
 
-fn candidate_matches_track(candidate: &SourceCandidate, formats: &[AudioFormatInfo]) -> bool {
-    candidate.preview
-        || candidate.quality == AudioQuality::HiRes
-        || formats.is_empty()
-        || formats
-            .iter()
-            .any(|format| format.quality == candidate.quality && format.codec == candidate.codec)
-}
-
 fn quality_in_preference_order(preference: AudioQualityPreference, quality: AudioQuality) -> bool {
     match preference {
         AudioQualityPreference::Automatic => true,
@@ -122,7 +113,7 @@ fn entitlement_capability(
 
 pub(crate) fn quality_capabilities(
     entitlement: &AccountEntitlement,
-    track_formats: &[AudioFormatInfo],
+    unavailable: &[AudioQuality],
     candidates: &[SourceCandidate],
     vkey_results: &[VkeyAvailability],
 ) -> Vec<QualityCapabilityState> {
@@ -137,25 +128,19 @@ pub(crate) fn quality_capabilities(
     .map(|quality| {
         let matching = candidates
             .iter()
-            .filter(|candidate| {
-                !candidate.preview
-                    && candidate.quality == quality
-                    && candidate_matches_track(candidate, track_formats)
-            })
+            .filter(|candidate| !candidate.preview && candidate.quality == quality)
             .collect::<Vec<_>>();
         let entitlement = entitlement_capability(entitlement, quality);
-        let resource = if matching.iter().any(|candidate| {
+        let resource = if unavailable.contains(&quality) {
+            ResourceCapabilityState::Unavailable
+        } else if matching.iter().any(|candidate| {
             vkey_results.iter().any(|result| {
                 result.filename == candidate.filename && result.known && result.available
             })
         }) {
             ResourceCapabilityState::Available
         } else if matching.is_empty() {
-            if track_formats.is_empty() {
-                ResourceCapabilityState::Unknown
-            } else {
-                ResourceCapabilityState::Unavailable
-            }
+            ResourceCapabilityState::Unknown
         } else if matching.iter().all(|candidate| {
             vkey_results.iter().any(|result| {
                 result.filename == candidate.filename && result.known && !result.available
@@ -189,13 +174,15 @@ pub(crate) fn candidates_for_request(
     preference: AudioQualityPreference,
     entitlement: &AccountEntitlement,
     candidates: &[SourceCandidate],
+    unavailable: &[AudioQuality],
 ) -> Vec<SourceCandidate> {
     let mut selected = candidates
         .iter()
         .filter(|candidate| {
             candidate.preview
                 || (quality_in_preference_order(preference, candidate.quality)
-                    && entitlement.permitted_qualities.contains(&candidate.quality))
+                    && entitlement.permitted_qualities.contains(&candidate.quality)
+                    && !unavailable.contains(&candidate.quality))
         })
         .cloned()
         .collect::<Vec<_>>();
@@ -209,10 +196,42 @@ pub(crate) fn candidates_for_request(
     selected
 }
 
+pub(super) fn candidates_for_lookup(
+    preference: AudioQualityPreference,
+    entitlement: &AccountEntitlement,
+    candidates: &[SourceCandidate],
+    unavailable: &[AudioQuality],
+    probe_higher: bool,
+) -> Vec<SourceCandidate> {
+    let mut selected = candidates_for_request(preference, entitlement, candidates, unavailable);
+    if probe_higher && preference != AudioQualityPreference::Automatic {
+        let clear = selected.iter().any(|candidate| !candidate.encrypted);
+        let encrypted = selected.iter().any(|candidate| candidate.encrypted);
+        selected.extend(
+            candidates
+                .iter()
+                .filter(|candidate| {
+                    !candidate.preview
+                        && !quality_in_preference_order(preference, candidate.quality)
+                        && entitlement.permitted_qualities.contains(&candidate.quality)
+                        && !unavailable.contains(&candidate.quality)
+                        && if candidate.encrypted {
+                            encrypted
+                        } else {
+                            clear
+                        }
+                })
+                .cloned(),
+        );
+    }
+    selected
+}
+
 pub(crate) fn choose_source(
     preference: AudioQualityPreference,
     entitlement: &AccountEntitlement,
-    track_formats: &[AudioFormatInfo],
+    unavailable: &[AudioQuality],
+    preferred_formats: &[AudioFormatInfo],
     candidates: &[SourceCandidate],
     vkey_results: &[VkeyAvailability],
     preview: Option<PreviewRange>,
@@ -220,23 +239,27 @@ pub(crate) fn choose_source(
     let requested = preference.requested_quality();
     let requested_allowed =
         requested.is_none_or(|quality| entitlement.permitted_qualities.contains(&quality));
-    let requested_has_format = requested.is_some_and(|quality| {
-        quality == AudioQuality::HiRes
-            || track_formats.is_empty()
-            || track_formats.iter().any(|format| format.quality == quality)
-    });
+    let requested_has_format = requested.is_some_and(|quality| !unavailable.contains(&quality));
     let quality_capabilities =
-        quality_capabilities(entitlement, track_formats, candidates, vkey_results);
+        quality_capabilities(entitlement, unavailable, candidates, vkey_results);
     let requested_capability = requested.and_then(|quality| {
         quality_capabilities
             .iter()
             .find(|capability| capability.quality == quality)
     });
 
-    for candidate in candidates_for_request(preference, entitlement, candidates) {
-        if !candidate_matches_track(&candidate, track_formats) {
-            continue;
-        }
+    let mut ordered = candidates_for_request(preference, entitlement, candidates, unavailable);
+    if !preferred_formats.is_empty() {
+        ordered.sort_by_key(|candidate| {
+            (
+                candidate.preview,
+                !preferred_formats.iter().any(|format| {
+                    format.quality == candidate.quality && format.codec == candidate.codec
+                }),
+            )
+        });
+    }
+    for candidate in ordered {
         if candidate.preview && preview.is_none() {
             continue;
         }
@@ -569,17 +592,6 @@ mod tests {
         }
     }
 
-    fn format(quality: AudioQuality, codec: AudioCodec) -> AudioFormatInfo {
-        AudioFormatInfo {
-            quality,
-            codec,
-            bitrate_kbps: None,
-            sample_rate_hz: None,
-            bit_depth: None,
-            lossless: codec == AudioCodec::Flac,
-        }
-    }
-
     fn candidate(name: &str, quality: AudioQuality, preview: bool) -> SourceCandidate {
         SourceCandidate::test(name, quality, preview)
     }
@@ -592,16 +604,6 @@ mod tests {
             candidate("high", AudioQuality::High, false),
             candidate("standard", AudioQuality::Standard, false),
             candidate("preview", AudioQuality::Standard, true),
-        ]
-    }
-
-    fn all_formats() -> Vec<AudioFormatInfo> {
-        vec![
-            format(AudioQuality::Standard, AudioCodec::Mp3),
-            format(AudioQuality::High, AudioCodec::Mp3),
-            format(AudioQuality::Lossless, AudioCodec::Flac),
-            format(AudioQuality::HiRes, AudioCodec::Flac),
-            format(AudioQuality::Master, AudioCodec::Flac),
         ]
     }
 
@@ -658,14 +660,15 @@ mod tests {
             let preferred = super::super::unavailable_fallback_preference(&failed)
                 .expect("automatic can descend");
             let entitlement = entitlement(rights);
-            let requested = candidates_for_request(preferred, &entitlement, &all_candidates());
+            let requested = candidates_for_request(preferred, &entitlement, &all_candidates(), &[]);
             assert!(requested.iter().all(|candidate| candidate.preview
                 || (rank(candidate.quality) < rank(failed_quality)
                     && entitlement.permitted_qualities.contains(&candidate.quality))));
             let decision = choose_source(
                 preferred,
                 &entitlement,
-                &all_formats(),
+                &[],
+                &[],
                 &all_candidates(),
                 &availability(&["master", "hi-res", "lossless", "high", "standard"]),
                 None,
@@ -825,7 +828,8 @@ mod tests {
             let decision = choose_source(
                 preference,
                 &rights,
-                &all_formats(),
+                &[],
+                &[],
                 &all_candidates(),
                 &vkeys,
                 None,
@@ -841,7 +845,8 @@ mod tests {
         let decision = choose_source(
             AudioQualityPreference::Lossless,
             &entitlement(vec![AudioQuality::Standard]),
-            &all_formats(),
+            &[],
+            &[],
             &all_candidates(),
             &availability(&["preview"]),
             Some(PreviewRange {
@@ -861,12 +866,12 @@ mod tests {
     #[test]
     fn unavailable_and_insufficient_rights_are_distinct() {
         let candidates = all_candidates();
-        let formats = all_formats();
         assert_eq!(
             choose_source(
                 AudioQualityPreference::Standard,
                 &entitlement(vec![AudioQuality::Standard]),
-                &formats,
+                &[],
+                &[],
                 &candidates,
                 &availability(&[]),
                 None,
@@ -877,7 +882,8 @@ mod tests {
             choose_source(
                 AudioQualityPreference::Lossless,
                 &entitlement(vec![AudioQuality::Standard]),
-                &[format(AudioQuality::Lossless, AudioCodec::Flac)],
+                &[],
+                &[],
                 &candidates,
                 &availability(&[]),
                 None,
@@ -890,7 +896,11 @@ mod tests {
     fn quality_capability_matrix_keeps_entitlement_resource_and_client_independent() {
         let mut unsupported = candidate("master", AudioQuality::Master, false);
         unsupported.client_supported = false;
-        let formats = [format(AudioQuality::Master, AudioCodec::Flac)];
+        let unavailable_tiers = [
+            AudioQuality::High,
+            AudioQuality::Lossless,
+            AudioQuality::HiRes,
+        ];
         let vkeys = [VkeyAvailability {
             filename: "master".to_owned(),
             available: true,
@@ -899,7 +909,7 @@ mod tests {
 
         let supported = quality_capabilities(
             &entitlement(vec![AudioQuality::Master]),
-            &formats,
+            &unavailable_tiers,
             &[candidate("master", AudioQuality::Master, false)],
             &vkeys,
         );
@@ -916,7 +926,7 @@ mod tests {
 
         let client_unsupported = quality_capabilities(
             &entitlement(vec![AudioQuality::Master]),
-            &formats,
+            &unavailable_tiers,
             &[unsupported.clone()],
             &vkeys,
         );
@@ -930,7 +940,8 @@ mod tests {
             choose_source(
                 AudioQualityPreference::Master,
                 &entitlement(vec![AudioQuality::Master]),
-                &formats,
+                &unavailable_tiers,
+                &[],
                 &[unsupported],
                 &vkeys,
                 None,
@@ -940,7 +951,7 @@ mod tests {
 
         let unavailable = quality_capabilities(
             &entitlement(vec![AudioQuality::Master]),
-            &formats,
+            &unavailable_tiers,
             &[candidate("master", AudioQuality::Master, false)],
             &[VkeyAvailability {
                 filename: "master".to_owned(),
@@ -957,7 +968,7 @@ mod tests {
 
         let resource_unknown = quality_capabilities(
             &entitlement(vec![AudioQuality::Master]),
-            &formats,
+            &unavailable_tiers,
             &[candidate("master", AudioQuality::Master, false)],
             &[VkeyAvailability {
                 filename: "master".to_owned(),
@@ -974,7 +985,7 @@ mod tests {
 
         let denied = quality_capabilities(
             &entitlement(vec![AudioQuality::Standard]),
-            &formats,
+            &unavailable_tiers,
             &[candidate("master", AudioQuality::Master, false)],
             &vkeys,
         );
@@ -996,7 +1007,7 @@ mod tests {
         };
         let unknown = quality_capabilities(
             &unknown_entitlement,
-            &formats,
+            &unavailable_tiers,
             &[candidate("master", AudioQuality::Master, false)],
             &vkeys,
         );
@@ -1010,7 +1021,8 @@ mod tests {
             choose_source(
                 AudioQualityPreference::Master,
                 &unknown_entitlement,
-                &formats,
+                &unavailable_tiers,
+                &[],
                 &[candidate("master", AudioQuality::Master, false)],
                 &vkeys,
                 None,
@@ -1020,11 +1032,116 @@ mod tests {
     }
 
     #[test]
+    fn auto_prefers_listed_playable_files_and_never_requests_confirmed_absences() {
+        let rights = entitlement(vec![
+            AudioQuality::Standard,
+            AudioQuality::High,
+            AudioQuality::HiRes,
+            AudioQuality::Master,
+        ]);
+        let missing = [AudioQuality::Master];
+        let candidates = all_candidates();
+        let formats = [AudioFormatInfo {
+            quality: AudioQuality::High,
+            codec: AudioCodec::Mp3,
+            bitrate_kbps: Some(320),
+            sample_rate_hz: None,
+            bit_depth: None,
+            lossless: false,
+        }];
+        let probed = candidates_for_lookup(
+            AudioQualityPreference::Automatic,
+            &rights,
+            &candidates,
+            &missing,
+            true,
+        );
+        assert!(!probed
+            .iter()
+            .any(|candidate| candidate.quality == AudioQuality::Master));
+        for (sources, expected) in [
+            (
+                vec!["master", "hi-res", "high", "standard"],
+                AudioQuality::High,
+            ),
+            (vec!["master", "hi-res", "standard"], AudioQuality::HiRes),
+        ] {
+            let decision = choose_source(
+                AudioQualityPreference::Automatic,
+                &rights,
+                &missing,
+                &formats,
+                &candidates,
+                &availability(&sources),
+                None,
+            )
+            .unwrap();
+            assert_eq!(decision.candidate.quality, expected);
+            assert_eq!(
+                decision
+                    .selection
+                    .quality_capabilities
+                    .last()
+                    .unwrap()
+                    .resource,
+                ResourceCapabilityState::Unavailable
+            );
+        }
+    }
+
+    #[test]
+    fn checking_higher_tiers_does_not_change_a_manual_choice_or_start_a_paid_lookup() {
+        let mut candidates = all_candidates();
+        candidates[0].encrypted = true;
+        let rights = entitlement(vec![
+            AudioQuality::Standard,
+            AudioQuality::High,
+            AudioQuality::HiRes,
+            AudioQuality::Master,
+        ]);
+        let probed = candidates_for_lookup(
+            AudioQualityPreference::Standard,
+            &rights,
+            &candidates,
+            &[AudioQuality::HiRes],
+            true,
+        );
+        assert!(probed
+            .iter()
+            .any(|candidate| candidate.quality == AudioQuality::High));
+        assert!(!probed
+            .iter()
+            .any(|candidate| candidate.encrypted || candidate.quality == AudioQuality::HiRes));
+        let retry = candidates_for_lookup(
+            AudioQualityPreference::Standard,
+            &rights,
+            &candidates,
+            &[],
+            false,
+        );
+        assert!(retry
+            .iter()
+            .all(|candidate| candidate.quality == AudioQuality::Standard));
+        let decision = choose_source(
+            AudioQualityPreference::Standard,
+            &rights,
+            &[],
+            &[],
+            &candidates,
+            &availability(&["high", "standard"]),
+            None,
+        )
+        .unwrap();
+        assert_eq!(decision.candidate.quality, AudioQuality::Standard);
+    }
+
+    #[test]
     fn request_candidates_never_probe_excluded_paid_qualities() {
         let selected = candidates_for_request(
             AudioQualityPreference::Lossless,
             &entitlement(vec![AudioQuality::Standard]),
             &all_candidates(),
+            &[],
         );
         assert_eq!(
             selected

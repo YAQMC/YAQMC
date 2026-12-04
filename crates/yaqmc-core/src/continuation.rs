@@ -1157,6 +1157,7 @@ mod tests {
             quality: AudioQuality::High,
             availability: SongAvailability::Available,
             audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
             playback_capability: None,
             provider: Some(yaqmc_provider_api::ProviderTrackReference {
                 provider_id: "fake".to_owned(),

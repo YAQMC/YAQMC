@@ -967,3 +967,41 @@
     padding-top: 12px;
   }
 }
+.lyric-excerpt {
+  max-width: min(34rem, 92vw);
+  color: var(--text-primary);
+  background: var(--surface-elevated);
+  padding: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+.lyric-excerpt::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.lyric-excerpt__lines {
+  margin-block: 0.75rem;
+  max-height: 48dvh;
+  overflow: auto;
+}
+.lyric-excerpt__lines label {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+  padding: 0.45rem;
+}
+.lyric-excerpt__lines small {
+  display: block;
+  color: var(--text-secondary);
+}
+.lyric-excerpt__options,
+.lyric-excerpt footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.lyric-excerpt__lines span,
+.lyrics-stage__amll,
+.lyrics-stage__amll-static {
+  font-family: var(--lyric-han,) var(--font-display);
+}

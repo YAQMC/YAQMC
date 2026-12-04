@@ -11,6 +11,9 @@ const initialRoute: AppRoute = { page: 'home' };
 
 export function routesEqual(first: AppRoute, second: AppRoute): boolean {
   if (first.page !== second.page) return false;
+  if (first.focusTrackId !== second.focusTrackId) return false;
+  if (first.page === 'settings' && second.page === 'settings')
+    return first.setting === second.setting;
   if (isProviderCatalogRoute(first) && isProviderCatalogRoute(second)) {
     if (first.providerId !== second.providerId) return false;
     if (first.page === 'area' && second.page === 'area') {

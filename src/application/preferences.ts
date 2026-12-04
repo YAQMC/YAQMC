@@ -33,6 +33,7 @@ import {
   type LyricsTransportState,
 } from './lyrics-transport';
 import { logger } from './logger';
+import { applyScriptFonts, normalizeScriptFonts, type ScriptFonts } from './script-fonts';
 import { isNativeRuntime } from './native-player-runtime';
 import { getYaqmcClient } from './yaqmc-runtime';
 import { supportsLyricsSurfaces } from './host-capabilities';
@@ -89,6 +90,7 @@ export interface AppearanceSettings {
   interfaceFontScale: number;
   /** A curated, platform-safe interface font stack. */
   interfaceFontFamily: InterfaceFontFamily;
+  scriptFonts: ScriptFonts;
   palette: PaletteId;
   primaryColor: string;
   secondaryColor: string;
@@ -111,6 +113,7 @@ export interface LyricDisplaySettings {
   translation: SecondaryLyricVisibility;
   romanization: SecondaryLyricVisibility;
   timingOffsetMs: number;
+  snapSeek: boolean;
   fontSize: LyricFontSize;
   coverLayout: LyricCoverLayout;
   focusSidebarCollapsed: boolean;
@@ -188,6 +191,7 @@ export const defaultPreferences: AppPreferences = {
     colorMode: 'system',
     interfaceFontScale: 100,
     interfaceFontFamily: 'application',
+    scriptFonts: {},
     palette: 'default',
     primaryColor: '#A8C95E',
     secondaryColor: '#7FA3A0',
@@ -205,6 +209,7 @@ export const defaultPreferences: AppPreferences = {
     translation: 'auto',
     romanization: 'auto',
     timingOffsetMs: 0,
+    snapSeek: false,
     fontSize: 'medium',
     coverLayout: 'split',
     focusSidebarCollapsed: false,
@@ -358,6 +363,7 @@ export function normalizePreferences(value: unknown): AppPreferences {
     appearance: {
       colorMode: valueIn(appearance.colorMode, ['system', 'light', 'dark'], 'system'),
       interfaceFontScale: numberInRange(appearance.interfaceFontScale, 100, 80, 130),
+      scriptFonts: normalizeScriptFonts(appearance.scriptFonts),
       interfaceFontFamily: valueIn(
         appearance.interfaceFontFamily,
         ['application', 'system', 'serif', 'monospace'],
@@ -391,6 +397,7 @@ export function normalizePreferences(value: unknown): AppPreferences {
       chineseScript: valueIn(lyrics.chineseScript, ['original', 'traditional'], 'original'),
       romanization: valueIn(lyrics.romanization, ['auto', 'show', 'hide'], 'auto'),
       timingOffsetMs: numberInRange(lyrics.timingOffsetMs, 0, -2_000, 2_000),
+      snapSeek: lyrics.snapSeek === true,
       fontSize: valueIn(lyrics.fontSize, ['small', 'medium', 'large'], 'medium'),
       coverLayout: resolvedPreset.layout,
       focusSidebarCollapsed:
@@ -935,8 +942,9 @@ export function applyAppearance(
     },
   };
   const font = fonts[appearance.interfaceFontFamily];
-  root.style.setProperty('--font-ui-text', font.text);
-  root.style.setProperty('--font-ui-display', font.display);
+  const prefix = applyScriptFonts(appearance.scriptFonts);
+  root.style.setProperty('--font-ui-text', prefix + font.text);
+  root.style.setProperty('--font-ui-display', prefix + font.display);
 }
 
 let appearancePreviewFrame: number | null = null;

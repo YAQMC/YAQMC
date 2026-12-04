@@ -1,3 +1,4 @@
+import { detailsTw } from './player-details';
 import { zhTW as pluginUpdates } from './plugin-updates';
 import { appUpdatesZhTW } from './app-updates';
 import type { enUS } from './en-US';
@@ -7,6 +8,7 @@ type TranslationShape<T> = {
 };
 
 export const zhTW = {
+  details: detailsTw,
   common: {
     projectName: 'YAQMC',
     play: '播放',
@@ -528,6 +530,7 @@ export const zhTW = {
     qualityHiRes: 'Hi-Res',
     qualityMaster: '臻品母帶',
     qualityAutomaticResolved: '自動選擇：當前為{{quality}}',
+    qualityTrackUnavailable: '這首歌沒有此音質',
     qualityCapabilitySummary: '賬號：{{entitlement}} · 資源：{{resource}} · 客戶端：{{client}}',
     qualityEntitlement: {
       allowed: '允許',
@@ -1035,6 +1038,7 @@ export const zhTW = {
         release: '發行',
         notGranted: '未授權',
         configuration: '設定',
+        storedSecretHint: '已設定，輸入新值即可取代',
       },
       store: {
         unavailable: '外掛商店需要外掛主機，此應用程式組建未包含。',

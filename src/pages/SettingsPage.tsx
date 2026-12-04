@@ -1,3 +1,7 @@
+import { Toggle } from '../components/ui/Toggle';
+import { ScriptFontControl } from '../components/ScriptFontControl';
+import { SleepTimerControl } from '../components/SleepTimerControl';
+import { isSettingAvailable, settingTitle, type SettingId } from '../application/setting-shortcuts';
 import { getYaqmcClient } from '../application/yaqmc-runtime';
 import {
   Bug,
@@ -155,51 +159,30 @@ function SettingsSection({
 }
 
 function SettingRow({
+  settingId,
   title,
   description,
   control,
   className = '',
 }: {
+  settingId?: SettingId;
   title: string;
   description: string;
   control: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={`settings-row ${className}`.trim()}>
+    <div
+      className={`settings-row ${className}`.trim()}
+      id={settingId && `setting-${settingId}`}
+      tabIndex={settingId && -1}
+    >
       <div>
         <strong>{title}</strong>
         <span>{description}</span>
       </div>
       {control}
     </div>
-  );
-}
-
-function Toggle({
-  checked,
-  onChange,
-  label,
-  disabled = false,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      className="toggle-switch"
-      data-active={checked || undefined}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-    >
-      <span />
-    </button>
   );
 }
 
@@ -752,8 +735,21 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
+  const { t: details } = useTranslation('details');
   const { t, i18n } = useTranslation('settings');
+  const shortcutRow = (settingId: SettingId) => ({
+    settingId,
+    title: settingTitle(settingId, t, details),
+  });
+  useEffect(() => {
+    if (!setting) return;
+    const row = document.getElementById(`setting-${setting}`);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    const control = row.querySelector<HTMLElement>('input:enabled,button:enabled,select:enabled');
+    (control ?? row).focus({ preventScroll: true });
+  }, [setting]);
   const { t: common } = useTranslation('common');
   const { t: errors } = useTranslation('errors');
   const api = useLocalApiSettings();
@@ -1371,7 +1367,7 @@ export function SettingsPage() {
       <SettingsSection title={t('general.title')} description={t('general.description')}>
         <div className="settings-card">
           <SettingRow
-            title={t('general.language')}
+            {...shortcutRow('general.language')}
             description={t('general.languageDescription')}
             control={
               <Select
@@ -1401,7 +1397,7 @@ export function SettingsPage() {
       >
         <div className="settings-card">
           <SettingRow
-            title={t('appearance.colorMode')}
+            {...shortcutRow('appearance.colorMode')}
             description={t('appearance.colorModeDescription')}
             control={
               <Select
@@ -1414,7 +1410,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('appearance.interfaceFontScale')}
+            {...shortcutRow('appearance.interfaceFontScale')}
             description={t('appearance.interfaceFontScaleDescription')}
             control={
               <RangeControl
@@ -1433,7 +1429,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('appearance.interfaceFontFamily')}
+            {...shortcutRow('appearance.interfaceFontFamily')}
             description={t('appearance.interfaceFontFamilyDescription')}
             control={
               <Select
@@ -1448,7 +1444,12 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('appearance.palette')}
+            {...shortcutRow('fonts')}
+            description={details('fontHint')}
+            control={<ScriptFontControl />}
+          />
+          <SettingRow
+            {...shortcutRow('appearance.palette')}
             description={t('appearance.paletteDescription')}
             control={
               <Select
@@ -1501,7 +1502,7 @@ export function SettingsPage() {
             <button type="button">{common('play')}</button>
           </div>
           <SettingRow
-            title={t('appearance.background')}
+            {...shortcutRow('appearance.background')}
             description={t('appearance.backgroundDescription')}
             control={
               <Select
@@ -1622,7 +1623,7 @@ export function SettingsPage() {
       <SettingsSection title={t('lyrics.title')} description={t('lyrics.description')}>
         <div className="settings-card">
           <SettingRow
-            title={t('lyrics.chineseScript')}
+            {...shortcutRow('lyrics.chineseScript')}
             description={t('lyrics.chineseScriptDescription')}
             control={
               <Select
@@ -1644,7 +1645,7 @@ export function SettingsPage() {
             control={<LyricsPresetPicker />}
           />
           <SettingRow
-            title={t('lyrics.translation')}
+            {...shortcutRow('lyrics.translation')}
             description={t('lyrics.translationDescription')}
             control={
               <Select
@@ -1657,7 +1658,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.commentDanmaku')}
+            {...shortcutRow('lyrics.commentDanmaku')}
             description={t('lyrics.commentDanmakuDescription')}
             control={
               <Toggle
@@ -1668,7 +1669,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.romanization')}
+            {...shortcutRow('lyrics.romanization')}
             description={t('lyrics.romanizationDescription')}
             control={
               <Select
@@ -1681,7 +1682,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.wordJump')}
+            {...shortcutRow('lyrics.wordJump')}
             description={t('lyrics.wordJumpDescription')}
             control={
               <Toggle
@@ -1718,7 +1719,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.fontSize')}
+            {...shortcutRow('lyrics.fontSize')}
             description={t('lyrics.fontSizeDescription')}
             control={
               <RangeControl
@@ -1748,7 +1749,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.fontWeight')}
+            {...shortcutRow('lyrics.fontWeight')}
             description={t('lyrics.fontWeightDescription')}
             control={
               <Select
@@ -1761,7 +1762,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.amllSpring')}
+            {...shortcutRow('lyrics.amllSpring')}
             description={t('lyrics.amllSpringDescription')}
             control={
               <Toggle
@@ -1772,7 +1773,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.amllScale')}
+            {...shortcutRow('lyrics.amllScale')}
             description={t('lyrics.amllScaleDescription')}
             control={
               <Toggle
@@ -1783,7 +1784,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.amllBlur')}
+            {...shortcutRow('lyrics.amllBlur')}
             description={t('lyrics.amllBlurDescription')}
             control={
               <Toggle
@@ -1794,7 +1795,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.amllHidePassedLines')}
+            {...shortcutRow('lyrics.amllHidePassedLines')}
             description={t('lyrics.amllHidePassedLinesDescription')}
             control={
               <Toggle
@@ -1805,7 +1806,7 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.amllWordFadeWidth')}
+            {...shortcutRow('lyrics.amllWordFadeWidth')}
             description={t('lyrics.amllWordFadeWidthDescription')}
             control={
               <RangeControl
@@ -1820,7 +1821,18 @@ export function SettingsPage() {
             }
           />
           <SettingRow
-            title={t('lyrics.timing')}
+            {...shortcutRow('snap')}
+            description={details('snapHint')}
+            control={
+              <Toggle
+                label={details('snap')}
+                checked={preferences.lyrics.snapSeek}
+                onChange={(snapSeek) => preferences.updateLyrics({ snapSeek })}
+              />
+            }
+          />
+          <SettingRow
+            {...shortcutRow('lyrics.timing')}
             description={t('lyrics.timingDescription')}
             control={
               <RangeControl
@@ -1888,6 +1900,11 @@ export function SettingsPage() {
 
       <SettingsSection title={t('playback.title')} description={t('playback.description')}>
         <div className="settings-card">
+          <SettingRow
+            {...shortcutRow('timer')}
+            description={details('timerHint')}
+            control={<SleepTimerControl />}
+          />
           {!android && (
             <SettingRow
               title={t('playback.audioOutput')}
@@ -1913,7 +1930,7 @@ export function SettingsPage() {
             />
           )}
           <SettingRow
-            title={t('playback.quality')}
+            {...shortcutRow('playback.quality')}
             description={t('playback.qualityDescription')}
             control={
               <Select
@@ -2049,7 +2066,7 @@ export function SettingsPage() {
       <SettingsSection title={t('diagnostics.title')} description={t('diagnostics.description')}>
         <div className="settings-card">
           <SettingRow
-            title={t('diagnostics.logLevel')}
+            {...shortcutRow('diagnostics.logLevel')}
             description={t('diagnostics.logLevelDescription')}
             control={
               <Select<LogLevel>
@@ -2100,9 +2117,9 @@ export function SettingsPage() {
               }
             />
           )}
-          {host.fileExport && (
+          {isSettingAvailable('diagnostics.exportBundle', host) && (
             <SettingRow
-              title={t('diagnostics.exportBundle')}
+              {...shortcutRow('diagnostics.exportBundle')}
               description={t('diagnostics.exportBundleDescription')}
               control={
                 <div className="settings-inline-actions">
@@ -2221,7 +2238,7 @@ export function SettingsPage() {
       >
         <div className="settings-card">
           <SettingRow
-            title={t('account.provider')}
+            {...shortcutRow('account.provider')}
             description={t('account.providerDescription')}
             control={
               <Select

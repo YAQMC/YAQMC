@@ -1,3 +1,4 @@
+import { FocusTrackContext } from './application/navigation-context';
 import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
 import { useCatalog } from './application/use-catalog';
 import { useTheme } from './application/use-theme';
@@ -200,12 +201,14 @@ export default function App() {
                       : '')
               }
             >
-              <RouteContent
-                route={route}
-                catalog={catalog}
-                accountProvider={accountProvider}
-                onNavigate={navigate}
-              />
+              <FocusTrackContext.Provider value={route.focusTrackId}>
+                <RouteContent
+                  route={route}
+                  catalog={catalog}
+                  accountProvider={accountProvider}
+                  onNavigate={navigate}
+                />
+              </FocusTrackContext.Provider>
             </main>
           </div>
           <PlayerBar onToggleQueue={toggleQueue} inert={lyricsSurfaceVisible} />

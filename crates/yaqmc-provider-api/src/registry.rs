@@ -1782,6 +1782,7 @@ mod tests {
             quality: AudioQuality::Standard,
             availability: SongAvailability::Available,
             audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
             playback_capability: None,
             provider: profile_id.map(|profile_id| ProviderTrackReference {
                 provider_id: "qqmusic".to_owned(),

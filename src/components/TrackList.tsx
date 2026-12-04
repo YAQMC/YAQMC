@@ -1,5 +1,7 @@
 import { Check, Heart, Pause, Play } from 'lucide-react';
-import { useContext, useRef } from 'react';
+import { useContext, useRef, useEffect } from 'react';
+import { FocusTrackContext } from '../application/navigation-context';
+import type { PlaybackOrigin } from '../application/navigation';
 import { useFavoriteState, useAccountStore } from '../application/account-runtime';
 import { usePlayerStore } from '../application/player-store';
 import { ProviderContext } from '../application/provider-context';
@@ -23,6 +25,7 @@ import type { ContinuationKind } from '@yaqmc/client';
 import { useWindowedRows } from './ui/use-windowed-rows';
 
 interface TrackListProps {
+  origin?: PlaybackOrigin;
   tracks: Song[];
   showAlbum?: boolean;
   compact?: boolean;
@@ -31,6 +34,7 @@ interface TrackListProps {
 }
 
 export function TrackList({
+  origin,
   tracks,
   showAlbum = false,
   compact = false,
@@ -42,11 +46,41 @@ export function TrackList({
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const pluginActions = usePluginUiSnapshot().track;
   const { setContainer: setRowGroup, ...rows } = useWindowedRows(tracks.length);
+  const focusId = useContext(FocusTrackContext);
+  const table = useRef<HTMLDivElement>(null);
+  const focused = useRef('');
+  useEffect(() => {
+    if (!focusId) {
+      focused.current = '';
+      return;
+    }
+    if (focused.current === focusId) return;
+    const index = tracks.findIndex((track) => track.id === focusId);
+    if (index < 0) return;
+    const row = table.current?.querySelector<HTMLElement>(`[data-row-index="${index}"]`);
+    if (row) {
+      row.scrollIntoView?.({ block: 'center' });
+      row.focus({ preventScroll: true });
+      focused.current = focusId;
+      return;
+    }
+    const sample = table.current?.querySelector<HTMLElement>('[data-row-index]');
+    const scroller = table.current?.closest('main');
+    if (sample && scroller) {
+      const rect = sample.getBoundingClientRect();
+      scroller.scrollTop +=
+        rect.top -
+        scroller.getBoundingClientRect().top +
+        (index - Number(sample.dataset.rowIndex)) * rect.height -
+        scroller.clientHeight / 2;
+    }
+  }, [focusId, tracks, rows.start, rows.end]);
 
   return (
     <div
       className={`track-list ${compact ? 'track-list--compact' : ''}`}
       role="table"
+      ref={table}
       aria-rowcount={tracks.length + 1}
     >
       <div className="track-list__header" role="row" aria-rowindex={1}>
@@ -81,6 +115,7 @@ export function TrackList({
               titleTarget={titleTarget}
               pluginActions={pluginActions}
               continuation={continuation}
+              origin={origin}
             />
           );
         })}
@@ -91,6 +126,7 @@ export function TrackList({
 }
 
 interface TrackRowProps {
+  origin?: PlaybackOrigin;
   track: Song;
   tracks: Song[];
   index: number;
@@ -103,6 +139,7 @@ interface TrackRowProps {
 }
 
 function TrackRow({
+  origin,
   track,
   tracks,
   index,
@@ -161,7 +198,7 @@ function TrackRow({
         continuation.kind === 'radar' ? [track.id] : [],
       );
     } else {
-      playTracks(tracks, track.id);
+      playTracks(tracks, track.id, undefined, origin);
     }
   };
   const openAddToPlaylist = () => {

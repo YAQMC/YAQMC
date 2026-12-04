@@ -7,7 +7,8 @@ import { defaultPreferences, usePreferencesStore } from '../application/preferen
 import { ProviderContext } from '../application/provider-context';
 import { NavigationProvider } from '../application/navigation-context';
 import type { AccountSnapshot, FavoriteMutationResult } from '../domain/music';
-import { allSongs } from '../providers/fake/fixtures';
+import { allSongs, lyricsBySong } from '../providers/fake/fixtures';
+import { useLyricsStore } from '../application/lyrics-store';
 import { qqMusicProvider } from '../providers/qqmusic/qq-music-provider';
 import i18n from '../i18n';
 import { PlayerBar } from './PlayerBar';
@@ -72,6 +73,22 @@ function deferred<T>() {
 }
 
 describe('PlayerBar lyrics presentation entry', () => {
+  it('previews the timed line and snaps the released seek with the presentation offset', () => {
+    const song = allSongs.find((track) => track.id === 'quiet-light')!;
+    usePlayerStore.setState({ queue: [song], currentIndex: 0 });
+    usePreferencesStore.setState({
+      lyrics: { ...defaultPreferences.lyrics, snapSeek: true, timingOffsetMs: 300 },
+    });
+    useLyricsStore.setState({ songId: song.id, document: lyricsBySong[song.id], status: 'ready' });
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: '18050' } });
+    expect(screen.getByText(/A quiet light across the floor/)).toBeVisible();
+    fireEvent.pointerUp(slider);
+    expect(usePlayerStore.getState().positionMs).toBe(17700);
+    useLyricsStore.setState({ songId: null, document: null, status: 'idle' });
+  });
   beforeEach(async () => {
     vi.restoreAllMocks();
     nativeRuntime.value = true;
@@ -166,6 +183,77 @@ describe('PlayerBar lyrics presentation entry', () => {
     );
     fireEvent.click(master);
     expect(commands).toEqual([]);
+  });
+
+  it.each([false, true])(
+    'disables only the current track’s confirmed missing tiers (compact: %s)',
+    (compact) => {
+      compactLayout.value = compact;
+      const send = vi.fn().mockResolvedValue(undefined);
+      setPlayerCommandAdapter(send);
+      const track = qqTrack();
+      usePlayerStore.setState({
+        queue: [
+          { ...track, unavailableQualities: ['lossless', 'hi-res'] },
+          { ...track, id: 'next' },
+        ],
+        currentIndex: 0,
+      });
+      render(<PlayerBar />);
+      fireEvent.click(
+        compact
+          ? screen.getByRole('button', { name: /More actions/ })
+          : screen.getByRole('combobox', { name: 'Audio quality for the current track' }),
+      );
+      const option = (name: RegExp) => screen.getByRole(compact ? 'menuitem' : 'option', { name });
+      for (const name of [/Hi-Res/, /Lossless/]) {
+        if (compact) expect(option(name)).toBeDisabled();
+        else expect(option(name)).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(option(name));
+      }
+      expect(send).not.toHaveBeenCalled();
+      expect(option(/Automatic/)).not.toBeDisabled();
+      act(() => usePlayerStore.setState({ currentIndex: 1 }));
+      fireEvent.click(option(/Hi-Res/));
+      expect(send).toHaveBeenCalledWith({ type: 'setQuality', quality: 'hi-res' });
+    },
+  );
+
+  it('lets a live full source override stale catalog evidence, but not an account denial', () => {
+    usePlayerStore.setState({
+      queue: [{ ...qqTrack(), unavailableQualities: ['lossless', 'hi-res', 'master'] }],
+      currentIndex: 0,
+      sourceSelection: {
+        requestedQuality: 'automatic',
+        resolvedQuality: 'lossless',
+        preview: false,
+        qualityCapabilities: [
+          {
+            quality: 'hi-res',
+            entitlement: 'allowed',
+            resource: 'available',
+            client: 'supported',
+            playable: true,
+          },
+          {
+            quality: 'master',
+            entitlement: 'denied',
+            resource: 'available',
+            client: 'supported',
+            playable: false,
+          },
+        ],
+      },
+    });
+    render(<PlayerBar />);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Audio quality for the current track' }));
+    for (const name of [/^Lossless/, /^Hi-Res/]) {
+      expect(screen.getByRole('option', { name })).not.toHaveAttribute('aria-disabled', 'true');
+    }
+    expect(screen.getByRole('option', { name: /^Master/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('allows an unprobed higher quality to trigger on-demand source resolution', () => {
@@ -635,6 +723,99 @@ describe('PlayerBar lyrics presentation entry', () => {
       target: { value: '30000' },
     });
     expect(usePlayerStore.getState().positionMs).toBe(20_000);
+  });
+
+  it.each([false, true])('tabs away without starting a seek (shift: %s)', (shiftKey) => {
+    usePlayerStore.setState({ queue: [qqTrack()], currentIndex: 0, positionMs: 2000 });
+    const send = vi.fn();
+    setPlayerCommandAdapter(send);
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    slider.focus();
+    fireEvent.keyDown(slider, { key: 'Tab', shiftKey });
+    expect(usePlayerStore.getState().isScrubbing).toBe(false);
+    const button = screen.getByRole('button', { name: 'Show queue' });
+    act(() => button.focus());
+    fireEvent.keyUp(button, { key: 'Tab', shiftKey });
+    expect(slider.parentElement?.querySelector('output')).toBeNull();
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'seek' }));
+  });
+
+  it('previews five seconds per arrow press and commits once on release', () => {
+    usePlayerStore.setState({ queue: [qqTrack()], currentIndex: 0, positionMs: 2000 });
+    const send = vi.fn();
+    setPlayerCommandAdapter(send);
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    fireEvent.keyUp(slider, { key: 'ArrowRight' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider).toHaveValue('7000');
+    fireEvent.keyDown(slider, { key: 'ArrowRight', repeat: true });
+    expect(slider).toHaveValue('12000');
+    fireEvent.keyUp(slider, { key: 'Shift' });
+    fireEvent.keyUp(slider, { key: 'Home' });
+    expect(send).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().isScrubbing).toBe(true);
+    fireEvent.keyUp(slider, { key: 'ArrowRight' });
+    fireEvent.keyUp(slider, { key: 'ArrowRight' });
+    expect(send.mock.calls).toEqual([[{ type: 'seek', positionMs: 12000 }]]);
+  });
+
+  it.each([
+    ['ArrowLeft', 0],
+    ['ArrowDown', 0],
+    ['ArrowUp', 6000],
+    ['ArrowRight', 6000],
+  ] as const)('clamps %s to the playable timeline', (key, positionMs) => {
+    usePlayerStore.setState({
+      queue: [qqTrack()],
+      currentIndex: 0,
+      positionMs: 2000,
+      playbackDurationMs: 6000,
+    });
+    const send = vi.fn();
+    setPlayerCommandAdapter(send);
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    fireEvent.keyDown(slider, { key });
+    fireEvent.keyUp(slider, { key });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'seek', positionMs });
+  });
+
+  it.each(['blur', 'pointercancel'] as const)('discards the seek preview on %s', (reason) => {
+    usePlayerStore.setState({ queue: [qqTrack()], currentIndex: 0, positionMs: 2000 });
+    const send = vi.fn();
+    setPlayerCommandAdapter(send);
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    if (reason === 'blur') fireEvent.keyDown(slider, { key: 'End' });
+    else fireEvent.pointerDown(slider);
+    fireEvent.input(slider, { target: { value: '4000' } });
+    expect(slider).toHaveValue('4000');
+    if (reason === 'blur') fireEvent.blur(slider);
+    else fireEvent.pointerCancel(slider);
+    fireEvent.keyUp(slider, { key: 'End' });
+    fireEvent.pointerUp(slider);
+    expect(slider).toHaveValue('2000');
+    expect(slider.parentElement?.querySelector('output')).toBeNull();
+    expect(usePlayerStore.getState().isScrubbing).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('only releases the pointer that started the seek', () => {
+    usePlayerStore.setState({ queue: [qqTrack()], currentIndex: 0 });
+    const send = vi.fn();
+    setPlayerCommandAdapter(send);
+    render(<PlayerBar />);
+    const slider = screen.getByRole('slider', { name: 'Playback position' });
+    fireEvent.pointerDown(slider, { pointerId: 4 });
+    fireEvent.input(slider, { target: { value: '4000' } });
+    fireEvent.pointerUp(slider, { pointerId: 8 });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.pointerUp(slider, { pointerId: 4 });
+    fireEvent.blur(slider);
+    expect(send.mock.calls).toEqual([[{ type: 'seek', positionMs: 4000 }]]);
+    expect(usePlayerStore.getState().scrubAwaitingAckFrom).not.toBeNull();
   });
 
   it('updates volume immediately while dragging', () => {

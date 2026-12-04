@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { ProviderContext } from '../application/provider-context';
 import { Play, Shuffle } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { usePlayerStore } from '../application/player-store';
@@ -14,6 +16,11 @@ interface AlbumPageProps {
 }
 
 export function AlbumPage({ album }: AlbumPageProps) {
+  const provider = useContext(ProviderContext);
+  const origin = {
+    title: album.title,
+    route: { page: 'album' as const, id: album.id, providerId: provider?.id },
+  };
   const { t, i18n } = useTranslation('pages', { keyPrefix: 'album' });
   const { t: common } = useTranslation('common');
   const playTracks = usePlayerStore((state) => state.playTracks);
@@ -56,7 +63,7 @@ export function AlbumPage({ album }: AlbumPageProps) {
             <button
               type="button"
               className="button button--primary"
-              onClick={() => playTracks(album.tracks, undefined, false)}
+              onClick={() => playTracks(album.tracks, undefined, false, origin)}
             >
               <Play size={16} fill="currentColor" />
               {t('play')}
@@ -65,7 +72,7 @@ export function AlbumPage({ album }: AlbumPageProps) {
               type="button"
               className="button button--secondary"
               aria-pressed={shuffle}
-              onClick={() => playTracks(album.tracks, undefined, !shuffle)}
+              onClick={() => playTracks(album.tracks, undefined, !shuffle, origin)}
             >
               <Shuffle size={16} />
               {shuffle ? t('ordered') : t('shuffle')}
@@ -80,7 +87,7 @@ export function AlbumPage({ album }: AlbumPageProps) {
       </section>
 
       <section className="detail-track-section" aria-label={t('tracks', { title: album.title })}>
-        <TrackList tracks={album.tracks} />
+        <TrackList tracks={album.tracks} origin={origin} />
       </section>
 
       <footer className="detail-footer">

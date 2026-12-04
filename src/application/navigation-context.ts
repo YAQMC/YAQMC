@@ -4,6 +4,7 @@ import type { AppRoute } from './navigation';
 export type Navigate = (route: AppRoute) => void;
 
 const NavigationContext = createContext<Navigate | null>(null);
+export const FocusTrackContext = createContext<string | undefined>(undefined);
 
 export function NavigationProvider({
   onNavigate,

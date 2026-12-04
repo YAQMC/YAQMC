@@ -1,9 +1,11 @@
 //! P14-A adapter from the retained in-tree implementation to provider-api.
 
-use crate::qqmusic::{self, account as local_account, QQMusicError, QQMusicService};
+use crate::qqmusic::{self, QQMusicError, QQMusicService};
 use async_trait::async_trait;
-use serde::{de::DeserializeOwned, Serialize};
 use yaqmc_provider_api as api;
+use yaqmc_provider_api::ProviderScopedOutput;
+
+mod account;
 
 fn provider_error(error: QQMusicError) -> api::ProviderCommandError {
     api::ProviderCommandError {
@@ -13,98 +15,112 @@ fn provider_error(error: QQMusicError) -> api::ProviderCommandError {
     }
 }
 
-/// Materialize the service-owned provider/profile scope on every API DTO.
-/// Local QQMusic DTOs predate profiles and therefore omit profile IDs (or use
-/// the legacy default).  Applying the scope after conversion also covers
-/// nested songs inside pages, albums, playlists, feeds, and history records.
-fn map_output_for_profile<Source, Target>(
-    value: Source,
+fn scoped_song(
+    mut song: api::Song,
     profile: &api::ProviderProfileKey,
-) -> api::ProviderResult<Target>
-where
-    Source: Serialize,
-    Target: DeserializeOwned + Serialize,
-{
-    let target: Target = serde_json::to_value(value)
-        .and_then(serde_json::from_value)
-        .map_err(|_| api::ProviderCommandError::adapter("provider DTO mapping failed"))?;
-    let mut value = serde_json::to_value(target)
-        .map_err(|_| api::ProviderCommandError::adapter("provider DTO mapping failed"))?;
-    fn rewrite(value: &mut serde_json::Value, profile: &api::ProviderProfileKey) {
-        match value {
-            serde_json::Value::Object(object) => {
-                if object.get("providerId").and_then(serde_json::Value::as_str)
-                    == Some(profile.provider_id.as_str())
-                    && object.contains_key("profileId")
-                {
-                    object.insert(
-                        "profileId".to_owned(),
-                        serde_json::Value::String(profile.profile_id.clone()),
-                    );
-                }
-                for child in object.values_mut() {
-                    rewrite(child, profile);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                for child in items {
-                    rewrite(child, profile);
-                }
-            }
-            _ => {}
-        }
+) -> api::ProviderResult<api::Song> {
+    let Some(reference) = &mut song.provider else {
+        return Ok(song);
+    };
+    if reference.provider_id == profile.provider_id
+        && reference.profile_id == api::DEFAULT_PROFILE_ID
+    {
+        reference.profile_id.clone_from(&profile.profile_id);
     }
-    fn validate(value: &serde_json::Value, profile: &api::ProviderProfileKey) -> bool {
-        match value {
-            serde_json::Value::Object(object) => {
-                let scoped = object.get("providerId").and_then(serde_json::Value::as_str)
-                    == Some(profile.provider_id.as_str());
-                (!scoped
-                    || object.get("profileId").and_then(serde_json::Value::as_str)
-                        == Some(profile.profile_id.as_str()))
-                    && object.values().all(|child| validate(child, profile))
-            }
-            serde_json::Value::Array(items) => items.iter().all(|child| validate(child, profile)),
-            _ => true,
-        }
-    }
-    // Add the top-level scope where the target DTO exposes provider identity;
-    // nested provider references are rewritten by the same walk.
-    rewrite(&mut value, profile);
-    if !validate(&value, profile) {
-        return Err(api::ProviderCommandError::adapter(
-            "provider DTO profile scope is invalid",
-        ));
-    }
-    serde_json::from_value(value)
-        .map_err(|_| api::ProviderCommandError::adapter("provider DTO mapping failed"))
+    song.validate_profile_scope(profile)
 }
 
-fn map_input<Source, Target>(value: Source) -> api::ProviderResult<Target>
-where
-    Source: Serialize,
-    Target: DeserializeOwned,
-{
-    serde_json::to_value(value)
-        .and_then(serde_json::from_value)
-        .map_err(|_| api::ProviderCommandError::invalid_request("provider request is invalid"))
+fn scope_tracks(
+    tracks: &mut Vec<api::Song>,
+    profile: &api::ProviderProfileKey,
+) -> api::ProviderResult<()> {
+    *tracks = std::mem::take(tracks)
+        .into_iter()
+        .map(|song| scoped_song(song, profile))
+        .collect::<api::ProviderResult<_>>()?;
+    Ok(())
+}
+
+fn scope_home(
+    feed: &mut api::HomeFeed,
+    profile: &api::ProviderProfileKey,
+) -> api::ProviderResult<()> {
+    scope_tracks(&mut feed.featured.album.tracks, profile)?;
+    for item in &mut feed.recently_played {
+        scope_tracks(
+            match item {
+                api::MediaCollection::Album(album) => &mut album.tracks,
+                api::MediaCollection::Playlist(playlist) => &mut playlist.tracks,
+            },
+            profile,
+        )?;
+    }
+    for playlist in feed
+        .made_for_you
+        .iter_mut()
+        .chain(&mut feed.guess_songlist)
+        .chain(&mut feed.recommended_songlists)
+        .chain(&mut feed.daily_songlist)
+        .chain(&mut feed.new_song_songlist)
+    {
+        scope_tracks(&mut playlist.tracks, profile)?;
+    }
+    for album in &mut feed.new_releases {
+        scope_tracks(&mut album.tracks, profile)?;
+    }
+    scope_tracks(&mut feed.radar_songs, profile)
+}
+
+fn map_page<Source, Target>(
+    page: api::Page<Source>,
+    map_item: impl FnMut(Source) -> api::ProviderResult<Target>,
+) -> api::ProviderResult<api::Page<Target>> {
+    Ok(api::Page {
+        items: page
+            .items
+            .into_iter()
+            .map(map_item)
+            .collect::<api::ProviderResult<_>>()?,
+        next_cursor: page.next_cursor,
+        total: page.total,
+        fetched_at_ms: page.fetched_at_ms,
+        stale: page.stale,
+        auth_revision: page.auth_revision,
+    })
 }
 
 fn map_recommendation_songs(
     songs: Vec<api::Song>,
     profile: &api::ProviderProfileKey,
 ) -> api::ProviderResult<Vec<api::Song>> {
-    let songs: Vec<api::Song> = map_output_for_profile(songs, profile)?;
-    if songs.iter().any(|song| {
-        song.provider.as_ref().is_none_or(|provider| {
-            provider.provider_id != profile.provider_id || provider.profile_id != profile.profile_id
-        })
-    }) {
-        return Err(api::ProviderCommandError::invalid_request(
+    let invalid = || {
+        api::ProviderCommandError::invalid_request(
             "recommendation returned a foreign provider profile",
-        ));
+        )
+    };
+    songs
+        .into_iter()
+        .map(|song| {
+            if song.provider.is_none() {
+                return Err(invalid());
+            }
+            scoped_song(song, profile).map_err(|_| invalid())
+        })
+        .collect()
+}
+
+impl qqmusic::ProviderStatus {
+    fn into_scoped(self, profile: &api::ProviderProfileKey) -> api::ProviderStatus {
+        api::ProviderStatus {
+            provider_id: self.provider_id,
+            profile_id: profile.profile_id.clone(),
+            display_name: self.display_name,
+            connection: self.connection,
+            message: self.message,
+            preferred_quality: self.preferred_quality,
+            capabilities: self.capabilities,
+        }
     }
-    Ok(songs)
 }
 
 fn local_oauth_provider(provider: api::OAuthLoginProvider) -> qqmusic::OAuthLoginProvider {
@@ -132,7 +148,9 @@ fn share_target_for_song(
     if let Some(provider) = provider {
         let input_profile = api::ProviderProfileKey::new("qqmusic", &provider.profile_id)
             .map_err(|_| api::ProviderCommandError::invalid_request("song profile is invalid"))?;
-        if input_profile.profile_id != profile_id {
+        if input_profile.profile_id != api::DEFAULT_PROFILE_ID
+            && input_profile.profile_id != profile_id
+        {
             return Err(api::ProviderCommandError::invalid_request(
                 "song belongs to a different QQ Music profile",
             ));
@@ -164,18 +182,16 @@ impl api::ProviderAccount for QQMusicService {
     }
 
     async fn account_snapshot(&self) -> api::AccountSnapshot {
-        map_output_for_profile(
-            QQMusicService::account_snapshot(self).await,
-            self.profile_key(),
-        )
-        .expect("QQMusic account snapshot and provider-api DTOs share the frozen wire schema")
+        QQMusicService::account_snapshot(self)
+            .await
+            .into_scoped(self.profile_key())
     }
 
     async fn refresh_account(&self) -> api::ProviderResult<api::AccountSnapshot> {
         let value = QQMusicService::refresh_account(self)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn favorite_songs(
@@ -186,7 +202,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::favorite_songs(self, cursor, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        map_page(value, |song| scoped_song(song, self.profile_key()))
     }
 
     async fn account_playlists(
@@ -197,7 +213,9 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::account_playlists(self, cursor, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        map_page(value, |playlist| {
+            Ok(playlist.into_scoped(self.profile_key()))
+        })
     }
 
     async fn account_playlist_tracks(
@@ -206,11 +224,14 @@ impl api::ProviderAccount for QQMusicService {
         cursor: Option<String>,
         limit: u32,
     ) -> api::ProviderResult<api::AccountPlaylistDetail> {
-        let playlist: local_account::AccountPlaylistSummary = map_input(playlist)?;
+        let playlist = playlist.into();
         let value = QQMusicService::account_playlist_tracks(self, playlist, cursor, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(api::AccountPlaylistDetail {
+            summary: value.summary.into_scoped(self.profile_key()),
+            tracks: map_page(value.tracks, |song| scoped_song(song, self.profile_key()))?,
+        })
     }
 
     async fn account_recently_played(
@@ -221,98 +242,90 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::account_recently_played(self, cursor, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        map_page(value, |item| item.into_scoped(self.profile_key()))
     }
 
     async fn set_favorite(
         &self,
         request: api::FavoriteMutationRequest,
     ) -> api::ProviderResult<api::FavoriteMutationResult> {
-        let request: local_account::FavoriteMutationRequest = map_input(request)?;
-        let value = QQMusicService::set_favorite(self, request)
+        QQMusicService::set_favorite(self, request)
             .await
-            .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+            .map_err(provider_error)
     }
 
     async fn create_playlist(
         &self,
         request: api::CreatePlaylistRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::CreatePlaylistRequest = map_input(request)?;
         let value = QQMusicService::create_playlist(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn rename_playlist(
         &self,
         request: api::RenamePlaylistRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::RenamePlaylistRequest = map_input(request)?;
         let value = QQMusicService::rename_playlist(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn add_playlist_track(
         &self,
         request: api::PlaylistTrackMutationRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::PlaylistTrackMutationRequest = map_input(request)?;
         let value = QQMusicService::add_playlist_track(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn remove_playlist_track(
         &self,
         request: api::PlaylistTrackMutationRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::PlaylistTrackMutationRequest = map_input(request)?;
         let value = QQMusicService::remove_playlist_track(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn delete_playlist(
         &self,
         request: api::DeletePlaylistRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::DeletePlaylistRequest = map_input(request)?;
         let value = QQMusicService::delete_playlist(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn set_playlist_collected(
         &self,
         request: api::CollectPlaylistRequest,
     ) -> api::ProviderResult<api::PlaylistMutationResult> {
-        let request: local_account::CollectPlaylistRequest = map_input(request)?;
         let value = QQMusicService::set_playlist_collected(self, request)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn start_qr_login(&self) -> api::ProviderResult<api::AccountSnapshot> {
         let value = QQMusicService::start_qr_login(self)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn start_mobile_login(&self) -> api::ProviderResult<api::AccountSnapshot> {
         let value = QQMusicService::start_mobile_login(self)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn prepare_oauth_login(
@@ -343,7 +356,7 @@ impl api::ProviderAccount for QQMusicService {
             callback_matcher: api::OAuthCallbackMatcher {
                 url_prefix: result.callback_matcher.url_prefix,
             },
-            snapshot: map_output_for_profile(result.snapshot, self.profile_key())?,
+            snapshot: result.snapshot.into_scoped(self.profile_key()),
         })
     }
 
@@ -355,7 +368,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::complete_oauth_login_callback(self, attempt_id, callback_url)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn cancel_oauth_login(
@@ -365,7 +378,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::cancel_oauth_login(self, attempt_id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn heartbeat_qr_login(
@@ -376,7 +389,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::heartbeat_qr_login(self, attempt_id, owner_lease_id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn is_oauth_login(&self, attempt_id: &str) -> bool {
@@ -390,7 +403,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::cancel_qr_login(self, attempt_id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn refresh_qr_login(
@@ -400,7 +413,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::refresh_qr_login(self, attempt_id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn restore_session(&self) {
@@ -411,7 +424,7 @@ impl api::ProviderAccount for QQMusicService {
         let value = QQMusicService::sign_out(self)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 }
 
@@ -424,7 +437,7 @@ impl api::MusicProvider for QQMusicService {
             .map_err(provider_error)?;
         remote
             .map(|mut remote| {
-                remote.tracks = map_output_for_profile(remote.tracks, self.profile_key())?;
+                scope_tracks(&mut remote.tracks, self.profile_key())?;
                 Ok(remote)
             })
             .transpose()
@@ -465,13 +478,13 @@ impl api::MusicProvider for QQMusicService {
     }
 
     fn capabilities(&self) -> api::CatalogProviderCapabilities {
-        map_output_for_profile(QQMusicService::capabilities(self), self.profile_key())
-            .expect("QQMusic capabilities and provider-api DTOs share the frozen wire schema")
+        QQMusicService::capabilities(self)
     }
 
     async fn status(&self) -> api::ProviderStatus {
-        map_output_for_profile(QQMusicService::status(self).await, self.profile_key())
-            .expect("QQMusic status and provider-api DTOs share the frozen wire schema")
+        QQMusicService::status(self)
+            .await
+            .into_scoped(self.profile_key())
     }
 
     async fn set_preferred_quality(
@@ -481,7 +494,7 @@ impl api::MusicProvider for QQMusicService {
         let value = QQMusicService::set_preferred_quality(self, quality)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        Ok(value.into_scoped(self.profile_key()))
     }
 
     async fn set_current_quality(
@@ -501,17 +514,20 @@ impl api::MusicProvider for QQMusicService {
         page: u32,
         limit: u32,
     ) -> api::ProviderResult<api::SearchResult> {
-        let value = QQMusicService::search(self, query, kind, page, limit)
+        let mut value = QQMusicService::search(self, query, kind, page, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        if let api::SearchResult::Song { items, .. } = &mut value {
+            scope_tracks(items, self.profile_key())?;
+        }
+        Ok(value)
     }
 
     async fn song(&self, id: String) -> api::ProviderResult<api::Song> {
         let value = QQMusicService::song(self, id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        scoped_song(value, self.profile_key())
     }
 
     async fn music_video(&self, id: String) -> api::ProviderResult<api::MvPlaybackSource> {
@@ -521,17 +537,19 @@ impl api::MusicProvider for QQMusicService {
     }
 
     async fn album(&self, id: String) -> api::ProviderResult<api::Album> {
-        let value = QQMusicService::album(self, id)
+        let mut value = QQMusicService::album(self, id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        scope_tracks(&mut value.tracks, self.profile_key())?;
+        Ok(value)
     }
 
     async fn artist(&self, id: String) -> api::ProviderResult<api::Artist> {
-        let value = QQMusicService::artist(self, id)
+        let mut value = QQMusicService::artist(self, id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        scope_tracks(&mut value.top_songs, self.profile_key())?;
+        Ok(value)
     }
 
     async fn artist_catalog(
@@ -541,43 +559,61 @@ impl api::MusicProvider for QQMusicService {
         page: u32,
         limit: u32,
     ) -> api::ProviderResult<api::ArtistCatalogPage> {
-        let value = QQMusicService::artist_catalog(self, id, kind, page, limit)
+        let mut value = QQMusicService::artist_catalog(self, id, kind, page, limit)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        if let api::ArtistCatalogPage::Song { items, .. } = &mut value {
+            scope_tracks(items, self.profile_key())?;
+        }
+        Ok(value)
     }
 
     async fn playlist(&self, id: String) -> api::ProviderResult<api::Playlist> {
-        let value = QQMusicService::playlist(self, id)
+        let mut value = QQMusicService::playlist(self, id)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        scope_tracks(&mut value.tracks, self.profile_key())?;
+        Ok(value)
     }
 
     async fn home(&self, refresh: bool) -> api::ProviderResult<api::HomeFeed> {
-        let value = QQMusicService::home(self, refresh)
+        let mut value = QQMusicService::home(self, refresh)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        scope_home(&mut value, self.profile_key())?;
+        Ok(value)
     }
 
     async fn discover(&self, refresh: bool) -> api::ProviderResult<api::DiscoverFeed> {
-        let value = QQMusicService::discover(self, refresh)
+        let mut value = QQMusicService::discover(self, refresh)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        for playlist in value
+            .charts
+            .iter_mut()
+            .chain(&mut value.new_songs)
+            .chain(&mut value.popular_songlists)
+        {
+            scope_tracks(&mut playlist.tracks, self.profile_key())?;
+        }
+        for album in &mut value.new_albums {
+            scope_tracks(&mut album.tracks, self.profile_key())?;
+        }
+        Ok(value)
     }
 
     async fn area(&self, enc_area: String) -> api::ProviderResult<api::AreaFeed> {
-        let value = QQMusicService::area(self, enc_area)
+        let mut value = QQMusicService::area(self, enc_area)
             .await
             .map_err(provider_error)?;
-        map_output_for_profile(value, self.profile_key())
+        for playlist in value.songlists.iter_mut().chain(&mut value.playlists) {
+            scope_tracks(&mut playlist.tracks, self.profile_key())?;
+        }
+        Ok(value)
     }
 
     fn library(&self) -> api::LibrarySnapshot {
-        map_output_for_profile(QQMusicService::library(self), self.profile_key())
-            .expect("QQMusic library and provider-api DTOs share the frozen wire schema")
+        QQMusicService::library(self)
     }
 
     async fn lyrics(&self, song_id: String) -> api::ProviderResult<Option<api::LyricDocument>> {
@@ -637,10 +673,7 @@ impl api::MusicProvider for QQMusicService {
         let song = QQMusicService::song(self, id)
             .await
             .map_err(provider_error)?;
-        share_target_for_song(
-            map_output_for_profile(song, self.profile_key())?,
-            &self.profile_key().profile_id,
-        )
+        share_target_for_song(song, &self.profile_key().profile_id)
     }
 
     async fn artwork_data_uri(&self, url: String) -> api::ProviderResult<String> {
@@ -688,8 +721,9 @@ impl api::CommentsProvider for QQMusicService {
 }
 
 #[cfg(test)]
-mod share_tests {
+mod tests {
     use super::*;
+    use serde_json::json;
 
     fn song(track_id: &str) -> api::Song {
         api::Song {
@@ -715,6 +749,7 @@ mod share_tests {
             quality: api::AudioQuality::High,
             availability: api::SongAvailability::Available,
             audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
             playback_capability: None,
             provider: Some(api::ProviderTrackReference {
                 provider_id: "qqmusic".to_owned(),
@@ -751,7 +786,7 @@ mod share_tests {
     }
 
     #[test]
-    fn output_mapping_rewrites_nested_song_profile() {
+    fn song_mapping_materializes_the_legacy_profile() {
         let mut value = song("001X3HEN1oK0Jr");
         value
             .provider
@@ -760,7 +795,7 @@ mod share_tests {
             .profile_id = api::DEFAULT_PROFILE_ID.to_owned();
         let profile = api::ProviderProfileKey::new("qqmusic", "work").expect("profile key");
 
-        let mapped: api::Song = map_output_for_profile(value, &profile).expect("mapped song");
+        let mapped: api::Song = scoped_song(value, &profile).expect("mapped song");
 
         assert_eq!(
             mapped.provider.expect("provider reference").profile_id,
@@ -783,6 +818,29 @@ mod share_tests {
     }
 
     #[test]
+    fn share_keeps_legacy_and_text_only_targets_but_rejects_another_qq_account() {
+        let mut track = song("001X3HEN1oK0Jr");
+        assert_eq!(
+            share_target_for_song(track.clone(), "work")
+                .unwrap()
+                .profile_id,
+            "work"
+        );
+        track.provider.as_mut().unwrap().profile_id = "personal".to_owned();
+        assert_eq!(
+            share_target_for_song(track.clone(), "work")
+                .unwrap_err()
+                .code,
+            "invalid-request"
+        );
+        track.provider.as_mut().unwrap().provider_id = "other-provider".to_owned();
+        assert!(share_target_for_song(track, "work")
+            .unwrap()
+            .canonical_https_url
+            .is_none());
+    }
+
+    #[test]
     fn guess_and_radar_recommendations_materialize_the_work_profile() {
         let profile = api::ProviderProfileKey::new("qqmusic", "work").expect("profile key");
         for _kind in [
@@ -799,12 +857,97 @@ mod share_tests {
     }
 
     #[test]
-    fn recommendations_reject_foreign_provider_profiles() {
+    fn recommendations_reject_missing_or_foreign_scope_without_relabeling_it() {
         let profile = api::ProviderProfileKey::new("qqmusic", "work").expect("profile key");
-        let mut foreign = song("001X3HEN1oK0Jr");
-        let provider = foreign.provider.as_mut().expect("song scope");
-        provider.provider_id = "other-provider".to_owned();
+        for identity in [
+            None,
+            Some(("other-provider", "default")),
+            Some(("qqmusic", "personal")),
+        ] {
+            let mut track = song("001X3HEN1oK0Jr");
+            if let Some((provider_id, profile_id)) = identity {
+                let reference = track.provider.as_mut().expect("song reference");
+                reference.provider_id = provider_id.to_owned();
+                reference.profile_id = profile_id.to_owned();
+            } else {
+                track.provider = None;
+            }
+            let error = map_recommendation_songs(vec![track], &profile)
+                .expect_err("foreign or absent scope");
+            assert_eq!(error.code, "invalid-request");
+            assert!(!error.retryable);
+        }
+    }
 
-        assert!(map_recommendation_songs(vec![foreign], &profile).is_err());
+    #[test]
+    fn home_materializes_songs_in_albums_playlists_and_recommendations() {
+        let profile = api::ProviderProfileKey::new("qqmusic", "work").unwrap();
+        let track = song("001X3HEN1oK0Jr");
+        let album = json!({"id":"album", "title":"Album", "artist":track.artists[0], "artwork":track.artwork,
+            "releaseYear":2025, "genre":"", "description":"", "tracks":[track]});
+        let playlist = json!({"id":"playlist", "title":"Playlist", "owner":{"id":"owner","displayName":"Owner"},
+            "artwork":track.artwork, "updatedLabel":"", "description":"", "tracks":[track]});
+        let mut feed: api::HomeFeed = serde_json::from_value(json!({
+            "featured":{"eyebrow":"Featured", "album":album}, "newReleases":[album],
+            "recentlyPlayed":[{"type":"album", "item":album}, {"type":"playlist", "item":playlist}],
+            "madeForYou":[playlist], "guessSonglist":playlist, "recommendedSonglists":[playlist],
+            "dailySonglist":playlist, "newSongSonglist":playlist, "radarSongs":[track]
+        }))
+        .unwrap();
+        scope_home(&mut feed, &profile).unwrap();
+        let feed = feed
+            .validate_profile_scope(&profile)
+            .expect("every nested song belongs to work");
+        assert_eq!(feed.new_releases[0].tracks[0].id, track.id);
+        assert_eq!(
+            feed.radar_songs[0].provider.as_ref().unwrap().track_id,
+            "001X3HEN1oK0Jr"
+        );
+    }
+
+    #[test]
+    fn legacy_history_without_profile_id_keeps_cursor_source_and_timestamp() {
+        let profile = api::ProviderProfileKey::new("qqmusic", "work").unwrap();
+        let mut track = serde_json::to_value(song("001X3HEN1oK0Jr")).unwrap();
+        track["provider"]
+            .as_object_mut()
+            .unwrap()
+            .remove("profileId");
+        let mut expected = json!({
+            "items":[{"song":track, "source":"local-playback", "playedAtMs":123}],
+            "nextCursor":"page-2", "total":9, "stale":true, "fetchedAtMs":456, "authRevision":7
+        });
+        let page: api::Page<qqmusic::account::RemotePlayHistoryItem> =
+            serde_json::from_value(expected.clone()).unwrap();
+        let mapped = map_page(page, |item| item.into_scoped(&profile)).unwrap();
+        expected["items"][0]["song"]["provider"]["profileId"] = json!("work");
+        assert_eq!(serde_json::to_value(mapped).unwrap(), expected);
+    }
+
+    #[test]
+    fn scoped_snapshot_preserves_legacy_entitlement_and_pending_login_fields() {
+        let profile = api::ProviderProfileKey::new("qqmusic", "work").unwrap();
+        let capabilities = json!({"qrLogin":true, "favoriteRead":true, "favoriteWrite":false,
+            "playlistRead":true, "playlistWrite":false, "recentHistoryRead":true});
+        for mut wire in [
+            json!({"state":"waiting-for-scan", "profile":null, "entitlement":null,
+                "attemptId":"attempt", "ownerLeaseId":"owner", "qrImageDataUri":"qr",
+                "expiresAtMs":20, "pollAfterMs":2, "launchUrl":"https://example.invalid/login"}),
+            json!({"state":"authenticated", "profile":{"avatarUrl":null, "nickname":"Test", "maskedIdentity":"***"},
+                "entitlement":{"tier":"music-vip", "membership":"active", "expiresAtMs":null,
+                    "permittedQualities":["high"], "observedMaximumQuality":"high", "restrictions":[]}}),
+        ] {
+            wire["revision"] = json!(42);
+            wire["capabilities"] = capabilities.clone();
+            let local: qqmusic::account::AccountSnapshot =
+                serde_json::from_value(wire.clone()).unwrap();
+            let mapped = local.into_scoped(&profile);
+            wire["providerId"] = json!("qqmusic");
+            wire["profileId"] = json!("work");
+            if wire["state"] == "authenticated" {
+                wire["entitlement"]["tier"] = json!("green-diamond");
+            }
+            assert_eq!(serde_json::to_value(mapped).unwrap(), wire);
+        }
     }
 }

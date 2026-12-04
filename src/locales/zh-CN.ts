@@ -1,3 +1,4 @@
+import { detailsCn } from './player-details';
 import { zhCN as pluginUpdates } from './plugin-updates';
 import { appUpdatesZhCN } from './app-updates';
 import type { enUS } from './en-US';
@@ -7,6 +8,7 @@ type TranslationShape<T> = {
 };
 
 export const zhCN = {
+  details: detailsCn,
   common: {
     projectName: 'YAQMC',
     play: '播放',
@@ -527,6 +529,7 @@ export const zhCN = {
     qualityHiRes: 'Hi-Res',
     qualityMaster: '臻品母带',
     qualityAutomaticResolved: '自动选择：当前为{{quality}}',
+    qualityTrackUnavailable: '这首歌没有该音质',
     qualityCapabilitySummary: '账号：{{entitlement}} · 资源：{{resource}} · 客户端：{{client}}',
     qualityEntitlement: {
       allowed: '允许',
@@ -1033,6 +1036,7 @@ export const zhCN = {
         release: '发布',
         notGranted: '未授权',
         configuration: '配置',
+        storedSecretHint: '已设置，输入新值可替换',
       },
       store: {
         unavailable: '插件商店需要插件宿主，此应用构建未包含。',

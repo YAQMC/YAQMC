@@ -37,7 +37,7 @@ export function AreaPage({ feed, onNavigate }: AreaPageProps) {
                 item={playlist}
                 type="playlist"
                 onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
-                onPlay={() => playTracks(playlist.tracks)}
+                onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
               />
             ))}
           </div>
@@ -58,7 +58,7 @@ export function AreaPage({ feed, onNavigate }: AreaPageProps) {
                 item={playlist}
                 type="playlist"
                 onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
-                onPlay={() => playTracks(playlist.tracks)}
+                onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
               />
             ))}
           </div>

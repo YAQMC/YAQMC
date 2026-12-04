@@ -147,7 +147,7 @@ The provider separates catalog availability from playback capability:
 
 Preferred source order is:
 
-- Automatic: highest account-entitled available full source, then official preview
+- Automatic: highest entitled, playable catalog-listed format, then other confirmed full sources, then official preview
 - Standard: 128 kbps MP3, AAC/M4A, official preview
 - High: 320 kbps MP3, 128 kbps MP3, AAC/M4A, official preview
 - Lossless: encrypted/clear FLAC, then the High chain

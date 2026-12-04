@@ -227,7 +227,7 @@ function DiscoverTabContent({
                     item={playlist}
                     type="playlist"
                     onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
-                    onPlay={() => playTracks(playlist.tracks)}
+                    onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
                   />
                 ))}
               </div>
@@ -246,7 +246,7 @@ function DiscoverTabContent({
                 item={chart}
                 type="playlist"
                 onOpen={() => onNavigate({ page: 'playlist', id: chart.id })}
-                onPlay={() => playTracks(chart.tracks)}
+                onPlay={(origin) => playTracks(chart.tracks, undefined, undefined, origin)}
               />
             ))}
           </div>
@@ -290,7 +290,7 @@ function DiscoverTabContent({
                 item={album}
                 type="album"
                 onOpen={() => onNavigate({ page: 'album', id: album.id })}
-                onPlay={() => playTracks(album.tracks)}
+                onPlay={(origin) => playTracks(album.tracks, undefined, undefined, origin)}
               />
             ))}
           </div>

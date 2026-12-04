@@ -1,3 +1,4 @@
+import { bindPlaybackOrigin } from './player-store';
 import { useEffect } from 'react';
 import type { ContinuationSnapshot } from '@yaqmc/client';
 import type { PlaybackSourceSelection, Song } from '../domain/music';
@@ -60,13 +61,15 @@ async function invokePlayerCommand(command: PlayerCommand): Promise<void> {
     case 'hydrateQueue':
       await client.player.hydrateQueue(command.tracks);
       return;
-    case 'playTracks':
-      await client.player.playTracks({
+    case 'playTracks': {
+      const snapshot = await client.player.playTracks({
         tracks: command.tracks,
         startAtId: command.startAtId ?? null,
         shuffle: command.shuffle ?? null,
       });
+      bindPlaybackOrigin(command.tracks, snapshot.queueEntries);
       return;
+    }
     case 'startContinuation':
       await client.continuation.start({
         providerId: command.providerId,

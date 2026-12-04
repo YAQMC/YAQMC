@@ -475,6 +475,16 @@ const METHODS: &[MethodSpec] = &[
     spec("player_previous", MethodOwner::Core, OriginClass::Surfaces),
     spec("player_seek", MethodOwner::Core, OriginClass::Main),
     spec("player_set_volume", MethodOwner::Core, OriginClass::Main),
+    spec(
+        "player_set_sleep_timer",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
+    spec(
+        "player_get_sleep_timer",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
     spec("player_toggle_muted", MethodOwner::Core, OriginClass::Main),
     spec(
         "player_toggle_shuffle",
