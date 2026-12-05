@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { androidVersion, rootVersion } from './android-version.mjs';
 import { QM_API_RS_REV } from './qm-api-rs-access.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -19,6 +20,10 @@ const requiredGateIds = new Set([
   'production-account-mutation-hybrid',
 ]);
 const retainedLegacyCredentialResponsibility = 'legacy-session-migration-rollback-slot';
+
+function requiresExactPinSoak(version) {
+  return version === undefined || !androidVersion(version).versionName.includes('-');
+}
 
 function requireString(value, label) {
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -74,6 +79,7 @@ function requireUniqueStrings(entries, label) {
 
 export function validateP14cRecord(record, options = {}) {
   const root = path.resolve(options.root ?? repositoryRoot);
+  const soakRequired = requiresExactPinSoak(options.version);
   if (record?.schemaVersion !== 1 || record?.phase !== 'P14-C') {
     throw new Error('Provider readiness record has an unsupported schema or phase');
   }
@@ -123,21 +129,24 @@ export function validateP14cRecord(record, options = {}) {
     }
   }
   for (const id of requiredGateIds) {
+    if (id === exactPinSoakGateId && !soakRequired) continue;
     if (!ids.has(id)) {
       throw new Error(`Provider readiness record is missing required gate ${id}`);
     }
   }
 
   const exactPinSoakGates = record.gates.filter((gate) => gate.id === exactPinSoakGateId);
-  if (exactPinSoakGates.length !== 1) {
+  if (soakRequired && exactPinSoakGates.length !== 1) {
     throw new Error(
       `Provider readiness record must contain exactly one ${exactPinSoakGateId} gate`,
     );
   }
   const [exactPinSoakGate] = exactPinSoakGates;
-  requireString(exactPinSoakGate.appliesToPin, `target pin for gate ${exactPinSoakGateId}`);
-  if (!immutableRevision.test(exactPinSoakGate.appliesToPin)) {
-    throw new Error(`target pin for gate ${exactPinSoakGateId} must be immutable`);
+  if (exactPinSoakGate) {
+    requireString(exactPinSoakGate.appliesToPin, `target pin for gate ${exactPinSoakGateId}`);
+    if (!immutableRevision.test(exactPinSoakGate.appliesToPin)) {
+      throw new Error(`target pin for gate ${exactPinSoakGateId} must be immutable`);
+    }
   }
 
   const responsibilitySets = {};
@@ -176,9 +185,12 @@ export function validateP14cRecord(record, options = {}) {
   }
 
   const blockers = record.gates.filter(
-    (gate) => gate.status !== 'pass' && gate.status !== 'waived',
+    (gate) =>
+      (gate.id !== exactPinSoakGateId || soakRequired) &&
+      gate.status !== 'pass' &&
+      gate.status !== 'waived',
   );
-  if (exactPinSoakGate.appliesToPin !== record.targetPin) {
+  if (soakRequired && exactPinSoakGate.appliesToPin !== record.targetPin) {
     const mismatch = {
       ...exactPinSoakGate,
       status: 'blocked',
@@ -210,6 +222,7 @@ export function validateP14cRecord(record, options = {}) {
 
 export function assertP14cPreparationGuards({
   root = repositoryRoot,
+  version,
   record,
   providerManifest,
   coreManifest,
@@ -218,7 +231,7 @@ export function assertP14cPreparationGuards({
   credentialSource,
   accountSource,
 }) {
-  const blockers = validateP14cRecord(record, { root });
+  const blockers = validateP14cRecord(record, { root, version });
   const reviewingAPostCutoverPin =
     record.cutoverAuthorized && record.targetPin !== record.cutoverBaselinePin;
   const preparationBlockers = reviewingAPostCutoverPin
@@ -267,11 +280,13 @@ export function assertP14cPreparationGuards({
 }
 
 export function inspectP14cReadiness(root = repositoryRoot) {
+  const { versionName: version } = rootVersion(root);
   const record = JSON.parse(
     readFileSync(path.join(root, 'docs/release/provider-readiness.json'), 'utf8'),
   );
   const blockers = assertP14cPreparationGuards({
     root,
+    version,
     record,
     providerManifest: readFileSync(
       path.join(root, 'crates/yaqmc-provider-qqmusic/Cargo.toml'),
@@ -292,12 +307,16 @@ export function inspectP14cReadiness(root = repositoryRoot) {
       'utf8',
     ),
   });
-  return { record, blockers };
+  return { record, blockers, version };
 }
 
-export function formatP14cStatus(record, blockers) {
+export function formatP14cStatus(record, blockers, options = {}) {
   const status = blockers.length === 0 ? 'READY' : 'BLOCKED';
   const lines = [`PROVIDER READINESS STATUS: ${status}`];
+  const soakRequired = requiresExactPinSoak(options.version);
+  if (!soakRequired) {
+    lines.push(`- ${exactPinSoakGateId}: not-required (prerelease ${options.version})`);
+  }
   const blockerIds = new Set();
   for (const gate of blockers) {
     blockerIds.add(gate.id);
@@ -305,6 +324,7 @@ export function formatP14cStatus(record, blockers) {
     lines.push(`- ${gate.id}: ${gate.status}${detail}`);
   }
   for (const gate of record.gates) {
+    if (gate.id === exactPinSoakGateId && !soakRequired) continue;
     if (gate.status === 'waived' && !blockerIds.has(gate.id)) {
       lines.push(`- ${gate.id}: waived`);
     }
@@ -314,8 +334,8 @@ export function formatP14cStatus(record, blockers) {
 
 function main(argv = process.argv.slice(2)) {
   try {
-    const { record, blockers } = inspectP14cReadiness();
-    process.stdout.write(formatP14cStatus(record, blockers));
+    const { record, blockers, version } = inspectP14cReadiness();
+    process.stdout.write(formatP14cStatus(record, blockers, { version }));
     if (argv.includes('--enforce') && blockers.length > 0) process.exitCode = 3;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

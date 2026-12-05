@@ -206,6 +206,12 @@ when ready for publication. Branch runs always remain source-build drafts.
 Never retag a published version or overwrite its assets; increment the version
 even when only the commit changed. Existing releases remain unchanged.
 
+The exact-pin three-day provider soak is required only for stable releases.
+Prereleases (`alpha`, `beta`, `nightly`, and `rc`) do not need a soak or a
+per-release waiver. The local checker derives this policy from the canonical
+package version and reports `not-required`; other private gates, exact-commit
+CI, corresponding-source checks, and protected release review remain mandatory.
+
 ## Build-accepted versus runtime-tested
 
 A green package job proves compilation, package assembly, metadata generation, and artifact upload. It does not prove startup, overlay behavior, OAuth, keyring continuity, media integration, updater behavior, or native execution on every OS/CPU. Those require separate hardware acceptance evidence.

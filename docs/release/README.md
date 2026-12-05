@@ -14,7 +14,12 @@ npm run release:check:local -- --commit <FULL_SHA> --tag <VERSION_TAG>
 ```
 
 Missing private inputs or a blocked gate stop this command; absence does not
-grant approval or waive a soak. Never copy actual reports into test fixtures,
+grant approval. The exact-pin three-day provider soak is required for stable
+releases only. Prereleases (`alpha`, `beta`, `nightly`, and `rc`) do not require
+this soak or an individual waiver; the checker reads the canonical package
+version and reports the soak as not required. All other private gates, exact-commit
+CI, corresponding-source delivery and protected deployment review still apply.
+Never copy actual reports into test fixtures,
 Actions artifacts, GitHub secrets, release notes or source archives. Ordinary CI
 tests the validators using synthetic data.
 
