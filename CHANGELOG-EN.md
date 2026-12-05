@@ -2,10 +2,18 @@
 
 > [简体中文](CHANGELOG.md) | **English**
 
-## Unreleased (Electron `main`)
+## 0.1.3-beta.5 — 2026-12-05
 
 - Support system HTTP(S) proxies for the plugin store and plugin updates without pre-resolving proxy destinations;
 - Fix disclosed archive extraction and cookie dependency vulnerabilities while preserving native header download streaming;
+- Fix Windows command injection and file matching vulnerabilities in the build toolchain;
+- Add grouped plugin settings, inheritance, previews and plugin-provided translations with consistent controls;
+- Add per-language fonts, settings search, a sleep timer, lyric excerpt copying and lyric-aligned seeking;
+- Disable unavailable track qualities and avoid confirmed missing qualities during automatic selection;
+- Fix progress-slider arrow keys and scrolling font lists, retaining account authorization wait and plugin audio export improvements.
+
+## Unreleased (Electron `main`)
+
 - Migrated the desktop host to Electron while keeping the independent Rust Core as the playback authority.
 - The next Windows release targets x64/ARM64 NSIS and portable executables; Linux targets x64/ARM64 packages.
 - Hardened Core integrity, OAuth callback validation, Windows signing gates, and GitHub Actions dependency pins.
