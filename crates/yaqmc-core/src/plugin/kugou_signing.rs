@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use base64::Engine;
 use md5::{Digest, Md5};
-use rsa::{pkcs8::DecodePublicKey, traits::PublicKeyParts, BigUint, RsaPublicKey};
+use rsa::{pkcs8::DecodePublicKey, traits::PublicKeyParts, BoxedUint, PublicKey};
 use serde_json::Value;
 
 use super::{component_host::ComponentHostContext, network::component_request_origin};
@@ -280,7 +280,7 @@ fn cloud_list_body(raw: &str, path: &str, token: &str, userid: &str) -> Result<S
 fn user_info_body(token: &str, userid: &str, clienttime: u64) -> Result<String, String> {
     let public_key_der = base64::engine::general_purpose::STANDARD.decode("MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB")
         .map_err(|_| "component user-info public key is invalid".to_owned())?;
-    let public_key = RsaPublicKey::from_public_key_der(&public_key_der)
+    let public_key = PublicKey::from_public_key_der(&public_key_der)
         .map_err(|_| "component user-info public key is invalid".to_owned())?;
     let token = serde_json::to_string(token)
         .map_err(|_| "component user-info token is invalid".to_owned())?;
@@ -290,7 +290,11 @@ fn user_info_body(token: &str, userid: &str, clienttime: u64) -> Result<String, 
     }
     let mut padded = vec![0_u8; public_key.size()];
     padded[..plaintext.len()].copy_from_slice(plaintext.as_bytes());
-    let encrypted = BigUint::from_bytes_be(&padded).modpow(public_key.e(), public_key.n());
+    // The KuGou protocol requires raw RSA with trailing zero padding.
+    let representative = BoxedUint::from_be_slice(&padded, public_key.n_bits_precision())
+        .map_err(|_| "component user-info token is too large".to_owned())?;
+    let encrypted = rsa::hazmat::rsa_encrypt(&public_key, &representative)
+        .map_err(|_| "component user-info encryption failed".to_owned())?;
     let encrypted = format!("{encrypted:0width$X}", width = public_key.size() * 2);
     let userid = userid
         .parse::<u64>()
@@ -469,6 +473,20 @@ mod tests {
         let url = reqwest::Url::parse(request["url"].as_str().expect("URL")).expect("URL");
         let params: BTreeMap<_, _> = url.query_pairs().into_owned().collect();
         assert_eq!(params["signature"], "39eb51b0f73c29898d010d0f4750a0c4");
+    }
+
+    #[test]
+    fn user_info_encryption_preserves_leading_zero_bytes_and_the_payload_limit() {
+        let body: Value =
+            serde_json::from_str(&user_info_body("synthetic-47", "42", 1700000000).expect("body"))
+                .expect("JSON body");
+        // Independent OpenSSL RSA_NO_PADDING vector for the protocol's 128-byte block.
+        assert_eq!(
+            body["p"],
+            "00E19FAE872CB14639C1A1AE1195C52337D0DA18F6E7ADDA9644421DD9139531DCA71C8D62078C0D3C0D987E1F4FDF32040BDCA8BD5CE82C2589BE60823F2A68BC22DFE915ED780E1D969FE830CF135E62345AC3D5A9FF59D9DFF539F442B5D5DE1241109FE72AEFD58B3F74CC89B5E4A868269E6B94480D863AACED59704D24"
+        );
+        assert!(user_info_body(&"x".repeat(92), "42", 1700000000).is_ok());
+        assert!(user_info_body(&"x".repeat(93), "42", 1700000000).is_err());
     }
 
     #[tokio::test]

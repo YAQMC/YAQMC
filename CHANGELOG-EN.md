@@ -7,6 +7,7 @@
 - Support system HTTP(S) proxies for the plugin store and plugin updates without pre-resolving proxy destinations;
 - Fix disclosed archive extraction and cookie dependency vulnerabilities while preserving native header download streaming;
 - Fix Windows command injection and file matching vulnerabilities in the build toolchain;
+- Upgrade RSA dependencies to address the Marvin timing side-channel advisory while preserving provider encryption formats;
 - Add grouped plugin settings, inheritance, previews and plugin-provided translations with consistent controls;
 - Add per-language fonts, settings search, a sleep timer, lyric excerpt copying and lyric-aligned seeking;
 - Disable unavailable track qualities and avoid confirmed missing qualities during automatic selection;
