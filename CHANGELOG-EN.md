@@ -4,6 +4,7 @@
 
 ## Unreleased (Electron `main`)
 
+- Support system HTTP(S) proxies for the plugin store and plugin updates without pre-resolving proxy destinations;
 - Fix disclosed archive extraction and cookie dependency vulnerabilities while preserving native header download streaming;
 - Migrated the desktop host to Electron while keeping the independent Rust Core as the playback authority.
 - The next Windows release targets x64/ARM64 NSIS and portable executables; Linux targets x64/ARM64 packages.

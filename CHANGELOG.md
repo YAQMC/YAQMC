@@ -7,6 +7,7 @@
 
 ## 未发布（Electron `main`）
 
+- 插件商店和插件更新兼容系统 HTTP(S) 代理，避免目标域名预解析干扰代理的远程 DNS；
 - 修复归档解包与 Cookie 依赖的已披露漏洞，并兼容原生构建的头文件下载流；
 - 桌面宿主迁移到 Electron，播放事实源仍由独立 Rust Core 持有；
 - 下一版 Windows 目标为 x64/ARM64 的 NSIS 与 portable EXE，Linux 目标为 x64/ARM64 多格式包；

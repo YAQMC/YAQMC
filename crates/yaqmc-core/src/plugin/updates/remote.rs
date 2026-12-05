@@ -4,7 +4,7 @@ use reqwest::{redirect::Policy, Url};
 use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, path::Path, time::Duration};
+use std::{collections::BTreeMap, error::Error as _, path::Path, sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
@@ -210,6 +210,8 @@ pub(crate) struct UpdateHttp {
     // Test routing is absent from production builds and cannot be deserialized.
     #[cfg(test)]
     endpoint: Option<String>,
+    #[cfg(test)]
+    proxy: Option<String>,
 }
 
 impl UpdateHttp {
@@ -217,6 +219,7 @@ impl UpdateHttp {
     pub(crate) fn for_test(endpoint: String) -> Self {
         Self {
             endpoint: Some(endpoint),
+            proxy: None,
         }
     }
 
@@ -240,20 +243,14 @@ impl UpdateHttp {
         let mut current = url.to_owned();
         for hop in 0..=3 {
             let url = validate_url(&current, origins)?;
-            let (client, target) = self.client_target(&url).await?;
+            let (client, target) = self.client_target(&url)?;
             let mut request = client
                 .get(target)
                 .header(reqwest::header::ACCEPT_ENCODING, "identity");
             for (name, value) in headers {
                 request = request.header(*name, *value);
             }
-            let response = request.send().await.map_err(|error| {
-                if error.is_timeout() {
-                    "update-download-timeout"
-                } else {
-                    "update-download-failed"
-                }
-            })?;
+            let response = request.send().await.map_err(update_request_error)?;
             if response.status().is_redirection()
                 && response.status() != reqwest::StatusCode::NOT_MODIFIED
             {
@@ -400,12 +397,20 @@ impl UpdateHttp {
         result
     }
 
-    async fn client_target(&self, url: &Url) -> Result<(reqwest::Client, Url), String> {
+    fn client_target(&self, url: &Url) -> Result<(reqwest::Client, Url), String> {
         let builder = reqwest::Client::builder()
             .user_agent(concat!("YAQMC/", env!("CARGO_PKG_VERSION")))
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(30));
+        #[cfg(test)]
+        let builder = if let Some(proxy) = &self.proxy {
+            builder
+                .no_proxy()
+                .proxy(reqwest::Proxy::all(proxy).map_err(|_| "test-proxy-invalid")?)
+        } else {
+            builder
+        };
         #[cfg(test)]
         if let Some(endpoint) = &self.endpoint {
             let mut target = Url::parse(endpoint).map_err(|_| "test-endpoint-invalid")?;
@@ -420,22 +425,73 @@ impl UpdateHttp {
             ));
         }
         let host = url.host_str().ok_or("update-url-invalid")?;
-        let addresses = tokio::time::timeout(
-            Duration::from_secs(10),
-            tokio::net::lookup_host((host, url.port_or_known_default().unwrap_or(443))),
-        )
-        .await
-        .map_err(|_| "update-dns-timeout")?
-        .map_err(|_| "update-dns-failed")?
-        .collect::<Vec<_>>();
-        if addresses.is_empty() || addresses.iter().any(|a| blocked_update_ip(a.ip())) {
+        if host == "localhost"
+            || host.ends_with(".localhost")
+            || host.ends_with(".local")
+            || host
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(blocked_update_ip)
+        {
             return Err("update-private-address-denied".into());
         }
         let client = builder
-            .resolve_to_addrs(host, &addresses)
+            .dns_resolver(Arc::new(UpdateResolver {
+                target_host: host.to_owned(),
+            }))
             .build()
             .map_err(|_| "update-client-failed")?;
         Ok((client, url.clone()))
+    }
+}
+
+struct UpdateResolver {
+    target_host: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct UpdateDnsError(&'static str);
+
+impl reqwest::dns::Resolve for UpdateResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        let is_target = host.eq_ignore_ascii_case(&self.target_host);
+        Box::pin(async move {
+            let addresses = tokio::time::timeout(
+                Duration::from_secs(10),
+                tokio::net::lookup_host((host.as_str(), 0)),
+            )
+            .await
+            .map_err(|_| UpdateDnsError("update-dns-timeout"))?
+            .map_err(|_| UpdateDnsError("update-dns-failed"))?
+            .collect::<Vec<_>>();
+            if is_target
+                && (addresses.is_empty()
+                    || addresses
+                        .iter()
+                        .any(|address| blocked_update_ip(address.ip())))
+            {
+                return Err(UpdateDnsError("update-private-address-denied").into());
+            }
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+fn update_request_error(error: reqwest::Error) -> &'static str {
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        if let Some(dns) = source.downcast_ref::<UpdateDnsError>() {
+            return dns.0;
+        }
+        cause = source.source();
+    }
+    if error.is_timeout() {
+        "update-download-timeout"
+    } else {
+        "update-download-failed"
     }
 }
 
@@ -830,6 +886,81 @@ pub(crate) mod tests {
             .is_err());
         assert!(started.elapsed() < Duration::from_secs(40));
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn https_proxy_does_not_resolve_destination_locally() {
+        use tokio::io::AsyncReadExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = format!("http://{}", listener.local_addr().unwrap());
+        let received = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.windows(4).any(|chunk| chunk == b"\r\n\r\n") {
+                let mut buffer = [0; 512];
+                let count = stream.read(&mut buffer).await.unwrap();
+                assert!(count > 0);
+                request.extend_from_slice(&buffer[..count]);
+                assert!(request.len() <= 8192);
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        let http = UpdateHttp {
+            endpoint: None,
+            proxy: Some(proxy),
+        };
+        let error = http
+            .request(
+                "https://catalog.invalid/search/repositories",
+                &["https://catalog.invalid".into()],
+                &[],
+            )
+            .await
+            .unwrap_err();
+        let request = tokio::time::timeout(Duration::from_secs(5), received)
+            .await
+            .expect("configured proxy must receive the request without destination DNS")
+            .unwrap();
+        assert!(request.starts_with("CONNECT catalog.invalid:443 HTTP/1.1\r\n"));
+        assert_eq!(error, "update-download-failed");
+    }
+
+    #[tokio::test]
+    async fn direct_destination_dns_keeps_private_address_errors() {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .dns_resolver(Arc::new(UpdateResolver {
+                target_host: "localhost".into(),
+            }))
+            .build()
+            .unwrap();
+        let error = client
+            .get("https://localhost/feed")
+            .send()
+            .await
+            .unwrap_err();
+        assert_eq!(update_request_error(error), "update-private-address-denied");
+    }
+
+    #[tokio::test]
+    async fn configured_proxy_hostname_can_resolve_to_loopback() {
+        use reqwest::dns::Resolve;
+
+        let resolver = UpdateResolver {
+            target_host: "catalog.invalid".into(),
+        };
+        let mut addresses = resolver
+            .resolve("localhost".parse().unwrap())
+            .await
+            .unwrap();
+        assert!(addresses.any(|address| address.ip().is_loopback()));
     }
 
     #[test]

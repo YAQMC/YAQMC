@@ -41,6 +41,16 @@ ELECTRON_MIRROR=https://github.com/electron/electron/releases/download/ ELECTRON
 打包辅助脚本按目标架构下载并校验运行时，包括 Windows/macOS 交叉打包。
 Linux arm64 不提供 DRM 播放后端。
 
+## 插件商店网络与代理
+
+插件商店搜索、版本列表、安装包下载和插件更新订阅会遵循支持的系统 HTTP(S)
+代理设置，以及进程的 `HTTPS_PROXY`、`ALL_PROXY` 和 `NO_PROXY` 配置。通过 HTTPS
+代理访问时由代理解析目标域名，不再因本地 TUN 的 Fake-IP 结果而在连接代理前失败。
+
+直连时仍会拒绝私网和保留地址，并使用已校验的 DNS 结果连接。HTTPS 来源白名单、
+重定向检查、下载大小限制和安装包完整性校验保持生效。仅启用 TUN、没有 HTTP
+代理时，请为 GitHub 配置真实 DNS 结果或启用系统 HTTP 代理；更新直连不会放行私网 Fake-IP。
+
 ## 原生提供器 pin
 
 提供器 manifest 无条件声明 crate `qqmusic-api`：

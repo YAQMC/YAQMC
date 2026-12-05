@@ -44,6 +44,20 @@ ELECTRON_MIRROR=https://github.com/electron/electron/releases/download/ ELECTRON
 The packaging helper downloads and verifies the runtime for the requested target
 architecture, including Windows/macOS cross builds. Linux arm64 has no DRM backend.
 
+## Plugin store networking
+
+Plugin store search, release lists, package downloads, and plugin update feeds
+follow the supported system HTTP(S) proxy settings and the process's
+`HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY` configuration. HTTPS proxy requests
+leave destination DNS resolution to the proxy, so local TUN Fake-IP responses do
+not block them before they reach the proxy.
+
+Direct connections still reject private and reserved destination addresses and
+connect using the validated DNS results. HTTPS origin allowlists, redirect checks,
+download limits, and package integrity checks remain in effect. With TUN alone
+and no HTTP proxy, configure real DNS answers for GitHub or enable the system HTTP
+proxy; private Fake-IP destinations are not permitted as direct update endpoints.
+
 ## Native provider pin
 
 The provider manifest declares the `qqmusic-api` crate
