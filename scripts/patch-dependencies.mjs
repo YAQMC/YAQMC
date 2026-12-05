@@ -7,6 +7,7 @@
 // measurement that was ~48 MiB of the renderer's peak over four open/close cycles. Never-active lines
 // now paint their words at the dark mask alpha; masks and animations are created on first enable().
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +60,91 @@ export function patchAmll(root) {
   return 'patched';
 }
 
+export function patchNodeGypSource(source) {
+  if (source.includes('async function extractNodeHeaders (source)')) return source;
+  const original = `              tar.extract({
+                strip: 1,
+                cwd: tarExtractDir,
+                filter: isValid,
+                onwarn
+              })`;
+  if (source.split(original).length !== 2) {
+    throw new Error('node-gyp tar compatibility anchor must match exactly once');
+  }
+  return source.replace(
+    original,
+    `              async function extractNodeHeaders (source) {
+                await tar.extract({
+                  input: source,
+                  strip: 1,
+                  cwd: tarExtractDir,
+                  filter: isValid,
+                  onwarn
+                })
+              }`,
+  );
+}
+
+export function patchNodeGyp(root) {
+  const packageDir = path.join(root, 'node_modules', 'node-gyp');
+  const manifest = path.join(packageDir, 'package.json');
+  if (!existsSync(manifest)) return 'missing';
+  const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
+  const require = createRequire(manifest);
+  const tar = JSON.parse(readFileSync(require.resolve('tar/package.json'), 'utf8'));
+  if (version !== '12.4.0' || !tar.version.startsWith('8.')) {
+    throw new Error('node-gyp tar compatibility requires reviewed node-gyp 12.4.0 and tar 8.x');
+  }
+  const target = path.join(packageDir, 'lib', 'install.js');
+  const source = readFileSync(target, 'utf8');
+  const patched = patchNodeGypSource(source);
+  if (patched !== source) writeFileSync(target, patched);
+  return 'patched';
+}
+
+export function patchTempSource(source) {
+  if (source.includes('let { rimraf: removeTempPath, rimrafSync: removeTempPathSync }'))
+    return source;
+  const original = "let rimraf     = require('rimraf');";
+  const sync = 'const rimrafSync = rimraf.sync;';
+  if (source.split(original).length !== 2 || source.split(sync).length !== 2) {
+    throw new Error('temp rimraf compatibility anchors must match exactly once');
+  }
+  return source
+    .replace(
+      original,
+      `let { rimraf: removeTempPath, rimrafSync: removeTempPathSync } = require('rimraf');
+let rimraf = (target, options, callback) => {
+  removeTempPath(target, { glob: false, maxRetries: options.maxBusyTries }).then(() => callback(), callback);
+};`,
+    )
+    .replace(
+      sync,
+      `const rimrafSync = (target, options) =>
+  removeTempPathSync(target, { glob: false, maxRetries: options.maxBusyTries });`,
+    );
+}
+
+export function patchTemp(root) {
+  const packageDir = path.join(root, 'node_modules', 'temp');
+  const manifest = path.join(packageDir, 'package.json');
+  if (!existsSync(manifest)) return 'missing';
+  const { version } = JSON.parse(readFileSync(manifest, 'utf8'));
+  const require = createRequire(manifest);
+  const rimraf = JSON.parse(readFileSync(require.resolve('rimraf/package.json'), 'utf8'));
+  if (version !== '0.9.4' || !rimraf.version.startsWith('6.')) {
+    throw new Error('temp cleanup compatibility requires reviewed temp 0.9.4 and rimraf 6.x');
+  }
+  const target = path.join(packageDir, 'lib', 'temp.js');
+  const source = readFileSync(target, 'utf8');
+  const patched = patchTempSource(source);
+  if (patched !== source) writeFileSync(target, patched);
+  return 'patched';
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const root = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   process.stdout.write(`[patch-dependencies] @applemusic-like-lyrics/core: ${patchAmll(root)}\n`);
+  process.stdout.write(`[patch-dependencies] node-gyp: ${patchNodeGyp(root)}\n`);
+  process.stdout.write(`[patch-dependencies] temp: ${patchTemp(root)}\n`);
 }

@@ -7,6 +7,7 @@
 
 ## 未发布（Electron `main`）
 
+- 修复归档解包与 Cookie 依赖的已披露漏洞，并兼容原生构建的头文件下载流；
 - 桌面宿主迁移到 Electron，播放事实源仍由独立 Rust Core 持有；
 - 下一版 Windows 目标为 x64/ARM64 的 NSIS 与 portable EXE，Linux 目标为 x64/ARM64 多格式包；
 - 加固 Core 完整性、OAuth 回调校验、Windows 签名门禁与 GitHub Actions 依赖固定；

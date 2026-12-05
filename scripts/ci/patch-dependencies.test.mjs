@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { patchAmll, patchSource } from '../patch-dependencies.mjs';
+import * as tar from 'tar';
+import * as asar from '@electron/asar';
+import {
+  patchAmll,
+  patchNodeGyp,
+  patchNodeGypSource,
+  patchSource,
+  patchTemp,
+  patchTempSource,
+} from '../patch-dependencies.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
 const installed = path.join(repositoryRoot, 'node_modules', '@applemusic-like-lyrics', 'core');
@@ -57,4 +78,84 @@ test('leaves other AMLL versions alone and rejects unknown builds', () => {
   assert.equal(patchAmll(root), 'skipped');
   assert.equal(readFileSync(path.join(target, 'dist', 'amll-core.mjs'), 'utf8'), before);
   assert.throws(() => patchSource('class X {}'), /anchor matched 0 times/);
+});
+
+test('native header downloads retain streaming checksums and tar 8 extraction', async (context) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'yaqmc-node-headers-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const sourceDir = path.join(root, 'source');
+  const tarExtractDir = path.join(root, 'output');
+  mkdirSync(path.join(sourceDir, 'node', 'include'), { recursive: true });
+  mkdirSync(tarExtractDir);
+  writeFileSync(path.join(sourceDir, 'node', 'include', 'node.h'), 'header contents');
+  writeFileSync(path.join(sourceDir, 'node', 'skip.txt'), 'not a header');
+  const archive = path.join(root, 'headers.tar.gz');
+  await tar.create({ cwd: sourceDir, file: archive, gzip: true }, ['node']);
+  assert.equal(patchNodeGyp(repositoryRoot), 'patched');
+  const installedSource = readFileSync(
+    path.join(repositoryRoot, 'node_modules', 'node-gyp', 'lib', 'install.js'),
+    'utf8',
+  );
+  assert.equal(patchNodeGypSource(installedSource), installedSource);
+  const callback = installedSource.match(
+    /async function extractNodeHeaders \(source\) \{[\s\S]*?\n {14}\}/,
+  )?.[0];
+  assert.ok(callback);
+  const warnings = [];
+  const extract = vm.runInNewContext(`(${callback})`, {
+    tar,
+    tarExtractDir,
+    isValid: (name) => name.endsWith('.h'),
+    onwarn: (code) => warnings.push(code),
+  });
+  const bytes = readFileSync(archive);
+  const checksum = createHash('sha256');
+  await pipeline(
+    Readable.from([bytes.subarray(0, 100), bytes.subarray(100)]),
+    new Transform({
+      transform(chunk, _encoding, done) {
+        checksum.update(chunk);
+        done(null, chunk);
+      },
+    }),
+    extract,
+  );
+  assert.equal(checksum.digest('hex'), createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(
+    readFileSync(path.join(tarExtractDir, 'include', 'node.h'), 'utf8'),
+    'header contents',
+  );
+  assert.equal(existsSync(path.join(tarExtractDir, 'skip.txt')), false);
+  assert.deepEqual(warnings, []);
+  assert.throws(() => patchNodeGypSource('unknown build'), /anchor must match exactly once/);
+});
+
+test('updated packaging dependencies create readable ASARs and clean tracked temporary directories', async (context) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'yaqmc-packaging-compat-'));
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, 'app{test}');
+  mkdirSync(source);
+  writeFileSync(path.join(source, 'main.js'), 'console.log("ready");');
+  const archive = path.join(root, 'app.asar');
+  await asar.createPackage(source, archive);
+  assert.equal(asar.extractFile(archive, 'main.js').toString(), 'console.log("ready");');
+  assert.equal(patchTemp(repositoryRoot), 'patched');
+  const tempSource = readFileSync(
+    path.join(repositoryRoot, 'node_modules', 'temp', 'lib', 'temp.js'),
+    'utf8',
+  );
+  assert.equal(patchTempSource(tempSource), tempSource);
+  assert.throws(() => patchTempSource('unknown build'), /anchors must match exactly once/);
+  const require = createRequire(import.meta.url);
+  const temp = require('temp').track();
+  const asynchronous = temp.mkdirSync({ dir: root, prefix: 'async-' });
+  writeFileSync(path.join(asynchronous, 'file'), 'temporary');
+  await new Promise((resolve, reject) =>
+    temp.cleanup((error) => (error ? reject(error) : resolve())),
+  );
+  assert.equal(existsSync(asynchronous), false);
+  const synchronous = temp.mkdirSync({ dir: root, prefix: 'sync-' });
+  writeFileSync(path.join(synchronous, 'file'), 'temporary');
+  temp.cleanupSync();
+  assert.equal(existsSync(synchronous), false);
 });
