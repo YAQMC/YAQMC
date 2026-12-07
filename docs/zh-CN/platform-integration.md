@@ -37,7 +37,8 @@ SMTC 通过 Electron Main 注入的、不透明的主窗口 HWND 绑定。系统
 注册冲突会显示错误，部分全局键被占用时保留其他成功绑定。Linux 原生 Wayland 不宣传 X11 全局快捷键，媒体键通过 MPRIS 处理。
 Worker API v6 提供[插件自己的快捷键和本地歌单 JSON 管理](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/zh-CN/plugin-shortcuts-playlists.md)。
 
-输出设备使用稳定哈希 ID。切换时先打开新 sink，再恢复已准备音源、真实位置、音量和播放/暂停状态，
+输出设备使用稳定哈希 ID。在 Windows 上，「设置 → 播放」的输出列表和「实际设备」显示 Windows 声音设置里的名称，
+例如 `扬声器 (MIXLINE)`。切换时先打开新 sink，再恢复已准备音源、真实位置、音量和播放/暂停状态，
 成功后才交换；失败不破坏旧设备。设备消失时有限次尝试系统默认设备。
 
 `SystemDefault` 是策略，不是缓存的设备身份。每次首次打开和恢复都会重新向 CPAL 查询当前原生默认设备，

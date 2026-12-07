@@ -1129,7 +1129,8 @@ fn open_output(
     let description = device
         .description()
         .map_err(|_| AudioEngineError::OutputDeviceUnavailable)?;
-    let (device_name, driver) = device_signature(&description);
+    let device_name = output_device_label(&description).to_owned();
+    let driver = description.driver().unwrap_or("unknown").to_owned();
     let default_config = device.default_output_config().ok().map(|config| {
         format!(
             "{} Hz / {} channels / {}",
@@ -1519,7 +1520,7 @@ fn enumerated_output_devices() -> Result<Vec<(Device, AudioOutputDevice, String)
     Ok(devices
         .filter_map(|device| {
             let description = device.description().ok()?;
-            let signature = device_signature(&description);
+            let signature = legacy_device_signature(&description);
             let ordinal = ordinals.entry(signature.clone()).or_default();
             let legacy_id = legacy_device_id(&signature.0, &signature.1, *ordinal);
             *ordinal += 1;
@@ -1529,7 +1530,7 @@ fn enumerated_output_devices() -> Result<Vec<(Device, AudioOutputDevice, String)
                 device,
                 AudioOutputDevice {
                     id,
-                    label: signature.0,
+                    label: output_device_label(&description).to_owned(),
                     is_default: false,
                     is_selected: false,
                     selection_kind: "specific-device".to_owned(),
@@ -1541,7 +1542,20 @@ fn enumerated_output_devices() -> Result<Vec<(Device, AudioOutputDevice, String)
         .collect())
 }
 
-fn device_signature(description: &rodio::cpal::DeviceDescription) -> (String, String) {
+fn output_device_label(description: &rodio::cpal::DeviceDescription) -> &str {
+    #[cfg(windows)]
+    if let Some(friendly_name) = description
+        .extended()
+        .first()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+    {
+        return friendly_name;
+    }
+    description.name()
+}
+
+fn legacy_device_signature(description: &rodio::cpal::DeviceDescription) -> (String, String) {
     (
         description.name().to_owned(),
         description.driver().unwrap_or("unknown").to_owned(),
@@ -2010,6 +2024,31 @@ mod tests {
             "playing=true but Rodio get_pos() did not advance: last={last} advances={advances} snap={:?}",
             engine.snapshot()
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn output_device_label_distinguishes_wasapi_endpoints_with_the_same_short_name() {
+        for friendly_name in ["扬声器 (MIXLINE)", "扬声器 (HECATE G1500 BAR)", "桌面音箱"]
+        {
+            let description = rodio::cpal::DeviceDescriptionBuilder::new("扬声器")
+                .driver("USB Audio")
+                .add_extended_line(friendly_name)
+                .build();
+            assert_eq!(output_device_label(&description), friendly_name);
+            assert_eq!(
+                legacy_device_signature(&description),
+                ("扬声器".to_owned(), "USB Audio".to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn output_device_label_keeps_the_primary_name_without_a_friendly_name() {
+        let builder = || rodio::cpal::DeviceDescriptionBuilder::new("Headphones");
+        for description in [builder().build(), builder().add_extended_line("  ").build()] {
+            assert_eq!(output_device_label(&description), "Headphones");
+        }
     }
 
     #[test]

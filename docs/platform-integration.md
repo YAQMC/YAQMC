@@ -59,8 +59,10 @@ media-key path there.
 
 Worker API v6 supports [plugin-owned shortcut commands and local playlist JSON management](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/plugin-shortcuts-playlists.md).
 
-Output devices use stable hashed IDs rather than display names. Switching opens the replacement sink first, reloads
-the prepared source, restores actual position/volume/play-pause state, and swaps only on success. Disappearing
+Output devices use stable hashed IDs rather than display names. On Windows, Settings → Playback shows the endpoint
+name from Windows Sound (for example, `Speakers (MIXLINE)`) in both the list and the active output details.
+Switching opens the replacement sink first, reloads the prepared source, restores actual position/volume/play-pause
+state, and swaps only on success. Disappearing
 devices trigger a bounded retry to the system default, while the persisted preference remains available for a
 future session.
 
