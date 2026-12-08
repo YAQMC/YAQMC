@@ -201,7 +201,7 @@ export function stageElectronArtifacts({
   // macOS has no in-place updater (see installDisabledReason), so no feed is staged for it.
   const metadata =
     platform === 'windows' ? ['latest.yml'] : platform === 'linux' ? ['latest-linux.yml'] : [];
-  for (const name of metadata) {
+  for (const name of arch === 'x64' ? metadata : []) {
     const from = path.join(outputRoot, name);
     if (existsSync(from)) {
       copyFileSync(from, path.join(destDir, name));

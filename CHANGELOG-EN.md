@@ -2,6 +2,11 @@
 
 > [简体中文](CHANGELOG.md) | **English**
 
+## 0.1.3-beta.6 — 2026-12-08
+
+- Windows Settings → Playback now shows the full system endpoint name in the output list and active device details, so speakers such as MIXLINE are distinguishable. Saved device selections are unchanged (#39).
+- ARM64 desktop checksum lists no longer include compatibility updater files published only for x64.
+
 ## 0.1.3-beta.5 — 2026-12-05
 
 - Support system HTTP(S) proxies for the plugin store and plugin updates without pre-resolving proxy destinations;

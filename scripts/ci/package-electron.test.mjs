@@ -280,6 +280,27 @@ test('stages named Electron artifacts and checksums without unpacked trees', () 
   );
 });
 
+test('ARM64 packages do not advertise the x64 compatibility feed in their checksums', () => {
+  for (const [platform, feed] of [
+    ['windows', 'latest.yml'],
+    ['linux', 'latest-linux.yml'],
+  ]) {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'yaqmc-arm64-stage-'));
+    const target = { os: platform, arch: 'arm64' };
+    const artifacts = electronArtifactNames(target);
+    for (const name of [...artifacts, feed]) writeFileSync(path.join(root, name), name);
+    const dest = stageElectronArtifacts({ ...target, sourceDir: root });
+    const sums = readFileSync(path.join(dest, `SHA256SUMS-electron-${platform}-arm64.txt`), 'utf8');
+    assert.deepEqual(
+      sums
+        .trim()
+        .split('\n')
+        .map((line) => line.split('  ')[1]),
+      artifacts,
+    );
+  }
+});
+
 test('CI uses the Electron package job as the only desktop package path', () => {
   const workflow = readFileSync(WORKFLOW, 'utf8');
   assert.match(workflow, /^ {2}electron-package-matrix:/m);
