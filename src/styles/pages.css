@@ -168,6 +168,10 @@
   grid-template-columns: repeat(5, minmax(115px, 1fr));
 }
 
+.media-grid--six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .media-grid--four {
   grid-template-columns: repeat(4, minmax(135px, 1fr));
 }
@@ -1459,7 +1463,8 @@
     -webkit-line-clamp: 2;
   }
 
-  .media-grid--five {
+  .media-grid--five,
+  .media-grid--six {
     gap: 15px;
   }
 
@@ -3566,7 +3571,8 @@
     font-size: var(--text-base);
   }
 
-  .app-shell .home-page .media-grid--five {
+  .app-shell .home-page .media-grid--five,
+  .app-shell .home-page .media-grid--six {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px 12px;
   }
@@ -3667,7 +3673,8 @@
     font-size: var(--text-2xs);
   }
 
-  .app-shell .home-page .media-grid--five {
+  .app-shell .home-page .media-grid--five,
+  .app-shell .home-page .media-grid--six {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

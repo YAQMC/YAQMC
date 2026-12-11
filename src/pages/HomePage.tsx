@@ -130,7 +130,7 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
               <h2>{t('recommendedSonglists')}</h2>
             </div>
           </div>
-          <div className="media-grid media-grid--five">
+          <div className="media-grid media-grid--six">
             {feed.recommendedSonglists.map((playlist) => (
               <MediaCard
                 key={playlist.id}
