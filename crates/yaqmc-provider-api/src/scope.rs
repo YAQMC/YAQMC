@@ -213,6 +213,11 @@ impl ProviderScopedOutput for HomeFeed {
             .daily_songlist
             .map(|playlist| playlist.validate_profile_scope(profile))
             .transpose()?;
+        self.home_shortcuts = self
+            .home_shortcuts
+            .into_iter()
+            .map(|playlist| playlist.validate_profile_scope(profile))
+            .collect::<ProviderResult<Vec<_>>>()?;
         self.new_song_songlist = self
             .new_song_songlist
             .map(|playlist| playlist.validate_profile_scope(profile))

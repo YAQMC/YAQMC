@@ -8,8 +8,9 @@ when no authenticated source is available.
 
 ## Section layout
 
-The first row is a three-column hero grid. The play-on-tap **Guess you like** card sits on the left, followed by two
-tappable playlist cards:
+The first row is a three-column hero grid: it holds the play-on-tap **Guess you like** card and two tappable playlist
+cards, and the shelf's official entry cards (百万收藏 / 歌手漫游 …) then flow into the grid's previously empty second
+row:
 
 - **Guess you like** (`guessSonglist`) — a radio-style personalized pick rendered with a distinct hero style. Tapping
   it starts playback immediately and opens a continuous guess session (see below).
@@ -21,6 +22,13 @@ tappable playlist cards:
   `500/511` disstid resolves to thirty recent releases via `CgiGetDiss`. Presented as a wide card that opens the
   playlist page.
 
+- **Official entry cards** (`homeShortcuts`) — the remaining openable official playlist entries on the same mobile
+  "为你打造" shelf (百万收藏 / 歌手漫游｜专享歌手Mix …). They share the mobile recommendation feed; only `type=500` cards
+  with a positive numeric disstid are kept, the daily-mix and new-song cards already shown above are removed (deduped
+  by disstid and, because those entries come from a different feed whose ids don't line up, by the server-supplied
+  title too), and the `type=900` game/activity slots (星光农场, 宠物消消乐 …) are dropped. They render as wide cards
+  with an empty subtitle. The caption under an entry card comes from a single-track playlist preview
+  request (`CgiGetDiss`, `song_num=1`).
 - **Playlist details and previews must carry the login credential.** 百万收藏 `211111`, 歌手漫游 `211192` and
   新歌推荐 `211207` are all official AI playlists (mobile feed `subtype=513`, playlist detail `disstype=3`) whose
   tracks the server arranges per account on the spot, so an anonymous request does not return that playlist's
@@ -65,6 +73,7 @@ Each section uses the signed-in session when available and a general fallback ot
 | New song picks          | feed `500/511` disstid, then `CgiGetDiss`                                                                                                  | `newsong.NewSongServer/get_new_song_info`        |
 | Recommended playlists   | personalized feed shelf `203` playlist cards (paged, deduplicated; shelves `201`/`202`/`204` excluded)                                     | `music.playlist.PlaylistSquare/GetRecommendFeed` |
 | Based on your listening | mobile feed `music.recommend.RecommendFeed/get_recommend_feed`, shelf `207` + its `extra_info.moduleID` (36 tracks, server-supplied title) | same anonymous server pool                       |
+| Official entry cards    | mobile feed `music.recommend.RecommendFeed/get_recommend_feed`, shelf `301` `type=500` playlist cards (game/activity `type=900` dropped)   | same anonymous server pool                       |
 
 The feed can return a page without any songlist card; the loader keeps paging and, if the personalized feed yields
 nothing, falls back to the general playlist read so the section is never empty.

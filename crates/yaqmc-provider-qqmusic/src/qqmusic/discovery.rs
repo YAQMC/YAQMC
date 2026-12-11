@@ -35,6 +35,60 @@ pub(super) fn playlist_card(card: FeedCard) -> Option<Playlist> {
     })
 }
 
+/// 官方 feed 第一排里我们已经在首页单独成卡的入口 (猜你喜欢 / 每日30首 / 新歌推荐).
+/// 这些入口的 disstid 与独立卡片来自不同 feed, 未必对得上, 所以按服务端下发的标题兜底去重.
+const OFFICIAL_ENTRY_TITLES: [&str; 3] = ["猜你喜欢", "每日30首", "新歌推荐"];
+
+fn is_duplicated_entry(title: &str) -> bool {
+    OFFICIAL_ENTRY_TITLES
+        .iter()
+        .any(|known| title.contains(known))
+}
+
+/// 首页第一排的补充入口卡: 官方 feed 会下发 `每日30首 / 新歌推荐 / 百万收藏 / 歌手漫游`
+/// 这类能打开的官方歌单入口, 也有大量游戏/活动入口 (已在 qm-api-rs 侧过滤).
+/// 这里把已经是独立卡片的歌单 (每日30首、新歌推荐、猜你喜欢) 去掉, 剩下的按 feed 顺序补充.
+pub(super) fn shortcut_cards(
+    cards: Vec<qqmusic_api::models::recommend::HomeModuleCard>,
+    already_shown: &[String],
+) -> Vec<Playlist> {
+    let mut seen = HashSet::new();
+    cards
+        .into_iter()
+        .filter_map(shortcut_card)
+        .filter(|playlist| !already_shown.contains(&playlist.id))
+        .filter(|playlist| !is_duplicated_entry(&playlist.title))
+        .filter(|playlist| seen.insert(playlist.id.clone()))
+        .take(HOME_SHORTCUT_LIMIT)
+        .collect()
+}
+
+fn shortcut_card(card: qqmusic_api::models::recommend::HomeModuleCard) -> Option<Playlist> {
+    let title = clean_text(&card.title);
+    let disstid = card.id.trim().parse::<i64>().ok().filter(|id| *id > 0)?;
+    if title.is_empty() {
+        return None;
+    }
+    let id = playlist_id(&disstid.to_string());
+    Some(Playlist {
+        id,
+        artwork: artwork_from_provider_url(
+            &card.cover_url,
+            &title,
+            color_for(&disstid.to_string()),
+        ),
+        title,
+        description: clean_text(&card.subtitle),
+        // 入口卡没有作者信息; 卡片副标题留空, 打开歌单后才显示真实作者.
+        owner: PlaylistOwner {
+            id: "qqmusic".into(),
+            display_name: String::new(),
+        },
+        updated_label: String::new(),
+        tracks: Vec::new(),
+    })
+}
+
 impl QQMusicClient {
     pub(super) async fn toplist(&self, top_id: u64, limit: u32) -> Result<Playlist, QQMusicError> {
         let response = self
@@ -193,5 +247,68 @@ impl QQMusicClient {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+    use qqmusic_api::models::recommend::HomeModuleCard;
+
+    fn card(id: &str, title: &str) -> HomeModuleCard {
+        HomeModuleCard {
+            id: id.to_string(),
+            title: title.to_string(),
+            subtitle: String::new(),
+            cover_url: String::new(),
+            jump_type: 0,
+            subtype: 0,
+            card_type: 500,
+            temp_vkey: String::new(),
+            shelf_type: String::new(),
+        }
+    }
+
+    fn titles(shortcuts: &[Playlist]) -> Vec<&str> {
+        shortcuts
+            .iter()
+            .map(|playlist| playlist.title.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn drops_entries_that_already_have_their_own_card() {
+        let cards = vec![
+            card("3011001", "每日30首"),
+            card("3011002", "新歌推荐"),
+            card("211111", "百万收藏"),
+            card("211192", "歌手漫游｜专享歌手Mix"),
+        ];
+
+        let shortcuts = shortcut_cards(cards, &[]);
+
+        assert_eq!(
+            titles(&shortcuts),
+            vec!["百万收藏", "歌手漫游｜专享歌手Mix"]
+        );
+    }
+
+    #[test]
+    fn keeps_feed_order_dedups_and_respects_the_limit() {
+        let cards = vec![
+            card("211111", "百万收藏"),
+            card("211111", "百万收藏"),
+            card("211192", "歌手漫游"),
+            card("211193", "在听"),
+            card("211194", "快听"),
+            card("211195", "某入口"),
+        ];
+
+        let shortcuts = shortcut_cards(cards, &[]);
+
+        assert_eq!(
+            titles(&shortcuts),
+            vec!["百万收藏", "歌手漫游", "在听", "快听"]
+        );
     }
 }

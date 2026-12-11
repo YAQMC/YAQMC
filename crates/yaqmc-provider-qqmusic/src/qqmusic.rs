@@ -118,6 +118,9 @@ const RECOMMENDED_SONGLIST_SHELF_IDS: [i64; 1] = [203];
 /// 所以取 12 首需要翻两页.
 const HOME_RECOMMENDED_SONGLIST_COUNT: u32 = 12;
 
+/// 首页第一排最多补几张入口卡 (百万收藏 / 歌手漫游 …).
+const HOME_SHORTCUT_LIMIT: usize = 4;
+
 /// 歌单详情/预览的缓存位置: 官方 AI 歌单的曲目随账号变化, 登录后必须按账号隔离.
 fn playlist_cache_location(session: Option<&SessionRecord>, id: &str) -> (String, &'static str) {
     match session {
@@ -1552,7 +1555,7 @@ impl QQMusicService {
         };
         // 首页“延伸聆听”改用手机端 minister 推荐 (shelf 207, 36 首), 匿名与登录态均可.
         // 该推荐为账号级、无种子歌曲; 标题优先用服务端下发文案 (如“大家都在听”).
-        let (radar_title, radar_songs) = match self
+        let (radar_title, radar_songs, entry_cards) = match self
             .client
             .minister_recommend(session_ref, &[])
             .await
@@ -1560,7 +1563,7 @@ impl QQMusicService {
             Ok(result) => result,
             Err(error) => {
                 tracing::warn!(target: "qqmusic", %error, "home minister recommendations failed; leaving the section empty");
-                (None, Vec::new())
+                (None, Vec::new(), Vec::new())
             }
         };
         // 服务端标题里常带账号昵称(问候语), 清洗掉昵称后才适合当栏目标题.
@@ -1604,9 +1607,25 @@ impl QQMusicService {
             }
         });
 
+        // 第一排的入口卡: 官方 feed 会在这一排混装“猜你喜欢/每日30首/新歌推荐/百万收藏/
+        // 歌手漫游”和一堆游戏活动位. 我们只收能打开的官方歌单, 并去掉已经单独成卡的
+        // 每日30首与新歌推荐, 剩下的作为同排的补充卡片.
+        let mut already_shown: Vec<String> = Vec::new();
+        if let Some(daily) = daily_songlist.as_ref() {
+            already_shown.push(daily.id.clone());
+        }
+        if let Some(new_song) = new_song_songlist.as_ref() {
+            already_shown.push(new_song.id.clone());
+        }
+        let mut home_shortcuts = discovery::shortcut_cards(entry_cards, &already_shown);
+        let shortcut_credential = session_ref.map(session_credential).transpose()?;
+        self.fill_shortcut_previews(&mut home_shortcuts, shortcut_credential)
+            .await;
+
         tracing::info!(
             target: "qqmusic",
             guess = guess_songlist.as_ref().map(|p| p.tracks.len()).unwrap_or(0),
+            shortcuts = home_shortcuts.len(),
             songlists = recommended_songlists.len(),
             daily = daily_songlist.as_ref().map(|p| p.tracks.len()).unwrap_or(0),
             new_songs = new_song_songlist.as_ref().map(|p| p.tracks.len()).unwrap_or(0),
@@ -1627,10 +1646,36 @@ impl QQMusicService {
             recommended_songlists,
             daily_songlist,
             new_song_songlist,
+            home_shortcuts,
             radar_based_on_song,
             radar_title,
             radar_songs,
         })
+    }
+
+    /// 给首页入口卡补一首首曲预览 (惰性: 只取第一首用于底部歌名, 播放仍会拉整张歌单).
+    ///
+    /// 预览必须和歌单详情用同一份凭证, 否则卡上的歌名会和点进去的曲目对不上 (官方 AI
+    /// 歌单的曲目按账号下发).
+    async fn fill_shortcut_previews(
+        &self,
+        shortcuts: &mut [Playlist],
+        credential: Option<qqmusic_api::Credential>,
+    ) {
+        for playlist in shortcuts.iter_mut() {
+            let diss_id = playlist
+                .id
+                .strip_prefix("qqmusic:playlist:")
+                .map(str::to_owned);
+            let Some(diss_id) = diss_id else { continue };
+            if let Ok(tracks) = self
+                .client
+                .playlist_preview(&diss_id, 1, credential.clone())
+                .await
+            {
+                playlist.tracks = tracks;
+            }
+        }
     }
 
     async fn build_discover(&self) -> Result<DiscoverFeed, QQMusicError> {
@@ -2748,14 +2793,21 @@ impl QQMusicClient {
         Ok(songs)
     }
 
-    /// 手机端首页“大家都在听”推荐 (shelf 207). `seen_ids` 用于换一批.
+    /// 手机端首页“大家都在听”推荐 (shelf 207, 36 首) 与第一排入口卡 (shelf 301). `seen_ids` 用于换一批.
     ///
-    /// 返回服务端下发的模块标题 (为空时为 `None`) 与歌曲列表.
+    /// 返回 (服务端下发的模块标题 (为空时为 `None`), 36 首推荐, 第一排入口卡).
     async fn minister_recommend(
         &self,
         session: Option<&QQSession>,
         seen_ids: &[i64],
-    ) -> Result<(Option<String>, Vec<Song>), QQMusicError> {
+    ) -> Result<
+        (
+            Option<String>,
+            Vec<Song>,
+            Vec<qqmusic_api::models::recommend::HomeModuleCard>,
+        ),
+        QQMusicError,
+    > {
         let credential = session
             .map(|session| {
                 crate::qmapi::credential::credential_from_uin_and_cookie(
@@ -2776,7 +2828,11 @@ impl QQMusicClient {
             .enumerate()
             .filter_map(|(index, raw)| normalize_qm_song(raw, index as u32 + 1))
             .collect();
-        Ok(((!title.is_empty()).then_some(title), songs))
+        Ok((
+            (!title.is_empty()).then_some(title),
+            songs,
+            recommendations.shortcuts,
+        ))
     }
 
     async fn lyrics(&self, mid: &str) -> Result<Option<LyricDocument>, QQMusicError> {
@@ -5790,6 +5846,7 @@ mod tests {
                     recommended_songlists: Vec::new(),
                     daily_songlist: None,
                     new_song_songlist: None,
+                    home_shortcuts: Vec::new(),
                     radar_based_on_song: None,
                     radar_title: None,
                     radar_songs: Vec::new(),

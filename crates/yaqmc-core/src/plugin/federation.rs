@@ -361,6 +361,11 @@ impl FederatedProvider {
         value.new_song_songlist = value
             .new_song_songlist
             .map(|item| self.remap_playlist(member, item));
+        value.home_shortcuts = value
+            .home_shortcuts
+            .into_iter()
+            .map(|item| self.remap_playlist(member, item))
+            .collect();
         value.radar_songs = value
             .radar_songs
             .into_iter()

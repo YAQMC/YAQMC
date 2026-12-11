@@ -12,7 +12,7 @@ default = []
 async-trait = "0.1"
 base64 = "0.22"
 md-5 = "0.10.6"
-qqmusic-api = { git = "https://github.com/YAQMC/qm-api-rs.git", rev = "22fa78af35f2211ceb02a7f69d53bf1080af08db" }
+qqmusic-api = { git = "https://github.com/YAQMC/qm-api-rs.git", rev = "cfd72862fcb96544a8c6420dff11c1694c717883" }
 quick-xml = "0.41"
 rand = "0.9"
 reqwest = { version = "0.13.4", default-features = false, features = ["blocking", "json", "query", "rustls", "stream", "system-proxy", "cookies", "gzip", "brotli"] }
