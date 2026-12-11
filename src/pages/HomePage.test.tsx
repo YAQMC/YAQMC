@@ -70,6 +70,22 @@ describe('HomePage', () => {
     expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: daily.id });
   });
 
+  it('refreshes the feed from the hero heading', () => {
+    const onRefresh = vi.fn();
+    const feed = structuredClone(homeFeed);
+    const { rerender } = render(
+      <HomePage feed={feed} onNavigate={vi.fn()} onRefresh={onRefresh} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefresh).toHaveBeenCalledOnce();
+
+    rerender(<HomePage feed={feed} onNavigate={vi.fn()} onRefresh={onRefresh} refreshing />);
+    const busy = screen.getByRole('button', { name: 'Updating' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+  });
+
   it('uses the official English brand names for the hero cards', () => {
     render(<HomePage feed={structuredClone(homeFeed)} onNavigate={vi.fn()} />);
 

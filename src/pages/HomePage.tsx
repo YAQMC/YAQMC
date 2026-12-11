@@ -1,6 +1,6 @@
 import { usePlayerStore } from '../application/player-store';
 import { ProviderContext } from '../application/provider-context';
-import { Play } from 'lucide-react';
+import { Play, RefreshCw } from 'lucide-react';
 import { Fragment, useContext, type ReactNode } from 'react';
 import type { AppRoute } from '../application/navigation';
 import type { HomeFeed, Playlist, Song } from '../domain/music';
@@ -22,9 +22,12 @@ const OFFICIAL_ENTRY_LABELS = [
 interface HomePageProps {
   feed: HomeFeed;
   onNavigate: (route: AppRoute) => void;
+  /** 首排标题右上角的手动刷新入口 (由 `useCatalog` 提供). */
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
-export function HomePage({ feed, onNavigate }: HomePageProps) {
+export function HomePage({ feed, onNavigate, onRefresh, refreshing = false }: HomePageProps) {
   const { t } = useTranslation('pages', { keyPrefix: 'home' });
   const { t: pages } = useTranslation('pages');
   const layout = useHomeLayout();
@@ -74,6 +77,18 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
             <p className="eyebrow">{t('forYouEyebrow')}</p>
             <h2>{t('forYou')}</h2>
           </div>
+          {onRefresh ? (
+            <button
+              type="button"
+              className="home-refresh"
+              disabled={refreshing}
+              aria-busy={refreshing || undefined}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              {refreshing ? t('refreshing') : t('refresh')}
+            </button>
+          ) : null}
         </div>
         <div className="media-grid media-grid--hero">
           {feed.guessSonglist && (

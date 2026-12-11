@@ -174,6 +174,8 @@ export const enUS = {
       cardStarMixSubtitle: 'Artist mix',
       cardTopFavTitle: 'Top Fav',
       cardTopFavSubtitle: 'Most collected',
+      refresh: 'Refresh',
+      refreshing: 'Updating',
       openItem: 'Open {{title}}',
       playItem: 'Play {{title}}',
       itemActions: 'Actions for {{title}}',

@@ -123,4 +123,5 @@ and never on the snapshot `revision`, which is a monotonic publish counter that 
 credential revalidation also increments; keying on it rebuilt the whole feed every few minutes. Rebuilds are also
 coalesced: only one forced refresh runs at a time, and a request that arrives meanwhile is queued once. The periodic
 refresh every 15 minutes is skipped while the window is hidden and caught up when it becomes visible again (only if
-the feed really is older than 15 minutes), so switching windows does not rebuild the page.
+the feed really is older than 15 minutes), so switching windows does not rebuild the page. The hero heading also
+carries a manual refresh chip that runs the same coalesced refresh and spins while it is in flight.

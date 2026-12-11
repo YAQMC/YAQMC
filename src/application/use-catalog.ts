@@ -14,7 +14,13 @@ type CatalogDataState =
   | { status: 'ready'; home: HomeFeed; library: LibrarySnapshot; message: null }
   | { status: 'error'; home: null; library: null; message: string };
 
-export type CatalogState = CatalogDataState & { retry: () => void };
+export type CatalogState = CatalogDataState & {
+  retry: () => void;
+  /** 手动刷新首页: 走与首屏补刷/定时刷新同一份合并后的强制刷新. */
+  refresh: () => void;
+  /** 是否有一份强制刷新正在路上 (用来给刷新按钮转圈). */
+  refreshing: boolean;
+};
 
 const HOME_REFRESH_MS = 15 * 60 * 1_000;
 
@@ -59,6 +65,7 @@ export function useCatalog(): CatalogState {
   const refreshQueued = useRef(false);
   const requestSignal = useRef(new AbortController());
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [state, setState] = useState<CatalogDataState>({
     status: 'loading',
     home: null,
@@ -97,8 +104,10 @@ export function useCatalog(): CatalogState {
       } while (refreshQueued.current && startedIn === epoch.current);
     };
     // `run` 至少会在第一次 await 处让出, 所以这里登记到 ref 一定早于 finally 清空.
+    setRefreshing(true);
     const refresh = run().finally(() => {
       refreshInFlight.current = null;
+      setRefreshing(false);
     });
     refreshInFlight.current = refresh;
     return refresh;
@@ -194,5 +203,9 @@ export function useCatalog(): CatalogState {
     };
   }, [retry, state.status]);
 
-  return { ...state, retry };
+  const refresh = useCallback(() => {
+    void refreshHome();
+  }, [refreshHome]);
+
+  return { ...state, retry, refresh, refreshing };
 }

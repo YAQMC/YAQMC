@@ -159,6 +159,50 @@
   color: var(--text);
 }
 
+/* Hero-row refresh: a quiet chip that spins while a forced refresh is in flight. */
+.section-heading > button.home-refresh {
+  gap: 6px;
+  margin: -5px -10px -5px 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-secondary);
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.section-heading > button.home-refresh:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+
+.section-heading > button.home-refresh:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.home-refresh svg {
+  flex: none;
+  opacity: 0.9;
+}
+
+.home-refresh[aria-busy='true'] svg {
+  animation: home-refresh-spin 900ms linear infinite;
+}
+
+@keyframes home-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-refresh[aria-busy='true'] svg {
+    animation: none;
+  }
+}
+
 .media-grid {
   display: grid;
   gap: clamp(15px, 1.7vw, 24px);

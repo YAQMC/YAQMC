@@ -177,6 +177,8 @@ export const zhCN = {
       cardStarMixSubtitle: '歌手漫游',
       cardTopFavTitle: 'Top Fav',
       cardTopFavSubtitle: '百万收藏',
+      refresh: '刷新',
+      refreshing: '更新中',
       openItem: '打开《{{title}}》',
       playItem: '播放《{{title}}》',
       itemActions: '《{{title}}》的操作',

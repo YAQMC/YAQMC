@@ -13,8 +13,12 @@ function CatalogProbe() {
     <>
       <span data-testid="catalog-status">{catalog.status}</span>
       <span data-testid="catalog-message">{catalog.message}</span>
+      <span data-testid="catalog-refreshing">{String(catalog.refreshing)}</span>
       <button type="button" onClick={catalog.retry}>
         retry catalog
+      </button>
+      <button type="button" onClick={catalog.refresh}>
+        refresh catalog
       </button>
     </>
   );
@@ -103,6 +107,58 @@ describe('useCatalog', () => {
 
     await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
     expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+  });
+
+  it('exposes a manual refresh that reuses the coalesced forced refresh', async () => {
+    let resolveRefresh: (home: typeof homeFeed) => void = () => undefined;
+    const refreshResponse = new Promise<typeof homeFeed>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const provider = {
+      id: 'catalog-manual-refresh',
+      profileId: 'default',
+      displayName: 'Catalog fixture',
+      getHome: vi
+        .fn()
+        .mockResolvedValueOnce(homeFeed)
+        .mockResolvedValueOnce(homeFeed)
+        .mockImplementationOnce(() => refreshResponse),
+      getDiscover: vi.fn(),
+      getArea: vi.fn(),
+      getSong: vi.fn(),
+      getAlbum: vi.fn(),
+      getArtist: vi.fn(),
+      getArtistCatalog: vi.fn(),
+      getPlaylist: vi.fn(),
+      getLibrary: vi.fn().mockResolvedValue(librarySnapshot),
+      getLyrics: vi.fn(),
+      search: vi.fn(),
+    } satisfies MusicProvider;
+
+    render(
+      <MusicProviderRoot provider={provider}>
+        <CatalogProbe />
+      </MusicProviderRoot>,
+    );
+
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('false'),
+    );
+
+    act(() => screen.getByRole('button', { name: 'refresh catalog' }).click());
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
+    expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+    expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('true');
+
+    await act(async () => {
+      resolveRefresh(homeFeed);
+      await refreshResponse;
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('false'),
+    );
+    expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready');
   });
 
   it('keeps the home feed when only the account revision changes', async () => {

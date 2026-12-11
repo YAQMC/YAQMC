@@ -310,7 +310,14 @@ export function RouteContent({ route, catalog, accountProvider, onNavigate }: Ro
       <ErrorState title={t('musicUnavailable')} message={catalog.message} onRetry={catalog.retry} />
     );
   }
-  return route.page === 'home' ? <HomePage feed={catalog.home} onNavigate={onNavigate} /> : null;
+  return route.page === 'home' ? (
+    <HomePage
+      feed={catalog.home}
+      onNavigate={onNavigate}
+      onRefresh={catalog.refresh}
+      refreshing={catalog.refreshing}
+    />
+  ) : null;
 }
 
 function ProviderCatalogPage({

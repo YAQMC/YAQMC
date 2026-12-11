@@ -177,6 +177,8 @@ export const zhTW = {
       cardStarMixSubtitle: '歌手漫遊',
       cardTopFavTitle: 'Top Fav',
       cardTopFavSubtitle: '百萬收藏',
+      refresh: '重新整理',
+      refreshing: '更新中',
       openItem: '開啟《{{title}}》',
       playItem: '播放《{{title}}》',
       itemActions: '《{{title}}》的操作',
