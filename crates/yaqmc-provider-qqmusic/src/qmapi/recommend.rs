@@ -3,7 +3,10 @@
 use qqmusic_api::{
     models::{
         discovery::FeedShelf,
-        recommend::{GuessRecommendRequest, RadarRecommendRequest, WebRecommendedSonglist},
+        recommend::{
+            GuessRecommendRequest, MinisterRecommendations, RadarRecommendRequest,
+            WebRecommendedSonglist,
+        },
     },
     Client, Credential, Song,
 };
@@ -57,6 +60,20 @@ pub(crate) async fn radar(
         .get_radar_recommend_with_request(&radar_request(page, entrance_song_ids), Some(credential))
         .await
         .map(|response| response.songs)
+        .map_err(map_qmapi_error)
+}
+
+/// 手机端首页“大家都在听”推荐 (shelf 207, 36 首). `seen_ids` 为上一批歌曲 id,
+/// 用于换取新一批推荐.
+pub(crate) async fn home_minister(
+    client: &Client,
+    credential: Option<&Credential>,
+    seen_ids: &[i64],
+) -> Result<MinisterRecommendations, QQMusicError> {
+    client
+        .recommend
+        .get_minister_recommendations_detailed_with_credential(seen_ids, credential)
+        .await
         .map_err(map_qmapi_error)
 }
 

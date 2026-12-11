@@ -831,6 +831,17 @@ impl QQMusicAuthService {
         self.active_session.read().await.clone()
     }
 
+    /// 当前账号的昵称; 未登录或昵称为空时返回 `None`.
+    pub(crate) async fn current_account_nickname(&self) -> Option<String> {
+        match &self.snapshot.read().await.account {
+            AccountState::Authenticated { profile, .. } => {
+                let nickname = profile.nickname.trim().to_owned();
+                (!nickname.is_empty()).then_some(nickname)
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) async fn capture_account_context(
         &self,
     ) -> Result<AuthenticatedAccountContext, QQMusicError> {

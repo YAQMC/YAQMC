@@ -368,6 +368,9 @@ pub struct HomeFeed {
     pub new_song_songlist: Option<Playlist>,
     #[serde(default)]
     pub radar_based_on_song: Option<String>,
+    /// 服务端下发的延伸聆听标题 (如“大家都在听”); 为 `None` 时前端回退到本地文案.
+    #[serde(default)]
+    pub radar_title: Option<String>,
     #[serde(default)]
     pub radar_songs: Vec<Song>,
 }

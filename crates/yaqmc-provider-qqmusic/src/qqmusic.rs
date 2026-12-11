@@ -98,14 +98,14 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v5:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v9:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
 fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str) {
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v5",
+                "qqmusic:account:{}:home-v9",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
@@ -133,6 +133,28 @@ struct QQSession {
 #[derive(Deserialize)]
 struct StoredQueueSnapshot {
     queue: Vec<Song>,
+}
+
+/// 决定首页推荐区段要展示的栏目标题.
+///
+/// 服务端下发的标题由 `title_template` + `title_content` 拼成 (手机端规则:
+/// `title_template.replaceFirst("{String}", title_content)`), 其中 `title_content`
+/// 可能是账号昵称、歌手名或歌名. 官方客户端会原样展示, 例如
+/// “「昵称」，这是你的惊喜好歌✨”“听「某歌手」的也在听”, 这里同样保留全文;
+/// 只有在整条标题就是一个昵称、没有任何文案时返回 `None`, 避免栏目标题只剩用户名,
+/// 此时由前端回退到本地文案.
+fn home_radar_heading(composed: &str, account_nickname: Option<&str>) -> Option<String> {
+    let heading = composed.trim();
+    if heading.is_empty() {
+        return None;
+    }
+    if let Some(nickname) = account_nickname {
+        let nickname = nickname.trim();
+        if !nickname.is_empty() && heading.to_lowercase() == nickname.to_lowercase() {
+            return None;
+        }
+    }
+    Some(heading.to_owned())
 }
 
 impl From<SessionRecord> for QQSession {
@@ -1428,16 +1450,6 @@ impl QQMusicService {
                 }
             }
         };
-        let guess_numeric_titles = guess_tracks
-            .iter()
-            .filter_map(|song| {
-                song.provider
-                    .as_ref()
-                    .and_then(|p| p.numeric_id)
-                    .map(|id| (id, song.title.clone()))
-            })
-            .take(3)
-            .collect::<Vec<_>>();
         let guess_songlist = (!guess_tracks.is_empty()).then(|| {
             let artwork = guess_tracks
                 .first()
@@ -1476,41 +1488,25 @@ impl QQMusicService {
             },
             None => None,
         };
-        let mut radar_entrance: Vec<(u64, String)> = Vec::new();
-        if let Ok(history) = self.local_recent_history(10) {
-            radar_entrance.extend(
-                history
-                    .into_iter()
-                    .filter_map(|item| {
-                        item.song
-                            .provider
-                            .as_ref()
-                            .and_then(|p| p.numeric_id.map(|id| (id, item.song.title.clone())))
-                    })
-                    .take(3),
-            );
-        }
-        if radar_entrance.is_empty() {
-            radar_entrance.extend(guess_numeric_titles.clone());
-        }
-        let radar_entrance_ids = radar_entrance.iter().map(|(id, _)| *id).collect::<Vec<_>>();
-        let radar_based_on_song = radar_entrance.first().map(|(_, title)| title.clone());
-        let radar_songs = match session_ref {
-            Some(session) if !radar_entrance_ids.is_empty() => {
-                match self
-                    .client
-                    .radar_recommend(session, &radar_entrance_ids)
-                    .await
-                {
-                    Ok(songs) => songs,
-                    Err(error) => {
-                        tracing::warn!(target: "qqmusic", %error, "home radar recommendations failed; leaving the section empty");
-                        Vec::new()
-                    }
-                }
+        // 首页“延伸聆听”改用手机端 minister 推荐 (shelf 207, 36 首), 匿名与登录态均可.
+        // 该推荐为账号级、无种子歌曲; 标题优先用服务端下发文案 (如“大家都在听”).
+        let (radar_title, radar_songs) = match self
+            .client
+            .minister_recommend(session_ref, &[])
+            .await
+        {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::warn!(target: "qqmusic", %error, "home minister recommendations failed; leaving the section empty");
+                (None, Vec::new())
             }
-            _ => Vec::new(),
         };
+        // 服务端标题里常带账号昵称(问候语), 清洗掉昵称后才适合当栏目标题.
+        let account_nickname = self.auth.current_account_nickname().await;
+        let radar_title = radar_title
+            .as_deref()
+            .and_then(|title| home_radar_heading(title, account_nickname.as_deref()));
+        let radar_based_on_song: Option<String> = None;
         let (new_song_disstid, new_song_tracks) = self
             .client
             .new_song_recommend(session_ref, 30)
@@ -1547,6 +1543,7 @@ impl QQMusicService {
             daily = daily_songlist.as_ref().map(|p| p.tracks.len()).unwrap_or(0),
             new_songs = new_song_songlist.as_ref().map(|p| p.tracks.len()).unwrap_or(0),
             radar = radar_songs.len(),
+            radar_title = ?radar_title,
             radar_based_on = ?radar_based_on_song,
             "home feed built with personalized sections"
         );
@@ -1563,6 +1560,7 @@ impl QQMusicService {
             daily_songlist,
             new_song_songlist,
             radar_based_on_song,
+            radar_title,
             radar_songs,
         })
     }
@@ -2554,6 +2552,8 @@ impl QQMusicClient {
             .collect())
     }
 
+    // 首页已改用 minister 推荐, 此处保留供在线集成测试与后续调用.
+    #[allow(dead_code)]
     async fn radar_recommend(
         &self,
         session: &QQSession,
@@ -2587,6 +2587,37 @@ impl QQMusicClient {
             })
             .collect();
         Ok(songs)
+    }
+
+    /// 手机端首页“大家都在听”推荐 (shelf 207). `seen_ids` 用于换一批.
+    ///
+    /// 返回服务端下发的模块标题 (为空时为 `None`) 与歌曲列表.
+    async fn minister_recommend(
+        &self,
+        session: Option<&QQSession>,
+        seen_ids: &[i64],
+    ) -> Result<(Option<String>, Vec<Song>), QQMusicError> {
+        let credential = session
+            .map(|session| {
+                crate::qmapi::credential::credential_from_uin_and_cookie(
+                    &session.uin,
+                    &session.cookie_header,
+                    None,
+                    unix_timestamp_ms().saturating_add(FALLBACK_SESSION_LIFETIME_MS),
+                )
+            })
+            .transpose()?;
+        let recommendations =
+            crate::qmapi::recommend::home_minister(&self.catalog, credential.as_ref(), seen_ids)
+                .await?;
+        let title = recommendations.title.trim().to_owned();
+        let songs = recommendations
+            .songs
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, raw)| normalize_qm_song(raw, index as u32 + 1))
+            .collect();
+        Ok(((!title.is_empty()).then_some(title), songs))
     }
 
     async fn lyrics(&self, mid: &str) -> Result<Option<LyricDocument>, QQMusicError> {
@@ -4658,6 +4689,31 @@ mod tests {
     use yaqmc_provider_api::Artwork;
 
     #[test]
+    fn shelf_heading_keeps_the_nickname_greeting_like_the_official_client() {
+        // 官方会把昵称当问候语展示, 我们保持一致.
+        assert_eq!(
+            home_radar_heading("「𝙊𝙤𝙞𝙡𝙫𝙚」，这是你的惊喜好歌✨", Some("𝙊𝙤𝙞𝙡𝙫𝙚")),
+            Some("「𝙊𝙤𝙞𝙡𝙫𝙚」，这是你的惊喜好歌✨".to_owned())
+        );
+        // 种子型/歌手型/固定文案照常保留.
+        assert_eq!(
+            home_radar_heading("听「周杰伦」的也在听", Some("𝙊𝙤𝙞𝙡𝙫𝙚")),
+            Some("听「周杰伦」的也在听".to_owned())
+        );
+        assert_eq!(
+            home_radar_heading("从你的红心歌曲开始探索", None),
+            Some("从你的红心歌曲开始探索".to_owned())
+        );
+        // 只有整条标题就是一个昵称时才回退.
+        assert_eq!(home_radar_heading("𝙊𝙤𝙞𝙡𝙫𝙚", Some("𝙊𝙤𝙞𝙡𝙫𝙚")), None);
+        assert_eq!(home_radar_heading("   ", Some("𝙊𝙤𝙞𝙡𝙫𝙚")), None);
+        assert_eq!(
+            home_radar_heading("大家都在听", None),
+            Some("大家都在听".to_owned())
+        );
+    }
+
+    #[test]
     fn mv_playback_prefers_signed_freeflow_url_over_download_entry() {
         let url_set = qqmusic_api::models::mv::MvUrlSet {
             mp4: vec![
@@ -5571,6 +5627,7 @@ mod tests {
                     daily_songlist: None,
                     new_song_songlist: None,
                     radar_based_on_song: None,
+                    radar_title: None,
                     radar_songs: Vec::new(),
                 },
                 METADATA_TTL_MS,
