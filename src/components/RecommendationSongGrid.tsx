@@ -109,7 +109,16 @@ export function RecommendationSongGrid({
                   ))}
                 </span>
               </span>
-              <span className="recommendation-row__actions">
+              {/*
+                行本身点一下就播放, 所以操作区必须自己截住事件: 触发按钮和
+                菜单面板(portal 到 body)在 React 树里都是这一行的后代, 不截住
+                会让「三个点」和红心顺带把歌播了.
+              */}
+              <span
+                className="recommendation-row__actions"
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
                 <IconButton
                   label={active && isPlaying ? common('pause') : common('play')}
                   size="small"
