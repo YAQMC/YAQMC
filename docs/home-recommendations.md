@@ -116,5 +116,11 @@ authenticated session. Account cache keys contain no QQ identifier and are clear
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
 an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the
 frontend loads the applicable cached feed first for a fast first paint, then issues one forced refresh
-(`qqmusic_home` with `refresh=true`). Account snapshot changes trigger the same refresh immediately; the periodic
-15-minute refresh continues afterwards.
+(`qqmusic_home` with `refresh=true`).
+
+The renderer keys that refresh on the account's _content_ — signed-in state, masked identity, nickname, membership —
+and never on the snapshot `revision`, which is a monotonic publish counter that a heartbeat or the five-minute
+credential revalidation also increments; keying on it rebuilt the whole feed every few minutes. Rebuilds are also
+coalesced: only one forced refresh runs at a time, and a request that arrives meanwhile is queued once. The periodic
+refresh every 15 minutes is skipped while the window is hidden and caught up when it becomes visible again (only if
+the feed really is older than 15 minutes), so switching windows does not rebuild the page.

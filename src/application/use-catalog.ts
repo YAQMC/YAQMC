@@ -18,11 +18,17 @@ export type CatalogState = CatalogDataState & { retry: () => void };
 
 const HOME_REFRESH_MS = 15 * 60 * 1_000;
 
+/**
+ * 首页缓存键只看"会改变首页内容"的账号信息.
+ *
+ * `revision` 是账号状态的**发布计数** (登录流程、心跳、以及每 5 分钟一次的定期校验都会
+ * 让它 +1), 把它算进 key 会让每次校验都触发一次整页重建 —— 也就是用户看到的"首页老是
+ * 自己在刷新". 昵称会出现在推荐标题里, 会员信息决定可用音质, 所以这些仍然保留.
+ */
 function accountHomeKey(snapshot: AccountSnapshot): string {
   const profile = snapshot.profile;
   const entitlement = snapshot.entitlement;
   return [
-    snapshot.revision,
     snapshot.state,
     profile?.maskedIdentity ?? '',
     profile?.nickname ?? '',
@@ -44,6 +50,14 @@ export function useCatalog(): CatalogState {
     provider: typeof provider;
     key: string;
   } | null>(null);
+  // 换 provider / 重试都会换代: 上一代发出的响应不再写回状态.
+  const epoch = useRef(0);
+  // 首屏落地与上一次强制刷新完成的时间, 用来判断回到前台时缓存是否已经过期.
+  const refreshedAt = useRef(0);
+  // 强制刷新同一时刻只跑一份, 期间再来的请求合并成"跑完再补一次".
+  const refreshInFlight = useRef<Promise<void> | null>(null);
+  const refreshQueued = useRef(false);
+  const requestSignal = useRef(new AbortController());
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<CatalogDataState>({
     status: 'loading',
@@ -56,24 +70,52 @@ export function useCatalog(): CatalogState {
     setAttempt((current) => current + 1);
   }, []);
 
+  /**
+   * 后台强制刷新首页.
+   *
+   * 首屏补刷、账号变化、定时刷新都会走这里: 同时只允许一份在跑 (账号切换 + 定时器撞在一起
+   * 时不会叠加两次整页重建), 期间再来的请求会在这一份结束后补跑一次.
+   */
+  const refreshHome = useCallback(() => {
+    const inFlight = refreshInFlight.current;
+    if (inFlight) {
+      refreshQueued.current = true;
+      return inFlight;
+    }
+    const run = async (): Promise<void> => {
+      const startedIn = epoch.current;
+      do {
+        refreshQueued.current = false;
+        try {
+          const home = await provider.getHome(requestSignal.current.signal, true);
+          if (startedIn !== epoch.current) return;
+          refreshedAt.current = Date.now();
+          setState((current) => (current.status === 'ready' ? { ...current, home } : current));
+        } catch {
+          // 刷新失败保留当前 feed: 账号变更或下一次定时刷新会重试.
+        }
+      } while (refreshQueued.current && startedIn === epoch.current);
+    };
+    // `run` 至少会在第一次 await 处让出, 所以这里登记到 ref 一定早于 finally 清空.
+    const refresh = run().finally(() => {
+      refreshInFlight.current = null;
+    });
+    refreshInFlight.current = refresh;
+    return refresh;
+  }, [provider]);
+
   useEffect(() => {
+    epoch.current += 1;
     const controller = new AbortController();
+    requestSignal.current = controller;
 
     void Promise.all([provider.getHome(controller.signal), provider.getLibrary(controller.signal)])
       .then(([home, library]) => {
         if (controller.signal.aborted) return;
+        refreshedAt.current = Date.now();
         setState({ status: 'ready', home, library, message: null });
-        void provider
-          .getHome(controller.signal, true)
-          .then((refreshedHome) => {
-            if (controller.signal.aborted) return;
-            setState((current) =>
-              current.status === 'ready' ? { ...current, home: refreshedHome } : current,
-            );
-          })
-          .catch(() => {
-            // The cache-backed first paint remains valid; later refreshes retry.
-          });
+        // 首屏用的是缓存, 落地后立刻补一次强制刷新 (与定时/账号刷新合并, 不叠加).
+        void refreshHome();
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -97,8 +139,11 @@ export function useCatalog(): CatalogState {
         });
       });
 
-    return () => controller.abort();
-  }, [attempt, provider, t]);
+    return () => {
+      epoch.current += 1;
+      controller.abort();
+    };
+  }, [attempt, provider, refreshHome, t]);
 
   useEffect(() => {
     const previous = previousAccount.current;
@@ -107,34 +152,31 @@ export function useCatalog(): CatalogState {
       return;
     }
 
-    const controller = new AbortController();
-    void provider
-      .getHome(controller.signal, true)
-      .then((home) => {
-        if (controller.signal.aborted) return;
-        setState((current) => (current.status === 'ready' ? { ...current, home } : current));
-      })
-      .catch(() => {
-        // Keep the current feed. A later account event or periodic refresh retries.
-      });
-    return () => controller.abort();
-  }, [accountKey, provider]);
+    // 账号内容真的变了 (登录/登出/昵称/会员): 立刻强制刷新首页.
+    void refreshHome();
+  }, [accountKey, provider, refreshHome]);
 
   useEffect(() => {
+    const refreshIfStale = () => {
+      // 回到前台时才补: 只有缓存确实过期 (>= 15 分钟) 才重建, 避免切窗口就整页刷新.
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - refreshedAt.current < HOME_REFRESH_MS) return;
+      void refreshHome();
+    };
     const interval = window.setInterval(() => {
-      void provider
-        .getHome(undefined, true)
-        .then((home) => {
-          setState((current) => (current.status === 'ready' ? { ...current, home } : current));
-        })
-        .catch(() => {
-          // A background refresh failure keeps the current feed; the next
-          // interval retries and the initial load already reported errors.
-        });
+      // 窗口不可见时后台照跑只会白白消耗请求配额, 留到回到前台再补.
+      if (document.visibilityState !== 'visible') return;
+      void refreshHome();
     }, HOME_REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('focus', refreshIfStale);
 
-    return () => window.clearInterval(interval);
-  }, [provider]);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfStale);
+      window.removeEventListener('focus', refreshIfStale);
+    };
+  }, [refreshHome]);
 
   useEffect(() => {
     if (state.status !== 'error') return;

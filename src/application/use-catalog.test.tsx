@@ -82,13 +82,126 @@ describe('useCatalog', () => {
 
     await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
     act(() => {
+      const current = useAccountStore.getState().snapshot;
+      useAccountStore.setState({
+        snapshot: {
+          ...current,
+          state: 'authenticated',
+          profile: { avatarUrl: null, nickname: 'New nickname', maskedIdentity: '10******01' },
+          entitlement: {
+            tier: 'green-diamond',
+            membership: 'active',
+            expiresAtMs: 1_800_000_000_000,
+            permittedQualities: ['standard'],
+            observedMaximumQuality: 'standard',
+            restrictions: [],
+          },
+          revision: current.revision + 1,
+        },
+      });
+    });
+
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
+    expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+  });
+
+  it('keeps the home feed when only the account revision changes', async () => {
+    const provider = {
+      id: 'catalog-revision-only',
+      profileId: 'default',
+      displayName: 'Catalog fixture',
+      getHome: vi.fn().mockResolvedValue(homeFeed),
+      getDiscover: vi.fn(),
+      getArea: vi.fn(),
+      getSong: vi.fn(),
+      getAlbum: vi.fn(),
+      getArtist: vi.fn(),
+      getArtistCatalog: vi.fn(),
+      getPlaylist: vi.fn(),
+      getLibrary: vi.fn().mockResolvedValue(librarySnapshot),
+      getLyrics: vi.fn(),
+      search: vi.fn(),
+    } satisfies MusicProvider;
+
+    render(
+      <MusicProviderRoot provider={provider}>
+        <CatalogProbe />
+      </MusicProviderRoot>,
+    );
+
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    // 账号定期校验 (每 5 分钟一次) 只会发布新 revision, 内容并没有变: 首页不该因此重建.
+    act(() => {
       useAccountStore.setState((current) => ({
         snapshot: { ...current.snapshot, revision: current.snapshot.revision + 1 },
       }));
     });
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
-    expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(provider.getHome).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips the periodic refresh while the window is hidden and refreshes once it is back', async () => {
+    const provider = {
+      id: 'catalog-hidden-refresh',
+      profileId: 'default',
+      displayName: 'Catalog fixture',
+      getHome: vi.fn().mockResolvedValue(homeFeed),
+      getDiscover: vi.fn(),
+      getArea: vi.fn(),
+      getSong: vi.fn(),
+      getAlbum: vi.fn(),
+      getArtist: vi.fn(),
+      getArtistCatalog: vi.fn(),
+      getPlaylist: vi.fn(),
+      getLibrary: vi.fn().mockResolvedValue(librarySnapshot),
+      getLyrics: vi.fn(),
+      search: vi.fn(),
+    } satisfies MusicProvider;
+
+    render(
+      <MusicProviderRoot provider={provider}>
+        <CatalogProbe />
+      </MusicProviderRoot>,
+    );
+
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      });
+      act(() => {
+        vi.advanceTimersByTime(15 * 60 * 1_000);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(provider.getHome).toHaveBeenCalledTimes(2);
+
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(provider.getHome).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility);
+      } else {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    }
   });
 
   it('preserves a timeout classification and can retry the initial catalog load', async () => {
