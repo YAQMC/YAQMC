@@ -101,8 +101,10 @@ fn card(id: &str, type_code: i64, title: &str) -> Value {
         "type": type_code,
         "subtype": 0,
         "title": title,
-        "subtitle": "Subtitle",
-        "cover": "https://y.gtimg.cn/card.jpg"
+        "subtitle": "",
+        "cover": "https://y.gtimg.cn/card.jpg",
+        // 推荐楼层只下发播放量, 没有作者.
+        "miscellany": {"cnt_content": "9.8W 播放"}
     })
 }
 
@@ -182,6 +184,12 @@ async fn recommended_songlists_ignore_account_owned_shelves() {
             .all(|playlist| !["baka", "besong", "纯音乐", "更多为你推荐"]
                 .contains(&playlist.title.as_str())),
         "账号自建歌单与入口卡不能出现在推荐歌单里"
+    );
+    assert!(
+        playlists
+            .iter()
+            .all(|playlist| playlist.owner.display_name == "9.8W 播放"),
+        "推荐卡片用服务端下发的播放量当副标题, 而不是伪造的作者名"
     );
     assert_eq!(transport.square_requests.lock().unwrap().len(), 0);
     assert_eq!(transport.feed_requests.lock().unwrap().len(), 2);

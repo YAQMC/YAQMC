@@ -13,6 +13,10 @@ pub(super) fn playlist_card(card: FeedCard) -> Option<Playlist> {
     if card.id.is_empty() || title.is_empty() {
         return None;
     }
+    // 推荐楼层只下发播放量, 不携带歌单作者; 卡片副标题于是显示播放量 (官方客户端的卡片也是
+    // 这么展示的), 打开歌单后再显示真实作者. 早先硬编码 "QQ Music" 会让整排歌单看起来
+    // 都是官方账号的作品.
+    let owner_label = clean_text(&card.play_count);
     Some(Playlist {
         id: playlist_id(&card.id),
         artwork: artwork_from_provider_url(&card.cover_url, &title, color_for(&card.id)),
@@ -20,7 +24,11 @@ pub(super) fn playlist_card(card: FeedCard) -> Option<Playlist> {
         description: clean_text(&card.subtitle),
         owner: PlaylistOwner {
             id: "qqmusic".into(),
-            display_name: "QQ Music".into(),
+            display_name: if owner_label.is_empty() {
+                "QQ Music".to_owned()
+            } else {
+                owner_label
+            },
         },
         updated_label: String::new(),
         tracks: Vec::new(),

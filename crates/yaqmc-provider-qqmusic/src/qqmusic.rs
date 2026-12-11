@@ -98,7 +98,7 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v11:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v12:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
 /// 首页 web feed 里“推荐歌单”所在的 shelf id.
@@ -122,7 +122,7 @@ fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v11",
+                "qqmusic:account:{}:home-v12",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
