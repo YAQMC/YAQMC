@@ -6,7 +6,7 @@ import type { AppRoute } from '../application/navigation';
 import type { HomeFeed } from '../domain/music';
 import { resolveArtworkSource } from '../application/artwork-resolver';
 import { MediaCard } from '../components/MediaCard';
-import { TrackList } from '../components/TrackList';
+import { RecommendationSongGrid } from '../components/RecommendationSongGrid';
 import { useHomeLayout, type HomeLayoutSection } from '../application/plugin-pages';
 import { useTranslation } from 'react-i18next';
 
@@ -17,7 +17,6 @@ interface HomePageProps {
 
 export function HomePage({ feed, onNavigate }: HomePageProps) {
   const { t } = useTranslation('pages', { keyPrefix: 'home' });
-  const { t: common } = useTranslation('common');
   const { t: pages } = useTranslation('pages');
   const layout = useHomeLayout();
   const provider = useContext(ProviderContext);
@@ -31,6 +30,13 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
     daily && !dailyTrackArtwork
       ? { ...daily.artwork, src: '', variants: [], alt: `${daily.title} daily mix` }
       : dailyTrackArtwork;
+  // 手机端 minister 推荐是账号级、无种子歌曲, 标题优先用服务端下发的文案
+  // (如“大家都在听”), 缺失时才回退到基于种子歌曲/通用文案.
+  const radarHeading =
+    feed.radarTitle ??
+    (feed.radarBasedOnSong
+      ? t('radarSongsWithSong', { title: feed.radarBasedOnSong })
+      : t('radarSongs'));
 
   // Plugin API v4 may reorder or hide these host-defined sections; their content stays YAQMC's.
   const sections: Record<HomeLayoutSection, ReactNode> = {
@@ -96,11 +102,7 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
           <div className="section-heading">
             <div>
               <p className="eyebrow">{t('radarEyebrow')}</p>
-              <h2>
-                {feed.radarBasedOnSong
-                  ? t('radarSongsWithSong', { title: feed.radarBasedOnSong })
-                  : t('radarSongs')}
-              </h2>
+              <h2>{radarHeading}</h2>
             </div>
             <button
               type="button"
@@ -113,15 +115,10 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
               }}
             >
               <Play size={14} aria-hidden="true" />
-              {common('play')}
+              {t('playAll')}
             </button>
           </div>
-          <TrackList
-            tracks={feed.radarSongs}
-            showAlbum
-            compact
-            continuation={provider ? { providerId: provider.id, kind: 'radar' } : undefined}
-          />
+          <RecommendationSongGrid key={feed.radarSongs[0]?.id ?? 'empty'} songs={feed.radarSongs} />
         </section>
       ) : null,
     'recommended-playlists':

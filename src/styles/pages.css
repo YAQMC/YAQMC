@@ -180,6 +180,171 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* 首页推荐区段: 仿桌面端 QQ 音乐的两列紧凑行 + 左右翻页. */
+.recommendation-grid {
+  position: relative;
+  padding-inline: 26px;
+}
+
+.recommendation-grid__pages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px 28px;
+}
+
+.recommendation-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.recommendation-row:hover,
+.recommendation-row:focus-visible {
+  background: color-mix(in srgb, var(--surface-raised, var(--surface)) 70%, transparent);
+}
+
+.recommendation-row[data-active] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.recommendation-row__art .artwork {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.recommendation-row__primary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recommendation-row__title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.recommendation-row__title {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 620;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recommendation-row__artist {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recommendation-row__artist-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.recommendation-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+
+.recommendation-row:hover .recommendation-row__actions,
+.recommendation-row:focus-within .recommendation-row__actions,
+.recommendation-row[data-active] .recommendation-row__actions {
+  opacity: 1;
+}
+
+.recommendation-grid__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-secondary);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fast),
+    visibility var(--motion-fast);
+}
+
+.recommendation-grid__nav--prev {
+  left: 0;
+}
+
+.recommendation-grid__nav--next {
+  right: 0;
+}
+
+.recommendation-grid:hover .recommendation-grid__nav,
+.recommendation-grid:focus-within .recommendation-grid__nav {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.recommendation-grid__nav:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.recommendation-grid:hover .recommendation-grid__nav:disabled,
+.recommendation-grid:focus-within .recommendation-grid__nav:disabled {
+  opacity: 0.55;
+}
+
+.recommendation-grid__nav:disabled {
+  cursor: default;
+}
+
+@media (max-width: 720px) {
+  .recommendation-grid {
+    padding-inline: 22px;
+  }
+
+  .recommendation-grid__pages {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
 /* Hero and regular cards share this row; one frame keeps art and titles on the same lines. */
 .home-page .media-grid--hero > .media-card--regular {
   align-content: space-between;

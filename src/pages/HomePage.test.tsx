@@ -32,6 +32,27 @@ describe('HomePage', () => {
     clearPluginPageContributions('dev.example.layout');
   });
 
+  it('prefers the provider-supplied recommendation title', () => {
+    const feed = structuredClone(homeFeed);
+    feed.radarTitle = '大家都在听';
+    feed.radarBasedOnSong = 'Sleeping';
+
+    render(<HomePage feed={feed} onNavigate={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: '大家都在听' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /Sleeping/ })).not.toBeInTheDocument();
+  });
+
+  it('falls back to the seed-song recommendation title without a provider title', () => {
+    const feed = structuredClone(homeFeed);
+    feed.radarTitle = null;
+    feed.radarBasedOnSong = 'Sleeping';
+
+    render(<HomePage feed={feed} onNavigate={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { name: /Sleeping/ })).toBeVisible();
+  });
+
   it('renders the provider daily title and the actual returned track count', () => {
     const onNavigate = vi.fn();
     const feed = structuredClone(homeFeed);

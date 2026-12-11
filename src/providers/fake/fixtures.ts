@@ -286,6 +286,7 @@ export const homeFeed: HomeFeed = {
   dailySonglist: playlists[0]!,
   newSongSonglist: playlists[2]!,
   radarBasedOnSong: albums[0]!.tracks[0]?.title ?? null,
+  radarTitle: '大家都在听',
   radarSongs: [...albums[2]!.tracks.slice(0, 4), ...albums[3]!.tracks.slice(0, 3)],
 };
 
