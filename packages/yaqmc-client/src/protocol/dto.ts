@@ -242,6 +242,8 @@ export interface HomeFeed {
   dailySonglist: Playlist | null;
   newSongSonglist: Playlist | null;
   radarBasedOnSong: string | null;
+  /** 服务端下发的延伸聆听标题 (如“大家都在听”); 为空时前端回退到本地文案. */
+  radarTitle: string | null;
   radarSongs: Song[];
 }
 
