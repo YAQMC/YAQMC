@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -117,7 +118,8 @@ export function ActionMenu({ label, children, className = '', size = 'medium' }:
 
 interface ActionMenuItemProps {
   children: ReactNode;
-  onClick: () => void | Promise<void>;
+  /** 点击时回调; 需要定位弹层(如“添加到歌单”)时可用事件坐标. */
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void | Promise<void>;
   onSelect?: () => void;
   disabled?: boolean;
 }
@@ -133,9 +135,9 @@ export function ActionMenuItem({
       type="button"
       role="menuitem"
       disabled={disabled}
-      onClick={() => {
+      onClick={(event) => {
         onSelect?.();
-        void onClick();
+        void onClick(event);
       }}
     >
       {children}

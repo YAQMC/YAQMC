@@ -8,9 +8,9 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { ChevronDown, Heart, Image, MessageSquare } from 'lucide-react';
+import { ChevronDown, Image, MessageSquare } from 'lucide-react';
 import { CommentsButton } from './CommentsPanel';
-import { useAccountStore, useFavoriteState } from '../application/account-runtime';
+import { useAccountStore } from '../application/account-runtime';
 import { useLyricsStore } from '../application/lyrics-store';
 import {
   lineGapFromLineHeight,
@@ -32,10 +32,10 @@ import { ProviderContext } from '../application/provider-context';
 import { isAccountMusicProvider } from '../providers/music-provider';
 import { joinArtistNames } from '../utils/format';
 import { IconButton } from './ui/IconButton';
-import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
 import { LyricExcerptDialog } from './LyricExcerptDialog';
 import { selectLyricCursor } from '../application/lyrics-timing';
-import { SongShareMenuItems } from './SongShareActions';
+import { FavoriteButton } from './FavoriteButton';
+import { SongActionsMenu } from './SongActionsMenu';
 import { useTranslation } from 'react-i18next';
 import { usePreferencesStore } from '../application/preferences';
 import { isAndroidRuntime, supportsWindowControls } from '../application/host-capabilities';
@@ -153,7 +153,6 @@ function LyricsPanelStage({
   const provider = useContext(ProviderContext);
   const accountProvider = provider && isAccountMusicProvider(provider) ? provider : null;
   const accountSnapshot = useAccountStore((state) => state.snapshot);
-  const setFavorite = useAccountStore((state) => state.setFavorite);
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex]);
   const currentTrackId = usePlayerStore((state) => state.queue[state.currentIndex]?.id ?? null);
   const currentTitle = usePlayerStore((state) => state.queue[state.currentIndex]?.title ?? '');
@@ -178,9 +177,6 @@ function LyricsPanelStage({
   const currentDurationMs = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.durationMs ?? 0,
   );
-  const currentIsFavorite = usePlayerStore(
-    (state) => state.queue[state.currentIndex]?.isFavorite ?? false,
-  );
   const currentProvider = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.provider ?? null,
   );
@@ -193,10 +189,6 @@ function LyricsPanelStage({
   const togglePlayback = usePlayerStore((state) => state.togglePlayback);
   const next = usePlayerStore((state) => state.next);
   const previous = usePlayerStore((state) => state.previous);
-  const { favorite, pending: favoritePending } = useFavoriteState(
-    currentTrackId ?? undefined,
-    currentIsFavorite,
-  );
   const document = useLyricsStore((state) => state.document);
   const status = useLyricsStore((state) => state.status);
   const translation = usePreferencesStore((state) => state.lyrics.translation);
@@ -289,13 +281,6 @@ function LyricsPanelStage({
   const transportRef = useRef<LyricsFullscreenTransportHandle>(null);
 
   const timelineDuration = playbackDurationMs ?? currentDurationMs;
-  const favoriteLabel = currentTrackId
-    ? favoritePending
-      ? player('favoritePending', { title: currentTitle })
-      : favorite
-        ? player('removeFavorite', { title: currentTitle })
-        : player('addFavorite', { title: currentTitle })
-    : player('favorite');
   const hasWritableProviderReference =
     currentProvider?.providerId === accountProvider?.id &&
     Number.isSafeInteger(currentProvider?.numericId) &&
@@ -492,6 +477,12 @@ function LyricsPanelStage({
     amll: webCompactAmll,
   };
 
+  /** 仅当歌词属于当前歌曲时才提供「复制当前歌词」动作. */
+  const excerptSource =
+    currentTrack && document?.songId === currentTrack.id && document.lines.length > 0
+      ? document
+      : null;
+
   return (
     <section
       ref={stage}
@@ -579,41 +570,41 @@ function LyricsPanelStage({
         >
           <MessageSquare size={18} />
         </IconButton>
-        <IconButton
-          label={favoriteLabel}
-          size="large"
-          active={favorite}
-          disabled={!favoriteAvailable || favoritePending}
-          onClick={() => {
-            const state = usePlayerStore.getState();
-            const track = state.queue[state.currentIndex];
-            if (accountProvider && track) {
-              void setFavorite(accountProvider, track, !favorite);
-            }
-          }}
-        >
-          <Heart size={18} fill={favorite ? 'currentColor' : 'none'} />
-        </IconButton>
         {currentTrack && (
-          <ActionMenu label={player('moreActions', { title: currentTrack.title })} size="large">
-            <SongShareMenuItems song={currentTrack} />
-            {document?.songId === currentTrack.id && document.lines.length > 0 && (
-              <ActionMenuItem
-                onClick={() =>
-                  setExcerpt({
-                    songId: currentTrack.id,
-                    index: Math.max(
-                      0,
-                      selectLyricCursor(document, bindings.getPositionMs() + presentationOffsetMs)
-                        .lineIndex,
-                    ),
-                  })
-                }
-              >
-                {details('copy')}
-              </ActionMenuItem>
-            )}
-          </ActionMenu>
+          <FavoriteButton
+            track={currentTrack}
+            size="large"
+            iconSize={18}
+            available={favoriteAvailable}
+          />
+        )}
+        {currentTrack && (
+          <SongActionsMenu
+            track={currentTrack}
+            label={player('moreActions', { title: currentTrack.title })}
+            size="large"
+            trailingItems={
+              excerptSource
+                ? [
+                    {
+                      id: 'copy-lyric',
+                      label: details('copy'),
+                      action: () =>
+                        setExcerpt({
+                          songId: excerptSource.songId,
+                          index: Math.max(
+                            0,
+                            selectLyricCursor(
+                              excerptSource,
+                              bindings.getPositionMs() + presentationOffsetMs,
+                            ).lineIndex,
+                          ),
+                        }),
+                    },
+                  ]
+                : []
+            }
+          />
         )}
       </div>
       {excerpt &&

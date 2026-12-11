@@ -919,9 +919,9 @@ input[type='range']:disabled {
 
 .queue-now__track {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 30px;
+  grid-template-columns: 46px minmax(0, 1fr) auto 30px;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
 }
 
 .queue-now__track .artwork {
@@ -1029,7 +1029,7 @@ input[type='range']:disabled {
 .queue-row {
   position: relative;
   display: grid;
-  grid-template-columns: 16px 22px minmax(0, 1fr) 35px 30px;
+  grid-template-columns: 16px 22px minmax(0, 1fr) 35px 24px 30px;
   align-items: center;
   gap: 4px;
   min-height: 49px;

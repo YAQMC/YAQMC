@@ -1,5 +1,4 @@
 import {
-  Heart,
   AudioLines,
   ListMusic,
   Mic2,
@@ -13,7 +12,6 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -22,21 +20,18 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { TFunction } from 'i18next';
-import { useAccountStore, useFavoriteState } from '../application/account-runtime';
 import {
   getEstimatedPositionMs,
   useCurrentSong,
   usePlayerStore,
   type PlaybackFailure,
 } from '../application/player-store';
-import { ProviderContext } from '../application/provider-context';
-import { isAccountMusicProvider } from '../providers/music-provider';
 import { formatDuration } from '../utils/format';
 import { Artwork } from './ui/Artwork';
 import { TrackAccessBadge } from './TrackAccessBadge';
 import { IconButton } from './ui/IconButton';
+import { FavoriteButton } from './FavoriteButton';
 import { CommentsButton } from './CommentsPanel';
-import { useCommentsPanelStore } from '../application/comments-panel-store';
 import { Select, type SelectOption } from './ui/Select';
 import { PlaybackModeControl } from './PlaybackModeControl';
 import { useTranslation } from 'react-i18next';
@@ -49,8 +44,7 @@ import { useLyricsStore } from '../application/lyrics-store';
 import { selectLyricCursor } from '../application/lyrics-timing';
 import type { AudioQuality, AudioQualityPreference, QualityCapabilityState } from '../domain/music';
 import { EntityLink } from './EntityLink';
-import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
-import { SongShareMenuItems } from './SongShareActions';
+import { SongActionsMenu } from './SongActionsMenu';
 import { PluginSongBadges } from './PluginSongBadges';
 import { useCompactPlayerLayout } from '../application/use-compact-player-layout';
 import { DevicePlaybackControl } from './DevicePlaybackControl';
@@ -340,20 +334,11 @@ interface PlayerBarProps {
 }
 
 export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
-  const { t: comments } = useTranslation('lyrics', { keyPrefix: 'comments' });
   const { t } = useTranslation('player');
   const { t: common } = useTranslation('common');
   const pluginBar = usePluginUiSnapshot().playerBar;
   const current = useCurrentSong();
   const compact = useCompactPlayerLayout();
-  const provider = useContext(ProviderContext);
-  const accountProvider = provider && isAccountMusicProvider(provider) ? provider : null;
-  const accountSnapshot = useAccountStore((state) => state.snapshot);
-  const setFavorite = useAccountStore((state) => state.setFavorite);
-  const { favorite, pending: favoritePending } = useFavoriteState(
-    current?.id,
-    current?.isFavorite ?? false,
-  );
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const playbackState = usePlayerStore((state) => state.playbackState);
   const playbackError = usePlayerStore((state) => state.playbackError);
@@ -368,21 +353,6 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
   const desktopEnabled = usePreferencesStore((state) => state.surfaces.desktop.enabled);
   const updateSurface = usePreferencesStore((state) => state.updateSurface);
   const playbackStatus = playbackLabel(playbackState, playbackError, t);
-  const favoriteLabel = current
-    ? favoritePending
-      ? t('favoritePending', { title: current.title })
-      : favorite
-        ? t('removeFavorite', { title: current.title })
-        : t('addFavorite', { title: current.title })
-    : t('favorite');
-  const hasWritableProviderReference =
-    current?.provider?.providerId === accountProvider?.id &&
-    Boolean(current?.provider?.trackId.trim());
-  const favoriteAvailable =
-    current !== undefined &&
-    accountProvider !== null &&
-    (accountSnapshot.state !== 'authenticated' ||
-      (accountSnapshot.capabilities.favoriteWrite && hasWritableProviderReference));
   const selectedQuality = sourceSelection?.requestedQuality ?? 'automatic';
   const qualityAvailable = Boolean(current?.provider?.trackId.trim());
   const capabilityByQuality = new Map(
@@ -428,6 +398,19 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
     qualityOption('lossless', t('qualityLossless')),
     qualityOption('hi-res', t('qualityHiRes')),
     qualityOption('master', t('qualityMaster')),
+  ];
+  const compactPlayerItems = [
+    {
+      id: 'show-queue',
+      label: t('showQueue'),
+      action: () => (onToggleQueue ?? toggleQueue)(),
+    },
+    ...qualityOptions.map((option) => ({
+      id: `quality:${option.value}`,
+      label: `${selectedQuality === option.value ? '✓ ' : ''}${t('qualityMenu')}: ${option.label}`,
+      disabled: !qualityAvailable || Boolean(option.disabled),
+      action: () => setQuality(option.value),
+    })),
   ];
 
   return (
@@ -495,57 +478,14 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
                 </small>
               )}
             </div>
-            {!compact && (
-              <IconButton
-                label={favoriteLabel}
-                size="small"
-                active={favorite}
-                disabled={!favoriteAvailable || favoritePending}
-                onClick={() => {
-                  if (accountProvider) void setFavorite(accountProvider, current, !favorite);
-                }}
-              >
-                <Heart size={15} fill={favorite ? 'currentColor' : 'none'} />
-              </IconButton>
-            )}
-            <ActionMenu
+            {!compact && <FavoriteButton track={current} size="small" iconSize={15} />}
+            <SongActionsMenu
+              track={current}
               label={t('moreActions', { title: current.title })}
-              size="small"
               className="player-bar__more"
-            >
-              {compact && (
-                <ActionMenuItem
-                  disabled={!favoriteAvailable || favoritePending}
-                  onClick={() => {
-                    if (accountProvider) return setFavorite(accountProvider, current, !favorite);
-                  }}
-                >
-                  {favoriteLabel}
-                </ActionMenuItem>
-              )}
-              {compact && (
-                <ActionMenuItem onClick={() => useCommentsPanelStore.getState().open(current)}>
-                  {comments('open')}
-                </ActionMenuItem>
-              )}
-              {compact && (
-                <ActionMenuItem onClick={onToggleQueue ?? toggleQueue}>
-                  {t('showQueue')}
-                </ActionMenuItem>
-              )}
-              {compact &&
-                qualityOptions.map((option) => (
-                  <ActionMenuItem
-                    key={option.value}
-                    disabled={!qualityAvailable || Boolean(option.disabled)}
-                    onClick={() => setQuality(option.value)}
-                  >
-                    {selectedQuality === option.value ? '✓ ' : ''}
-                    {t('qualityMenu')}: {option.label}
-                  </ActionMenuItem>
-                ))}
-              <SongShareMenuItems song={current} />
-            </ActionMenu>
+              includeQueueAction={false}
+              trailingItems={compact ? compactPlayerItems : []}
+            />
           </>
         ) : (
           <div className="player-bar__empty">{t('choose')}</div>

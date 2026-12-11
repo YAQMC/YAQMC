@@ -1,10 +1,16 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+/** 右键菜单被点击的位置, 供需要就地定位弹层的动作 (如“添加到歌单”) 使用. */
+export interface ContextMenuPoint {
+  x: number;
+  y: number;
+}
+
 export interface ContextMenuItem {
   id: string;
   label: string;
-  action: () => void | Promise<void>;
+  action: (point?: ContextMenuPoint) => void | Promise<void>;
   disabled?: boolean;
 }
 
@@ -95,7 +101,7 @@ export function ContextMenuSurface({
           disabled={item.disabled}
           onClick={() => {
             onClose();
-            void item.action();
+            void item.action(position);
           }}
         >
           {item.label}

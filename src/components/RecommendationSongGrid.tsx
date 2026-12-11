@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { usePlayerStore } from '../application/player-store';
 import type { Song } from '../domain/music';
 import { Artwork } from './ui/Artwork';
-import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
+import { FavoriteButton } from './FavoriteButton';
+import { SongActionsMenu } from './SongActionsMenu';
 import { EntityLink } from './EntityLink';
 import { IconButton } from './ui/IconButton';
 import { PluginSongBadges } from './PluginSongBadges';
@@ -34,7 +35,6 @@ export function RecommendationSongGrid({
   const { t: home } = useTranslation('pages', { keyPrefix: 'home' });
   const playTracks = usePlayerStore((state) => state.playTracks);
   const togglePlayback = usePlayerStore((state) => state.togglePlayback);
-  const addToQueue = usePlayerStore((state) => state.addToQueue);
   const currentId = usePlayerStore((state) => state.queue[state.currentIndex]?.id);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const [page, setPage] = useState(0);
@@ -120,12 +120,8 @@ export function RecommendationSongGrid({
                 >
                   <Play size={14} fill="currentColor" />
                 </IconButton>
-                <ActionMenu label={t('moreActions', { title: song.title })} size="small">
-                  <ActionMenuItem onClick={() => play(song)}>{common('play')}</ActionMenuItem>
-                  <ActionMenuItem onClick={() => addToQueue(song)}>
-                    {t('addToQueue')}
-                  </ActionMenuItem>
-                </ActionMenu>
+                <FavoriteButton track={song} iconSize={14} />
+                <SongActionsMenu track={song} label={t('moreActions', { title: song.title })} />
               </span>
             </div>
           );

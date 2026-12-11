@@ -12,9 +12,9 @@ import { usePlayerStore, type QueueEntry } from '../application/player-store';
 import { useMusicProviderAvailability } from '../application/provider-context';
 import type { Song } from '../domain/music';
 import { formatDuration } from '../utils/format';
-import { useAddToPlaylistPicker } from './AddToPlaylistPicker';
 import { Artwork } from './ui/Artwork';
-import { ActionMenu, ActionMenuItem } from './ui/ActionMenu';
+import { FavoriteButton } from './FavoriteButton';
+import { SongActionsMenu } from './SongActionsMenu';
 import { IconButton } from './ui/IconButton';
 import { useTranslation } from 'react-i18next';
 import { EntityLink } from './EntityLink';
@@ -35,32 +35,18 @@ function legacyEntries(queue: QueueEntry['track'][]): QueueEntry[] {
   return queue.map((track, index) => ({ id: `legacy:${index}:${track.id}`, track }));
 }
 
-function QueueNowPlayingMenu({ track, available }: { track: Song; available: boolean }) {
+function QueueNowPlayingMenu({ track }: { track: Song }) {
   const { t } = useTranslation('queue');
-  const addToPlaylist = useAddToPlaylistPicker(track);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={menuRef}>
-      <ActionMenu label={t('moreActions', { title: track.title })} size="small">
-        <ActionMenuItem disabled onClick={() => undefined}>
-          {t('currentItem')}
-        </ActionMenuItem>
-        <ActionMenuItem
-          disabled={!available || !addToPlaylist.available}
-          onClick={() => {
-            const bounds = menuRef.current?.getBoundingClientRect();
-            addToPlaylist.openAt({
-              x: bounds ? Math.min(bounds.right, window.innerWidth - 16) : 24,
-              y: bounds ? bounds.bottom + 6 : 24,
-            });
-          }}
-        >
-          {addToPlaylist.label}
-        </ActionMenuItem>
-      </ActionMenu>
-      {addToPlaylist.menu}
-    </div>
+    <SongActionsMenu
+      track={track}
+      label={t('moreActions', { title: track.title })}
+      includeQueueAction={false}
+      leadingItems={[
+        { id: 'current-item', label: t('currentItem'), disabled: true, action: () => undefined },
+      ]}
+    />
   );
 }
 
@@ -78,34 +64,18 @@ function QueueEntryOverflow({
   available: boolean;
 }) {
   const { t } = useTranslation('queue');
-  const addToPlaylist = useAddToPlaylistPicker(entry.track);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={menuRef}>
-      <ActionMenu label={t('moreActions', { title: entry.track.title })} size="small">
-        <ActionMenuItem disabled={!available} onClick={onPlayNow}>
-          {t('playNow')}
-        </ActionMenuItem>
-        <ActionMenuItem disabled={!available} onClick={onPlayNext}>
-          {t('playNext')}
-        </ActionMenuItem>
-        <ActionMenuItem
-          disabled={!available || !addToPlaylist.available}
-          onClick={() => {
-            const bounds = menuRef.current?.getBoundingClientRect();
-            addToPlaylist.openAt({
-              x: bounds ? Math.min(bounds.right, window.innerWidth - 16) : 24,
-              y: bounds ? bounds.bottom + 6 : 24,
-            });
-          }}
-        >
-          {addToPlaylist.label}
-        </ActionMenuItem>
-        <ActionMenuItem onClick={onRemove}>{t('removeAction')}</ActionMenuItem>
-      </ActionMenu>
-      {addToPlaylist.menu}
-    </div>
+    <SongActionsMenu
+      track={entry.track}
+      label={t('moreActions', { title: entry.track.title })}
+      includeQueueAction={false}
+      leadingItems={[
+        { id: 'play-now', label: t('playNow'), disabled: !available, action: onPlayNow },
+        { id: 'play-next', label: t('playNext'), disabled: !available, action: onPlayNext },
+      ]}
+      trailingItems={[{ id: 'remove-from-queue', label: t('removeAction'), action: onRemove }]}
+    />
   );
 }
 
@@ -304,7 +274,8 @@ function OpenQueuePanel() {
                   <span className="queue-provider-unavailable">{t('providerUnavailable')}</span>
                 )}
               </div>
-              <QueueNowPlayingMenu track={current.track} available={currentAvailable} />
+              <FavoriteButton track={current.track} iconSize={14} />
+              <QueueNowPlayingMenu track={current.track} />
             </div>
           </section>
         )}
@@ -402,6 +373,11 @@ function OpenQueuePanel() {
                     <span className="queue-row__duration">
                       {formatDuration(entry.track.durationMs)}
                     </span>
+                    <FavoriteButton
+                      track={entry.track}
+                      iconSize={13}
+                      className="queue-row__favorite"
+                    />
                     <QueueEntryOverflow
                       entry={entry}
                       onPlayNow={() => playQueueEntry(entry.id)}
