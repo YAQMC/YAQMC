@@ -23,11 +23,19 @@ tappable playlist cards:
 
 Below the hero row, two further sections follow when populated:
 
-- **Because you listen to** (`radarSongs`) — similarity picks derived from a song the user recently listened to.
-  The home build takes the first few songs from the local playback history (falling back to the guess-you-like
-  batch), passes their numeric song ids as `EntranceSongs` to `GetRadarSong`, and labels the section with the first
-  base song: "If you like “title”". The reference (entrance) songs themselves are filtered out of the result so the
-  list only shows actual recommendations. When no entrance song is available the section is hidden.
+- **Based on your listening** (`radarSongs`) — the mobile home recommendation shelf, read from the mobile feed
+  (`music.recommend.RecommendFeed/get_recommend_feed`, Android comm with `client_time` / `v_uniq` /
+  `ext{has_login,bluetooth}`) exactly like the official client: the shelf's `extra_info.moduleID` decides which
+  recommendation module is shown (`minister@1@<seed song>`, `minister@5@liked_songs`,
+  `minister@24@new_user_songs`, …), and the shelf title travels with it. The 36 cards are resolved into full tracks in
+  one batch; "load another batch" reuses the same module through the `refresh_info` protocol (hardcoded
+  `minister@5@liked_songs` remains only as a fallback when the feed has no such shelf).
+- The heading is composed the way the official client does it:
+  `title_template.replaceFirst("{String}", title_content)`, so the copy follows the module, e.g.
+  “听「某歌曲」也会喜欢💗”, “听「某歌手」的也在听”, “「某歌手」唱给女孩的温柔改编”, “从你的红心歌曲开始探索”,
+  “热歌补课时间到📚”. `title_content` is often the signed-in account nickname, which the official client shows as a
+  greeting (“「昵称」，这是你的惊喜好歌✨”); YAQMC keeps it verbatim. Only a title that is nothing but the nickname falls
+  back to the local “Because you listen to” string, so a bare username never becomes a section heading.
 - **Recommended playlists** (`recommendedSonglists`) — a grid of dissid cards from the personalized feed.
 
 Card titles and subtitles are localized through `i18n` (`home.trackCount`, `home.playImmediately`, …), never
@@ -37,13 +45,13 @@ hard-coded in the backend payloads.
 
 Each section uses the signed-in session when available and a general fallback otherwise:
 
-| Section               | Authenticated source                                                                                             | Guest fallback                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Guess you like        | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                                               | `newsong.NewSongServer/get_new_song_info`        |
-| Daily mix             | qm-api-rs resolves the current account's `data-rid`, then calls typed `songlist.get_detail`                      | hidden                                           |
-| New song picks        | feed `500/511` disstid, then `CgiGetDiss`                                                                        | `newsong.NewSongServer/get_new_song_info`        |
-| Recommended playlists | feed `500/0` dissid cards (paged)                                                                                | `music.playlist.PlaylistSquare/GetRecommendFeed` |
-| Radar                 | `music.recommend.TrackRelationServer/GetRadarSong` with `EntranceSongs` = numeric ids of recently listened songs | empty                                            |
+| Section                 | Authenticated source                                                                                                                       | Guest fallback                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| Guess you like          | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                                                                         | `newsong.NewSongServer/get_new_song_info`        |
+| Daily mix               | qm-api-rs resolves the current account's `data-rid`, then calls typed `songlist.get_detail`                                                | hidden                                           |
+| New song picks          | feed `500/511` disstid, then `CgiGetDiss`                                                                                                  | `newsong.NewSongServer/get_new_song_info`        |
+| Recommended playlists   | feed `500/0` dissid cards (paged)                                                                                                          | `music.playlist.PlaylistSquare/GetRecommendFeed` |
+| Based on your listening | mobile feed `music.recommend.RecommendFeed/get_recommend_feed`, shelf `207` + its `extra_info.moduleID` (36 tracks, server-supplied title) | same anonymous server pool                       |
 
 The feed can return a page without any songlist card; the loader keeps paging and, if the personalized feed yields
 nothing, falls back to the general playlist read so the section is never empty.
@@ -66,7 +74,7 @@ credentials, cursors, and raw response shapes do not cross into React or Electro
 
 ## Caching and refresh
 
-The home feed is cached for 15 minutes under `qqmusic:home:v5:guest` for guests or an account-scoped opaque key for an
+The home feed is cached for 15 minutes under `qqmusic:home:v9:guest` for guests or an account-scoped opaque key for an
 authenticated session. Account cache keys contain no QQ identifier and are cleared on account revalidation or
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
 an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the

@@ -19,10 +19,17 @@
 
 hero 行下方，在有数据时展示两个区段：
 
-- **听过的也会喜欢**（`radarSongs`）——基于用户最近听过的一首歌的相似推荐。首页构建时取本地播放历史的前几首
-  （无历史时回退到猜你喜欢批次），把它们的数字歌曲 id 作为 `EntranceSongs` 传给 `GetRadarSong`，并用第一首
-  基础歌曲作为区段标题：“听《标题》也会喜欢”。参考（入口）歌曲本身会从结果中过滤掉，列表只展示真正的
-  推荐。没有可用的入口歌曲时隐藏该区段。
+- **根据你的收听**（`radarSongs`）——手机端首页推荐楼层，完全按官方客户端的做法读取首页 feed
+  （`music.recommend.RecommendFeed/get_recommend_feed`，Android comm，带 `client_time`/`v_uniq`/
+  `ext{has_login,bluetooth}`）：楼层 `extra_info.moduleID` 决定展示哪个推荐模块（`minister@1@<种子歌曲>`、
+  `minister@5@liked_songs`、`minister@24@new_user_songs` …），标题随模块一起下发。三十六张卡片一次批量补全为
+  完整曲目；“换一批”仍用同一个 moduleID 走 `refresh_info`（硬编码的 `minister@5@liked_songs` 只在 feed 里找不到
+  该楼层时兜底）。
+- 标题按官方规则拼装：`title_template.replaceFirst("{String}", title_content)`，因此文案跟着模块走，例如
+  “听「某歌曲」也会喜欢💗”“听「某歌手」的也在听”“「某歌手」唱给女孩的温柔改编”“从你的红心歌曲开始探索”
+  “热歌补课时间到📚”。`title_content` 常是账号昵称，官方客户端会把它当问候语原样展示
+  （“「昵称」，这是你的惊喜好歌✨”），YAQMC 同样保留全文；只有当整条标题就是一个昵称时才回退到本地
+  “听过的也会喜欢”文案，避免栏目标题只剩用户名。
 - **推荐歌单**（`recommendedSonglists`）——个性化 feed 中的 dissid 卡片网格。
 
 卡片标题与副标题通过 `i18n` 本地化（`home.trackCount`、`home.playImmediately` 等），绝不在后端载荷里硬编码。
@@ -31,13 +38,13 @@ hero 行下方，在有数据时展示两个区段：
 
 每个区段在可用时使用登录会话，否则使用通用降级：
 
-| 区段     | 登录态数据源                                                                                | 未登录降级                                       |
-| -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 猜你喜欢 | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                          | `newsong.NewSongServer/get_new_song_info`        |
-| 每日精选 | qm-api-rs 先解析当前账号的 `data-rid`，再调用类型化 `songlist.get_detail`                   | 隐藏                                             |
-| 新歌推荐 | feed `500/511` disstid，然后 `CgiGetDiss`                                                   | `newsong.NewSongServer/get_new_song_info`        |
-| 推荐歌单 | feed `500/0` dissid 卡片（翻页收集）                                                        | `music.playlist.PlaylistSquare/GetRecommendFeed` |
-| 雷达     | `music.recommend.TrackRelationServer/GetRadarSong`，`EntranceSongs` = 最近听过歌曲的数字 id | 空                                               |
+| 区段         | 登录态数据源                                                                                                                      | 未登录降级                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 猜你喜欢     | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                                                                | `newsong.NewSongServer/get_new_song_info`        |
+| 每日精选     | qm-api-rs 先解析当前账号的 `data-rid`，再调用类型化 `songlist.get_detail`                                                         | 隐藏                                             |
+| 新歌推荐     | feed `500/511` disstid，然后 `CgiGetDiss`                                                                                         | `newsong.NewSongServer/get_new_song_info`        |
+| 推荐歌单     | feed `500/0` dissid 卡片（翻页收集）                                                                                              | `music.playlist.PlaylistSquare/GetRecommendFeed` |
+| 根据你的收听 | 手机端 feed `music.recommend.RecommendFeed/get_recommend_feed`，shelf `207` 及其 `extra_info.moduleID`（36 首，标题由服务端下发） | 同一匿名公共池                                   |
 
 feed 可能返回一页没有任何歌单卡片的内容；加载器会继续翻页，并且若个性化 feed 没有结果，则回退到通用歌单
 读取，保证区段永不为空。
@@ -58,7 +65,7 @@ QQ 推荐分页只通过固定版本的 `qm-api-rs` 类型化接口进入 YAQMC�
 
 ## 缓存与刷新
 
-首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v5:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
+首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v9:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
 key 不包含 QQ 标识，并在账号重新校验或退出时清除，因此不会把一个账号的个性化首页提供给另一个账号。
 首页构建在异步互斥锁下串行执行，避免并发首次加载触发 QQ 音乐限流（`req_code 700000`）。启动时前端先读取
 适用于当前会话的缓存以便快速首屏，然后主动发一次强制刷新（`qqmusic_home` 带 `refresh=true`）。账号快照
