@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::Sha256;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -98,14 +98,25 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v9:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v10:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
+
+/// 首页 web feed 里“推荐歌单”所在的 shelf id.
+///
+/// 同一个 feed 会混装几种性质完全不同的 shelf (2026-12 实测, `direction=0`):
+/// - `201` `为你打造`: 每日30首 / 新歌推荐 / 听歌排行 等账号功能入口;
+/// - `202` `最近常听`: **账号自己的歌单**, 不是推荐;
+/// - `203`: 广场推荐给所有人的歌单, 这才该进“推荐歌单”;
+/// - `204`: “更多为你推荐”跳转入口卡.
+///
+/// 早先的实现收下所有 `type=500` 卡片, 于是 `202` 的自建/收藏歌单排在了最前面.
+const RECOMMENDED_SONGLIST_SHELF_IDS: [i64; 1] = [203];
 
 fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str) {
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v9",
+                "qqmusic:account:{}:home-v10",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
@@ -2315,7 +2326,8 @@ impl QQMusicClient {
             None,
             unix_timestamp_ms().saturating_add(FALLBACK_SESSION_LIFETIME_MS),
         )?;
-        let mut playlists = Vec::new();
+        let mut playlists: Vec<Playlist> = Vec::new();
+        let mut seen_playlist_ids: HashSet<String> = HashSet::new();
         let mut v_cache: Vec<String> = Vec::new();
         let mut seen_shelves = 0_u32;
         for page in 1..=5 {
@@ -2349,12 +2361,20 @@ impl QQMusicClient {
             if shelves.is_empty() {
                 break;
             }
+            let mut fresh = false;
             for shelf in &shelves {
-                let shelf_id = shelf.id.map(|id| id.to_string());
-                if let Some(shelf_id) = &shelf_id {
-                    if !v_cache.contains(shelf_id) {
-                        v_cache.push(shelf_id.clone());
+                if let Some(shelf_id) = shelf.id.map(|id| id.to_string()) {
+                    if !v_cache.contains(&shelf_id) {
+                        v_cache.push(shelf_id);
                     }
+                }
+                // 账号自有的 shelf (最近常听) 与功能入口 shelf 都不是推荐位, 必须跳过,
+                // 否则用户自己的歌单会被当成“推荐歌单”排在前面.
+                if !shelf
+                    .id
+                    .is_some_and(|id| RECOMMENDED_SONGLIST_SHELF_IDS.contains(&id))
+                {
+                    continue;
                 }
                 for card in &shelf.cards {
                     if !matches!(
@@ -2367,7 +2387,12 @@ impl QQMusicClient {
                         continue;
                     }
                     if let Some(playlist) = discovery::playlist_card(card.clone()) {
+                        // 跨页去重: 服务端会在后续页重复下发同一批 shelf.
+                        if !seen_playlist_ids.insert(playlist.id.clone()) {
+                            continue;
+                        }
                         playlists.push(playlist);
+                        fresh = true;
                         if playlists.len() as u32 >= limit {
                             return Ok(playlists);
                         }
@@ -2377,6 +2402,10 @@ impl QQMusicClient {
             let before = seen_shelves;
             seen_shelves = seen_shelves.saturating_add(shelves.len() as u32);
             if seen_shelves == before {
+                break;
+            }
+            // 这一页没有任何新的推荐歌单时, 继续翻页只会拿到重复的 shelf.
+            if !fresh {
                 break;
             }
         }
