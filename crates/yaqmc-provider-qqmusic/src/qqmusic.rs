@@ -4704,6 +4704,9 @@ fn unix_timestamp_ms() -> u64 {
 mod catalog_tests;
 
 #[cfg(test)]
+mod recommend_tests;
+
+#[cfg(test)]
 mod tests {
     use super::account::AccountState;
     use super::transport::{TransportRequest, TransportResponse};
