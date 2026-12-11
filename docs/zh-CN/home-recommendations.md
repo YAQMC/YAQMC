@@ -30,7 +30,10 @@ hero 行下方，在有数据时展示两个区段：
   “热歌补课时间到📚”。`title_content` 常是账号昵称，官方客户端会把它当问候语原样展示
   （“「昵称」，这是你的惊喜好歌✨”），YAQMC 同样保留全文；只有当整条标题就是一个昵称时才回退到本地
   “听过的也会喜欢”文案，避免栏目标题只剩用户名。
-- **推荐歌单**（`recommendedSonglists`）——个性化 feed 中的 dissid 卡片网格。
+- **推荐歌单**（`recommendedSonglists`）——只取个性化 feed 里的公共推荐楼层（shelf `203`，每页 6 张
+  dissid 卡片，跨页按歌单去重）。同一响应里的账号自有楼层会被跳过：`201` `为你打造`
+  （每日30首/新歌推荐/听歌排行）与 `202` `最近常听`（账号自己的歌单），因此用户自建或收藏的歌单
+  不会被当成推荐展示。
 
 卡片标题与副标题通过 `i18n` 本地化（`home.trackCount`、`home.playImmediately` 等），绝不在后端载荷里硬编码。
 
@@ -43,7 +46,7 @@ hero 行下方，在有数据时展示两个区段：
 | 猜你喜欢     | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                                                                | `newsong.NewSongServer/get_new_song_info`        |
 | 每日精选     | qm-api-rs 先解析当前账号的 `data-rid`，再调用类型化 `songlist.get_detail`                                                         | 隐藏                                             |
 | 新歌推荐     | feed `500/511` disstid，然后 `CgiGetDiss`                                                                                         | `newsong.NewSongServer/get_new_song_info`        |
-| 推荐歌单     | feed `500/0` dissid 卡片（翻页收集）                                                                                              | `music.playlist.PlaylistSquare/GetRecommendFeed` |
+| 推荐歌单     | 个性化 feed 的 shelf `203` 歌单卡（翻页、跨页去重；`201`/`202`/`204` 跳过）                                                       | `music.playlist.PlaylistSquare/GetRecommendFeed` |
 | 根据你的收听 | 手机端 feed `music.recommend.RecommendFeed/get_recommend_feed`，shelf `207` 及其 `extra_info.moduleID`（36 首，标题由服务端下发） | 同一匿名公共池                                   |
 
 feed 可能返回一页没有任何歌单卡片的内容；加载器会继续翻页，并且若个性化 feed 没有结果，则回退到通用歌单
@@ -65,7 +68,7 @@ QQ 推荐分页只通过固定版本的 `qm-api-rs` 类型化接口进入 YAQMC�
 
 ## 缓存与刷新
 
-首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v9:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
+首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v10:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
 key 不包含 QQ 标识，并在账号重新校验或退出时清除，因此不会把一个账号的个性化首页提供给另一个账号。
 首页构建在异步互斥锁下串行执行，避免并发首次加载触发 QQ 音乐限流（`req_code 700000`）。启动时前端先读取
 适用于当前会话的缓存以便快速首屏，然后主动发一次强制刷新（`qqmusic_home` 带 `refresh=true`）。账号快照

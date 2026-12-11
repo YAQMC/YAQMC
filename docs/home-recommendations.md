@@ -36,7 +36,10 @@ Below the hero row, two further sections follow when populated:
   “热歌补课时间到📚”. `title_content` is often the signed-in account nickname, which the official client shows as a
   greeting (“「昵称」，这是你的惊喜好歌✨”); YAQMC keeps it verbatim. Only a title that is nothing but the nickname falls
   back to the local “Because you listen to” string, so a bare username never becomes a section heading.
-- **Recommended playlists** (`recommendedSonglists`) — a grid of dissid cards from the personalized feed.
+- **Recommended playlists** (`recommendedSonglists`) — the personalized feed's public recommendation shelf only
+  (shelf `203`, six dissid cards per page, deduplicated across pages). Account-owned shelves in the same response —
+  `201` `为你打造` (daily 30 / new song / listening charts) and `202` `最近常听` (the account's own playlists) —
+  are skipped, so a user's self-built or saved playlists can never be presented as recommendations.
 
 Card titles and subtitles are localized through `i18n` (`home.trackCount`, `home.playImmediately`, …), never
 hard-coded in the backend payloads.
@@ -50,7 +53,7 @@ Each section uses the signed-in session when available and a general fallback ot
 | Guess you like          | `music.radioProxy.MbTrackRadioSvr/get_radio_track`                                                                                         | `newsong.NewSongServer/get_new_song_info`        |
 | Daily mix               | qm-api-rs resolves the current account's `data-rid`, then calls typed `songlist.get_detail`                                                | hidden                                           |
 | New song picks          | feed `500/511` disstid, then `CgiGetDiss`                                                                                                  | `newsong.NewSongServer/get_new_song_info`        |
-| Recommended playlists   | feed `500/0` dissid cards (paged)                                                                                                          | `music.playlist.PlaylistSquare/GetRecommendFeed` |
+| Recommended playlists   | personalized feed shelf `203` playlist cards (paged, deduplicated; shelves `201`/`202`/`204` excluded)                                     | `music.playlist.PlaylistSquare/GetRecommendFeed` |
 | Based on your listening | mobile feed `music.recommend.RecommendFeed/get_recommend_feed`, shelf `207` + its `extra_info.moduleID` (36 tracks, server-supplied title) | same anonymous server pool                       |
 
 The feed can return a page without any songlist card; the loader keeps paging and, if the personalized feed yields
@@ -74,7 +77,7 @@ credentials, cursors, and raw response shapes do not cross into React or Electro
 
 ## Caching and refresh
 
-The home feed is cached for 15 minutes under `qqmusic:home:v9:guest` for guests or an account-scoped opaque key for an
+The home feed is cached for 15 minutes under `qqmusic:home:v10:guest` for guests or an account-scoped opaque key for an
 authenticated session. Account cache keys contain no QQ identifier and are cleared on account revalidation or
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
 an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the
