@@ -64,14 +64,17 @@ fn fixture(pages: Vec<Value>) -> (QQMusicClient, Arc<SonglistTransport>) {
         requests: Mutex::new(Vec::new()),
     });
     let http = blocked_legacy_http();
+    let catalog = qqmusic_api::Client::new_with_transport(
+        None,
+        Some(qqmusic_api::Platform::Web),
+        transport.clone(),
+    );
     (
         QQMusicClient {
             http: http.clone(),
-            catalog: qqmusic_api::Client::new_with_transport(
-                None,
-                Some(qqmusic_api::Platform::Web),
-                transport.clone(),
-            ),
+            songlist_catalog: catalog.clone(),
+            songlist_transport: transport.clone(),
+            catalog,
         },
         transport,
     )
@@ -104,7 +107,7 @@ async fn playlist_uses_typed_api_and_preserves_metadata_order_and_duplicates() {
     let mut first = page(&["FIRST"], 3);
     first["hasmore"] = json!(1);
     let (client, transport) = fixture(vec![first, page(&["SECOND", "FIRST"], 3)]);
-    let playlist = client.playlist("7654321").await.unwrap();
+    let playlist = client.playlist("7654321", None).await.unwrap();
     assert_eq!(playlist.id, "qqmusic:playlist:7654321");
     assert_eq!(playlist.title, "Synthetic playlist");
     assert_eq!(playlist.description, "Provider description");
@@ -131,10 +134,15 @@ async fn playlist_uses_typed_api_and_preserves_metadata_order_and_duplicates() {
 #[tokio::test]
 async fn playlist_accepts_empty_playlist_but_not_missing_metadata() {
     let (client, _) = fixture(vec![page(&[], 0)]);
-    assert!(client.playlist("7654321").await.unwrap().tracks.is_empty());
+    assert!(client
+        .playlist("7654321", None)
+        .await
+        .unwrap()
+        .tracks
+        .is_empty());
     let (client, _) = fixture(vec![json!({})]);
     assert!(matches!(
-        client.playlist("7654321").await,
+        client.playlist("7654321", None).await,
         Err(QQMusicError::Protocol)
     ));
 }
@@ -144,7 +152,7 @@ async fn playlist_rejects_invalid_ids_without_network() {
     let (client, transport) = fixture(vec![]);
     for id in ["", "invalid", "0", "-1", "9223372036854775808"] {
         assert!(matches!(
-            client.playlist(id).await,
+            client.playlist(id, None).await,
             Err(QQMusicError::InvalidRequest)
         ));
     }
@@ -169,7 +177,7 @@ async fn playlist_rejects_foreign_identity_and_errors_on_every_page() {
             }
             pages.push(invalid);
             let (client, _) = fixture(pages);
-            let error = client.playlist("7654321").await.unwrap_err();
+            let error = client.playlist("7654321", None).await.unwrap_err();
             assert!(
                 match field {
                     "code" | "subcode" => matches!(error, QQMusicError::SchemaChanged),
@@ -191,7 +199,7 @@ async fn playlist_accepts_a_filtered_tail_that_never_reaches_total() {
     let mut tail = page(&["C"], 615);
     tail["hasmore"] = json!(0);
     let (client, transport) = fixture(vec![first, tail]);
-    let playlist = client.playlist("7654321").await.unwrap();
+    let playlist = client.playlist("7654321", None).await.unwrap();
     assert_eq!(playlist.tracks.len(), 3);
     assert_eq!(transport.requests.lock().unwrap().len(), 2);
 }
@@ -203,7 +211,7 @@ async fn playlist_returns_collected_tracks_when_a_later_window_is_empty() {
     let mut second = page(&["B"], 400);
     second["hasmore"] = json!(1);
     let (client, transport) = fixture(vec![first, second, page(&[], 400)]);
-    let playlist = client.playlist("7654321").await.unwrap();
+    let playlist = client.playlist("7654321", None).await.unwrap();
     assert_eq!(playlist.tracks.len(), 2);
     assert_eq!(transport.requests.lock().unwrap().len(), 3);
 }
@@ -215,7 +223,7 @@ async fn playlist_stops_paging_when_the_server_keeps_claiming_more() {
     more["hasmore"] = json!(1);
     let (client, transport) = fixture(vec![more; 100]);
     assert!(matches!(
-        client.playlist("7654321").await,
+        client.playlist("7654321", None).await,
         Err(QQMusicError::SchemaChanged)
     ));
     assert_eq!(transport.requests.lock().unwrap().len(), 100);
@@ -290,14 +298,17 @@ fn discovery_fixture(fail: bool) -> (QQMusicClient, Arc<DiscoveryTransport>) {
         fail,
     });
     let http = blocked_legacy_http();
+    let catalog = qqmusic_api::Client::new_with_transport(
+        None,
+        Some(qqmusic_api::Platform::Web),
+        transport.clone(),
+    );
     (
         QQMusicClient {
             http: http.clone(),
-            catalog: qqmusic_api::Client::new_with_transport(
-                None,
-                Some(qqmusic_api::Platform::Web),
-                transport.clone(),
-            ),
+            songlist_catalog: catalog.clone(),
+            songlist_transport: transport.clone(),
+            catalog,
         },
         transport,
     )
@@ -392,4 +403,173 @@ async fn public_recommendation_typed_mapping_preserves_metadata_order_and_errors
         Err(QQMusicError::SchemaChanged)
     ));
     assert_eq!(transport.requests.lock().unwrap().len(), 2);
+}
+
+/// 复刻真实服务端对官方 AI 歌单的处理: 不带凭证的 Web 档案请求回 `80120`; 带凭证的
+/// 请求 (登录态) 才能拿到「属于这个账号」的那份曲目; 匿名时退回 Android 档案.
+struct AiPlaylistTransport {
+    requests: Mutex<Vec<Value>>,
+}
+
+impl AiPlaylistTransport {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            requests: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn requests(&self) -> Vec<(String, String)> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|payload| {
+                (
+                    payload["comm"]["ct"]
+                        .as_str()
+                        .expect("comm.ct must be a string")
+                        .to_owned(),
+                    payload["comm"]["uin"].as_str().unwrap_or("").to_owned(),
+                )
+            })
+            .collect()
+    }
+}
+
+#[async_trait]
+impl qqmusic_api::ApiTransport for AiPlaylistTransport {
+    async fn execute(
+        &self,
+        request: qqmusic_api::TransportRequest,
+    ) -> qqmusic_api::Result<qqmusic_api::TransportResponse> {
+        let qqmusic_api::HttpBody::Json(payload) = request.body else {
+            panic!("playlist detail must use the library CGI transport");
+        };
+        let body = if payload.get("qimeiParams").is_some() {
+            // Android 档案会先拉一次 QIMEI; 回一个不可解析的响应即可 (best-effort).
+            br#"{"data":"{}"}"#.to_vec()
+        } else {
+            match payload["req_0"]["module"].as_str() {
+                // Android 档案还会先建一次会话, 之后才带上 `sid` 发业务请求.
+                Some("music.getSession.session") => serde_json::to_vec(&json!({
+                    "code": 0,
+                    "req_0": {"code": 0, "data": {"session": {"uid": "10001", "sid": "synthetic-sid"}}}
+                }))
+                .unwrap(),
+                Some("music.srfDissInfo.DissInfo") => {
+                    assert_eq!(request.url, "https://u.y.qq.com/cgi-bin/musicu.fcg");
+                    assert_eq!(payload["req_0"]["method"], "CgiGetDiss");
+                    assert_eq!(payload["req_0"]["param"]["disstid"], 7654321);
+                    // Web 档案用 `comm.uin`/`g_tk` 标识账号; 匿名时 uin 为 "0".
+                    let anonymous_web = payload["comm"]["ct"].as_str() == Some("24")
+                        && matches!(payload["comm"]["uin"].as_str(), None | Some("") | Some("0"));
+                    self.requests.lock().unwrap().push(payload);
+                    serde_json::to_vec(&if anonymous_web {
+                        json!({
+                            "code": 0,
+                            "req_0": {"code": 80120, "data": {"code": 80120, "songlist": []}}
+                        })
+                    } else {
+                        json!({"code": 0, "req_0": {"code": 0, "data": page(&["OFFICIAL"], 1)}})
+                    })
+                    .unwrap()
+                }
+                other => panic!("unexpected module {other:?}"),
+            }
+        };
+        Ok(qqmusic_api::TransportResponse {
+            status: 200,
+            final_url: request.url,
+            headers: Vec::new(),
+            body,
+        })
+    }
+}
+
+fn ai_playlist_fixture() -> (QQMusicClient, Arc<AiPlaylistTransport>) {
+    let transport = AiPlaylistTransport::new();
+    let catalog = qqmusic_api::Client::new_with_transport(
+        None,
+        Some(qqmusic_api::Platform::Web),
+        transport.clone(),
+    );
+    let songlist_catalog = qqmusic_api::Client::new_with_transport(
+        None,
+        Some(qqmusic_api::Platform::Android),
+        transport.clone(),
+    );
+    (
+        QQMusicClient {
+            http: blocked_legacy_http(),
+            catalog,
+            songlist_catalog,
+            songlist_transport: transport.clone(),
+        },
+        transport,
+    )
+}
+
+fn synthetic_credential() -> qqmusic_api::Credential {
+    qqmusic_api::Credential {
+        musicid: 10001,
+        str_musicid: "10001".to_owned(),
+        musickey: "synthetickey".to_owned(),
+        expired_at: 4_000_000_000,
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn playlist_of_logged_in_account_uses_the_credentialed_web_profile() {
+    // 官方 AI 歌单的曲目按账号编排: 匿名只能拿到替身清单, 带凭证才是用户自己那份.
+    let (client, transport) = ai_playlist_fixture();
+    let playlist = client
+        .playlist("7654321", Some(synthetic_credential()))
+        .await
+        .expect("official playlist must stay openable");
+    assert_eq!(playlist.title, "Synthetic playlist");
+    assert_eq!(
+        playlist
+            .tracks
+            .iter()
+            .map(|song| song.id.as_str())
+            .collect::<Vec<_>>(),
+        ["qqmusic:track:OFFICIAL"]
+    );
+    assert_eq!(
+        transport.requests(),
+        [("24".to_owned(), "10001".to_owned())],
+        "logged-in playlist detail must carry the account credential"
+    );
+}
+
+#[tokio::test]
+async fn playlist_of_anonymous_session_falls_back_to_the_android_profile() {
+    let (client, transport) = ai_playlist_fixture();
+    let playlist = client
+        .playlist("7654321", None)
+        .await
+        .expect("anonymous playlist read");
+    assert_eq!(playlist.tracks.len(), 1);
+    assert_eq!(transport.requests(), [("11".to_owned(), String::new())]);
+}
+
+#[tokio::test]
+async fn playlist_preview_shares_the_playlist_credential() {
+    let (client, transport) = ai_playlist_fixture();
+    let tracks = client
+        .playlist_preview("7654321", 1, Some(synthetic_credential()))
+        .await
+        .expect("entry card preview");
+    assert_eq!(
+        tracks
+            .iter()
+            .map(|song| song.id.as_str())
+            .collect::<Vec<_>>(),
+        ["qqmusic:track:OFFICIAL"]
+    );
+    assert_eq!(
+        transport.requests(),
+        [("24".to_owned(), "10001".to_owned())]
+    );
 }

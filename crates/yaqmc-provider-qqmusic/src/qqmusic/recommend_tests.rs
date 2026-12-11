@@ -82,14 +82,17 @@ fn fixture(feed_pages: Vec<Value>) -> (QQMusicClient, Arc<FeedTransport>) {
         feed_requests: Mutex::new(Vec::new()),
         square_requests: Mutex::new(Vec::new()),
     });
+    let catalog = qqmusic_api::Client::new_with_transport(
+        None,
+        Some(qqmusic_api::Platform::Web),
+        transport.clone(),
+    );
     (
         QQMusicClient {
             http: blocked_legacy_http(),
-            catalog: qqmusic_api::Client::new_with_transport(
-                None,
-                Some(qqmusic_api::Platform::Web),
-                transport.clone(),
-            ),
+            songlist_catalog: catalog.clone(),
+            songlist_transport: transport.clone(),
+            catalog,
         },
         transport,
     )

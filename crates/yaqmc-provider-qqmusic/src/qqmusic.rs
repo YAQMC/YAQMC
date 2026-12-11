@@ -98,7 +98,7 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v12:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v16:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
 /// 首页 web feed 里“推荐歌单”所在的 shelf id.
@@ -118,11 +118,35 @@ const RECOMMENDED_SONGLIST_SHELF_IDS: [i64; 1] = [203];
 /// 所以取 12 首需要翻两页.
 const HOME_RECOMMENDED_SONGLIST_COUNT: u32 = 12;
 
+/// 歌单详情/预览的缓存位置: 官方 AI 歌单的曲目随账号变化, 登录后必须按账号隔离.
+fn playlist_cache_location(session: Option<&SessionRecord>, id: &str) -> (String, &'static str) {
+    match session {
+        Some(session) => (
+            format!(
+                "qqmusic:account:{}:playlist:{id}",
+                session.account_cache_scope.as_str()
+            ),
+            cache::ACCOUNT_CACHE_KIND,
+        ),
+        None => (id.to_owned(), "metadata"),
+    }
+}
+
+/// 用当前会话 cookie 构造 qm-api-rs 凭证 (与 `daily_songlist` 同一口径).
+fn session_credential(session: &QQSession) -> Result<qqmusic_api::Credential, QQMusicError> {
+    crate::qmapi::credential::credential_from_uin_and_cookie(
+        &session.uin,
+        &session.cookie_header,
+        None,
+        unix_timestamp_ms().saturating_add(FALLBACK_SESSION_LIFETIME_MS),
+    )
+}
+
 fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str) {
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v12",
+                "qqmusic:account:{}:home-v16",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
@@ -145,6 +169,15 @@ pub struct ProviderStatus {
 struct QQSession {
     uin: String,
     cookie_header: String,
+}
+
+impl From<&SessionRecord> for QQSession {
+    fn from(session: &SessionRecord) -> Self {
+        Self {
+            uin: session.uin.clone(),
+            cookie_header: session.cookie_header.clone(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -1243,7 +1276,8 @@ impl QQMusicService {
     }
 
     pub async fn playlist(&self, id: String) -> Result<Playlist, QQMusicError> {
-        let key = id.clone();
+        let session = self.auth.current_session().await;
+        let (key, kind) = playlist_cache_location(session.as_ref(), &id);
         if let Some(playlist) = self
             .storage
             .get_json::<Playlist>(&key, false)
@@ -1257,14 +1291,21 @@ impl QQMusicService {
                 .toplist(top_id.parse().map_err(|_| QQMusicError::NotFound)?, 30)
                 .await
         } else {
+            // 官方 AI 歌单的曲目按账号编排, 必须带登录凭证才和客户端一致.
+            let credential = session
+                .as_ref()
+                .map(QQSession::from)
+                .as_ref()
+                .map(session_credential)
+                .transpose()?;
             self.client
-                .playlist(strip_entity_prefix(&id, "qqmusic:playlist:"))
+                .playlist(strip_entity_prefix(&id, "qqmusic:playlist:"), credential)
                 .await
         };
         match result {
             Ok(playlist) => {
                 self.storage
-                    .put_json(&key, "metadata", &playlist, METADATA_TTL_MS)
+                    .put_json(&key, kind, &playlist, METADATA_TTL_MS)
                     .map_err(|_| QQMusicError::Storage)?;
                 self.account.remember_songs(&playlist.tracks).await;
                 Ok(playlist)
@@ -1528,11 +1569,17 @@ impl QQMusicService {
             .as_deref()
             .and_then(|title| home_radar_heading(title, account_nickname.as_deref()));
         let radar_based_on_song: Option<String> = None;
-        let (new_song_disstid, new_song_tracks) = self
+        let (new_song_disstid, new_song_tracks) = match self
             .client
             .new_song_recommend(session_ref, 30)
             .await
-            .unwrap_or_default();
+        {
+            Ok(result) => result,
+            Err(error) => {
+                tracing::debug!(target: "qqmusic", %error, "home new-song card failed; leaving the section out");
+                (None, Vec::new())
+            }
+        };
         let new_song_songlist = (!new_song_tracks.is_empty()).then(|| {
             let artwork = new_song_tracks
                 .first()
@@ -2112,6 +2159,16 @@ fn map_provider_source_error(error: QQMusicError) -> PlaybackSourceError {
 struct QQMusicClient {
     http: Client,
     catalog: qqmusic_api::Client,
+    /// 未登录时的歌单详情客户端 (Android 档案 `ct=11`).
+    ///
+    /// 官方 AI 歌单 (首页入口卡 `211111` 百万收藏、`211192` 歌手漫游, 以及 `211207`
+    /// 新歌推荐) 的曲目由服务端**按账号**即时编排: 不带凭证的 Web 档案请求会被
+    /// `code=80120` 拒绝, 不带凭证的 Android 档案请求虽然能拿到曲目, 但那是一套与账号
+    /// 无关的替身清单 —— 「百万收藏」点进去看到的歌和客户端里的完全不同. 所以登录后
+    /// 必须带凭证请求 (见 `songlist_client`), 这个匿名客户端只用于未登录会话.
+    songlist_catalog: qqmusic_api::Client,
+    /// 登录态歌单请求 (Web 档案 + 会话凭证) 复用的 transport, 便于测试注入.
+    songlist_transport: Arc<dyn qqmusic_api::ApiTransport>,
 }
 
 impl QQMusicClient {
@@ -2128,7 +2185,18 @@ impl QQMusicClient {
             .build()
             .map_err(|_| QQMusicError::Offline)?;
         let catalog = crate::qmapi::qmapi_client().map_err(crate::qmapi::cgi::map_qmapi_error)?;
-        Ok(Self { http, catalog })
+        let songlist_catalog =
+            crate::qmapi::qmapi_client_with(None, Some(qqmusic_api::Platform::Android))
+                .map_err(crate::qmapi::cgi::map_qmapi_error)?;
+        let songlist_transport =
+            crate::qmapi::transport::qmapi_transport(qqmusic_api::TransportConfig::default())
+                .map_err(crate::qmapi::cgi::map_qmapi_error)?;
+        Ok(Self {
+            http,
+            catalog,
+            songlist_catalog,
+            songlist_transport,
+        })
     }
 
     #[cfg(test)]
@@ -2294,14 +2362,66 @@ impl QQMusicClient {
         }
     }
 
-    async fn playlist(&self, diss_id: &str) -> Result<Playlist, QQMusicError> {
+    /// 歌单详情用的目录客户端.
+    ///
+    /// 登录后走带凭证的 Web 档案请求 (与 `daily_songlist`/`new_song_recommend` 一致):
+    /// 官方 AI 歌单的曲目按账号编排, 匿名请求只能拿到一套替身清单, Web 档案甚至直接回
+    /// `80120`. 未登录时退回匿名的 Android 档案客户端 (`songlist_catalog`), 让公开歌单
+    /// 至少能打开.
+    fn songlist_client(
+        &self,
+        credential: Option<qqmusic_api::Credential>,
+    ) -> Result<qqmusic_api::Client, QQMusicError> {
+        match credential {
+            Some(credential) => Ok(qqmusic_api::Client::new_with_transport(
+                Some(credential),
+                Some(qqmusic_api::Platform::Web),
+                self.songlist_transport.clone(),
+            )),
+            None => Ok(self.songlist_catalog.clone()),
+        }
+    }
+
+    async fn playlist(
+        &self,
+        diss_id: &str,
+        credential: Option<qqmusic_api::Credential>,
+    ) -> Result<Playlist, QQMusicError> {
         let songlist_id = diss_id
             .parse::<i64>()
             .ok()
             .filter(|id| *id > 0)
             .ok_or(QQMusicError::InvalidRequest)?;
-        let response = crate::qmapi::catalog::songlist(&self.catalog, songlist_id).await?;
+        let client = self.songlist_client(credential)?;
+        let response = crate::qmapi::catalog::songlist(&client, songlist_id).await?;
         normalize_qm_songlist(response, songlist_id)
+    }
+
+    /// 只取首页入口卡的首曲做预览 (只请求第一页, 不翻页), 用于卡片底部的歌名展示.
+    /// 真正播放时会重新拉整张歌单, 所以这里只取一首.
+    async fn playlist_preview(
+        &self,
+        diss_id: &str,
+        limit: i64,
+        credential: Option<qqmusic_api::Credential>,
+    ) -> Result<Vec<Song>, QQMusicError> {
+        let songlist_id = diss_id
+            .parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0)
+            .ok_or(QQMusicError::InvalidRequest)?;
+        let client = self.songlist_client(credential)?;
+        let response = client
+            .songlist
+            .get_detail(songlist_id, 0, limit.max(1), 1, false, true, true)
+            .await
+            .map_err(crate::qmapi::cgi::map_qmapi_error)?;
+        let playlist = normalize_qm_songlist(response, songlist_id)?;
+        Ok(playlist
+            .tracks
+            .into_iter()
+            .take(usize::try_from(limit.max(0)).unwrap_or(0))
+            .collect())
     }
 
     async fn recommend_songlists(
@@ -4989,6 +5109,8 @@ mod tests {
         );
         let client = QQMusicClient {
             http: Client::new(),
+            songlist_catalog: catalog.clone(),
+            songlist_transport: transport.clone(),
             catalog,
         };
 

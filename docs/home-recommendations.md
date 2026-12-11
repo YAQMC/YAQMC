@@ -21,6 +21,15 @@ tappable playlist cards:
   `500/511` disstid resolves to thirty recent releases via `CgiGetDiss`. Presented as a wide card that opens the
   playlist page.
 
+- **Playlist details and previews must carry the login credential.** 百万收藏 `211111`, 歌手漫游 `211192` and
+  新歌推荐 `211207` are all official AI playlists (mobile feed `subtype=513`, playlist detail `disstype=3`) whose
+  tracks the server arranges per account on the spot, so an anonymous request does not return that playlist's
+  content: the Web profile is rejected outright with `code=80120` (“item unavailable” after tapping a card), and the
+  Android profile does return 50 tracks but they are an account-agnostic stand-in list that has nothing to do with
+  what the official clients show. The provider therefore builds a credential from the current session cookie and only
+  falls back to the anonymous Android profile client when signed out; playlist caching is account-scoped for the same
+  reason (`qqmusic:account:<scope>:playlist:<id>`).
+
 Below the hero row, two further sections follow when populated:
 
 - **Based on your listening** (`radarSongs`) — the mobile home recommendation shelf, read from the mobile feed
@@ -78,7 +87,7 @@ credentials, cursors, and raw response shapes do not cross into React or Electro
 
 ## Caching and refresh
 
-The home feed is cached for 15 minutes under `qqmusic:home:v12:guest` for guests or an account-scoped opaque key for an
+The home feed is cached for 15 minutes under `qqmusic:home:v16:guest` for guests or an account-scoped opaque key for an
 authenticated session. Account cache keys contain no QQ identifier and are cleared on account revalidation or
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
 an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the
