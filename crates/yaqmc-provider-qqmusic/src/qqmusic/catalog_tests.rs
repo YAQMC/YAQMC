@@ -101,7 +101,9 @@ fn page(tracks: &[&str], total: i64) -> Value {
 
 #[tokio::test]
 async fn playlist_uses_typed_api_and_preserves_metadata_order_and_duplicates() {
-    let (client, transport) = fixture(vec![page(&["FIRST"], 3), page(&["SECOND", "FIRST"], 3)]);
+    let mut first = page(&["FIRST"], 3);
+    first["hasmore"] = json!(1);
+    let (client, transport) = fixture(vec![first, page(&["SECOND", "FIRST"], 3)]);
     let playlist = client.playlist("7654321").await.unwrap();
     assert_eq!(playlist.id, "qqmusic:playlist:7654321");
     assert_eq!(playlist.title, "Synthetic playlist");
@@ -161,7 +163,9 @@ async fn playlist_rejects_foreign_identity_and_errors_on_every_page() {
             }
             let mut pages = Vec::new();
             if later_page {
-                pages.push(page(&["FIRST"], 2));
+                let mut first = page(&["FIRST"], 2);
+                first["hasmore"] = json!(1);
+                pages.push(first);
             }
             pages.push(invalid);
             let (client, _) = fixture(pages);
@@ -178,12 +182,35 @@ async fn playlist_rejects_foreign_identity_and_errors_on_every_page() {
 }
 
 #[tokio::test]
-async fn playlist_never_returns_a_truncated_page_as_complete() {
-    let (client, _) = fixture(vec![page(&["FIRST"], 2), page(&[], 2)]);
-    assert!(matches!(
-        client.playlist("7654321").await,
-        Err(QQMusicError::SchemaChanged)
-    ));
+async fn playlist_accepts_a_filtered_tail_that_never_reaches_total() {
+    // 线上实测: 654 首的歌单按 100 首一页只能翻到 598 首 —— 服务端按版权/下架过滤,
+    // 每页窗口都会少几首, 且末页 `hasmore` 已归零. 这种情况必须交付已收集的曲目,
+    // 而不是把整张歌单判成不可用 (用户看到的是“此项目不可用”).
+    let mut first = page(&["A", "B"], 654);
+    first["hasmore"] = json!(1);
+    let mut tail = page(&["C"], 615);
+    tail["hasmore"] = json!(0);
+    let (client, transport) = fixture(vec![first, tail]);
+    let playlist = client.playlist("7654321").await.unwrap();
+    assert_eq!(playlist.tracks.len(), 3);
+    assert_eq!(transport.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn playlist_returns_collected_tracks_when_a_later_window_is_empty() {
+    let mut first = page(&["A"], 400);
+    first["hasmore"] = json!(1);
+    let mut second = page(&["B"], 400);
+    second["hasmore"] = json!(1);
+    let (client, transport) = fixture(vec![first, second, page(&[], 400)]);
+    let playlist = client.playlist("7654321").await.unwrap();
+    assert_eq!(playlist.tracks.len(), 2);
+    assert_eq!(transport.requests.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn playlist_stops_paging_when_the_server_keeps_claiming_more() {
+    // `hasmore` 永远为真时必须收敛到上限, 不能无限翻页.
     let mut more = page(&["FIRST"], 0);
     more["hasmore"] = json!(1);
     let (client, transport) = fixture(vec![more; 100]);

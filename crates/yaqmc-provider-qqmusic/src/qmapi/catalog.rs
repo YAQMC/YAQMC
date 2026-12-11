@@ -93,12 +93,12 @@ pub(crate) async fn songlist(
     let mut page = 1_u32;
 
     loop {
+        // 服务端会按版权/下架过滤条目, `total` 往往大于实际能翻到的曲目数, 因此
+        // `hasmore` 也是完成信号 —— 只按 `songs.len() >= total` 判断会让大歌单
+        // (实测 654 首只翻得到 598 首) 一直翻到空页并误报 schema 变更.
         let total = usize::try_from(response.total.max(0)).unwrap_or(usize::MAX);
-        let complete = if total > 0 {
-            response.songs.len() >= total
-        } else {
-            response.hasmore <= 0
-        };
+        let complete =
+            response.hasmore <= 0 || (response.total > 0 && response.songs.len() >= total);
         if complete {
             return Ok(response);
         }
@@ -122,7 +122,10 @@ pub(crate) async fn songlist(
             .map_err(map_qmapi_error)?;
         validate_songlist_page(&next, id)?;
         if next.songs.is_empty() {
-            return Err(QQMusicError::SchemaChanged);
+            // 服务端过滤后窗口为空 = 已经走到列表末尾, 交付已收集到的部分,
+            // 而不是把整张歌单判成不可用.
+            response.hasmore = 0;
+            return Ok(response);
         }
         response.total = response.total.max(next.total);
         response.hasmore = next.hasmore;
@@ -423,7 +426,7 @@ mod tests {
                         assert_eq!(req["param"]["disstid"], SYNTHETIC_SONGLIST_ID);
                         assert_eq!(req["param"]["song_num"], super::SONGLIST_TRACK_PAGE_SIZE);
                         match req["param"]["song_begin"].as_i64() {
-                            Some(0) => &br#"{"code":0,"req_0":{"code":0,"subcode":0,"data":{"code":0,"subcode":0,"dirinfo":{"tid":7654321,"dirName":"Provider daily title","picUrl":"https://y.gtimg.cn/provider-daily.jpg","desc":"Provider daily description","creator":{"musicid":10001,"nick":"Provider curator","encrypt_uin":"PUBLIC_CREATOR_ID"}},"songlist":[{"id":1,"mid":"DAILY_TRACK_1","title":"Daily track 1"}],"total_song_num":2}}}"#[..],
+                            Some(0) => &br#"{"code":0,"req_0":{"code":0,"subcode":0,"data":{"code":0,"subcode":0,"dirinfo":{"tid":7654321,"dirName":"Provider daily title","picUrl":"https://y.gtimg.cn/provider-daily.jpg","desc":"Provider daily description","creator":{"musicid":10001,"nick":"Provider curator","encrypt_uin":"PUBLIC_CREATOR_ID"}},"songlist":[{"id":1,"mid":"DAILY_TRACK_1","title":"Daily track 1"}],"total_song_num":2,"hasmore":1}}}"#[..],
                             Some(100) => &br#"{"code":0,"req_0":{"code":0,"data":{"code":0,"subcode":0,"songlist":[{"id":2,"mid":"DAILY_TRACK_2","title":"Daily track 2"}],"total_song_num":2,"hasmore":0}}}"#[..],
                             begin => panic!("unexpected songlist page offset {begin:?}"),
                         }
