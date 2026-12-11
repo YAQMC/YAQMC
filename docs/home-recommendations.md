@@ -37,7 +37,8 @@ Below the hero row, two further sections follow when populated:
   greeting (“「昵称」，这是你的惊喜好歌✨”); YAQMC keeps it verbatim. Only a title that is nothing but the nickname falls
   back to the local “Because you listen to” string, so a bare username never becomes a section heading.
 - **Recommended playlists** (`recommendedSonglists`) — the personalized feed's public recommendation shelf only
-  (shelf `203`, six dissid cards per page, deduplicated across pages). Account-owned shelves in the same response —
+  (shelf `203`; six dissid cards per page, twelve in total to match the official client's two rows of six, deduplicated
+  across pages). Account-owned shelves in the same response —
   `201` `为你打造` (daily 30 / new song / listening charts) and `202` `最近常听` (the account's own playlists) —
   are skipped, so a user's self-built or saved playlists can never be presented as recommendations.
 
@@ -77,7 +78,7 @@ credentials, cursors, and raw response shapes do not cross into React or Electro
 
 ## Caching and refresh
 
-The home feed is cached for 15 minutes under `qqmusic:home:v10:guest` for guests or an account-scoped opaque key for an
+The home feed is cached for 15 minutes under `qqmusic:home:v11:guest` for guests or an account-scoped opaque key for an
 authenticated session. Account cache keys contain no QQ identifier and are cleared on account revalidation or
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
 an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the
