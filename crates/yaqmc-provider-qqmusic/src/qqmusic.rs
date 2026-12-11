@@ -98,7 +98,7 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v10:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v11:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
 /// 首页 web feed 里“推荐歌单”所在的 shelf id.
@@ -112,11 +112,17 @@ const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 /// 早先的实现收下所有 `type=500` 卡片, 于是 `202` 的自建/收藏歌单排在了最前面.
 const RECOMMENDED_SONGLIST_SHELF_IDS: [i64; 1] = [203];
 
+/// 首页“推荐歌单”展示几首歌单.
+///
+/// 官方 PC 客户端该区段是两排、每排 6 个, 每页 feed 恰好也从 shelf 203 下发 6 张卡,
+/// 所以取 12 首需要翻两页.
+const HOME_RECOMMENDED_SONGLIST_COUNT: u32 = 12;
+
 fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str) {
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v10",
+                "qqmusic:account:{}:home-v11",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
@@ -1481,7 +1487,11 @@ impl QQMusicService {
                 tracks: guess_tracks,
             }
         });
-        let recommended_songlists = match self.client.recommend_songlists(session_ref, 6).await {
+        let recommended_songlists = match self
+            .client
+            .recommend_songlists(session_ref, HOME_RECOMMENDED_SONGLIST_COUNT)
+            .await
+        {
             Ok(songlists) => songlists,
             Err(error) => {
                 tracing::warn!(target: "qqmusic", %error, "home recommended songlists failed; leaving the section empty");
