@@ -1,4 +1,12 @@
-import { Fragment, useContext, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { ProviderContext } from '../application/provider-context';
 import { usePlayerStore } from '../application/player-store';
 import { Play } from 'lucide-react';
@@ -20,6 +28,12 @@ interface MediaCardProps {
   subtitle?: string;
   artwork?: ArtworkModel;
   artworkFallback?: ReactNode;
+  /** `spotlight` turns the card into a full-bleed poster with overlaid text and a play button. */
+  variant?: 'default' | 'spotlight';
+  /** Optional bottom-left caption (e.g. the first track preview) for the `spotlight` variant. */
+  caption?: string;
+  /** Cards that only carry a 1-track preview must still resolve the whole playlist before playing. */
+  previewOnly?: boolean;
 }
 
 function getSubtitle(item: Album | Playlist | Song, type: 'album' | 'playlist' | 'song'): string {
@@ -35,6 +49,40 @@ function getSubtitle(item: Album | Playlist | Song, type: 'album' | 'playlist' |
   return album.releaseYear > 0 ? `${album.releaseYear} · ${album.artist.name}` : album.artist.name;
 }
 
+/**
+ * Bottom caption of a spotlight card. Long track names scroll (marquee) instead of
+ * being truncated, matching the official mobile client.
+ */
+function SpotlightCaption({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setScrolling(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text]);
+  return (
+    <span
+      className={`media-card__caption${scrolling ? ' media-card__caption--scroll' : ''}`}
+      ref={ref}
+    >
+      <span className="media-card__caption-inner">
+        <span className="media-card__caption-text">{text}</span>
+        {scrolling ? (
+          <span className="media-card__caption-text" aria-hidden="true">
+            {text}
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
 export function MediaCard({
   item,
   type,
@@ -45,21 +93,29 @@ export function MediaCard({
   subtitle,
   artwork,
   artworkFallback,
+  variant = 'default',
+  caption,
+  previewOnly = false,
 }: MediaCardProps) {
   const { t } = useTranslation('pages', { keyPrefix: 'home' });
   const { t: errors } = useTranslation('errors');
   const provider = useContext(ProviderContext);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const displayTitle = title ?? item.title;
   const play = () => {
     const origin =
       type === 'song'
         ? undefined
         : {
-            title: title ?? item.title,
+            title: displayTitle,
             route: { page: type, id: item.id, providerId: provider?.id },
           };
-    if (!provider || type === 'song' || (item as Album | Playlist).tracks.length > 0) {
+    if (
+      !provider ||
+      type === 'song' ||
+      (!previewOnly && (item as Album | Playlist).tracks.length > 0)
+    ) {
       onPlay(origin);
       return;
     }
@@ -74,11 +130,10 @@ export function MediaCard({
       .finally(() => setLoading(false));
   };
   const items: readonly ContextMenuItem[] = [
-    { id: 'open', label: t('openItem', { title: item.title }), action: onOpen },
-    { id: 'play', label: t('playItem', { title: item.title }), action: play },
+    { id: 'open', label: t('openItem', { title: displayTitle }), action: onOpen },
+    { id: 'play', label: t('playItem', { title: displayTitle }), action: play },
   ];
-  const contextMenu = useContextMenu(t('itemActions', { title: item.title }), items);
-  const displayTitle = title ?? item.title;
+  const contextMenu = useContextMenu(t('itemActions', { title: displayTitle }), items);
   const metadata =
     type === 'playlist' ? (
       <>
@@ -117,30 +172,39 @@ export function MediaCard({
         </span>
       </>
     );
+  const spotlight = variant === 'spotlight';
+  const cover = artwork ?? item.artwork;
   return (
     <article
-      className={`media-card media-card--${size}`}
+      className={`media-card media-card--${size}${spotlight ? ' media-card--spotlight' : ''}`}
       tabIndex={0}
+      style={spotlight ? ({ '--artwork-color': cover.dominantColor } as CSSProperties) : undefined}
       {...contextMenu.triggerProps}
     >
+      {spotlight ? (
+        <span className="media-card__glow" aria-hidden="true">
+          <Artwork artwork={cover} fallback={artworkFallback} loading="lazy" />
+        </span>
+      ) : null}
       <div className="media-card__art">
         <button
           type="button"
           className="media-card__open"
           onClick={onOpen}
-          aria-label={t('openItem', { title: item.title })}
+          aria-label={t('openItem', { title: displayTitle })}
         >
-          <Artwork artwork={artwork ?? item.artwork} fallback={artworkFallback} />
+          <Artwork artwork={cover} fallback={artworkFallback} />
         </button>
         <button
           type="button"
           className="media-card__play"
           onClick={play}
           disabled={loading}
-          aria-label={t('playItem', { title: item.title })}
+          aria-label={t('playItem', { title: displayTitle })}
         >
           <Play size={17} fill="currentColor" />
         </button>
+        {spotlight && caption ? <SpotlightCaption text={caption} /> : null}
       </div>
       {type === 'playlist' ? (
         <button type="button" className="media-card__meta" onClick={onOpen}>

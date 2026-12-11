@@ -529,6 +529,212 @@ input[type='range']:disabled {
   filter: brightness(0.9);
 }
 
+/* Spotlight card for the home “为你推荐” row: a blurred, color-extracted backdrop
+   (取色模糊) fills the card, a square cover is pinned to the bottom, the label sits
+   on the blurred band, and the track name marquees along the bottom — mirroring the
+   official mobile client. */
+.media-card--spotlight {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--artwork-color) 45%, #14161a);
+}
+
+/* Blurred, color-extracted copy of the cover. */
+.media-card--spotlight .media-card__glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--artwork-color) 50%, #14161a);
+}
+
+.media-card--spotlight .media-card__glow::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 45%);
+  content: '';
+  pointer-events: none;
+}
+
+.media-card--spotlight .media-card__glow .artwork {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: transparent;
+}
+
+.media-card--spotlight .media-card__glow .artwork::after {
+  border: 0;
+}
+
+.media-card--spotlight .media-card__glow img {
+  filter: blur(26px) saturate(1.5) brightness(0.92);
+  transform: scale(1.4);
+}
+
+/* Art container holds the sharp square cover pinned to the bottom. */
+.media-card--spotlight .media-card__art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+}
+
+.media-card--spotlight .media-card__open {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  border-radius: 0;
+}
+
+.media-card--spotlight .media-card__open .artwork {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0;
+  box-shadow: none;
+  /* Fade the top of the sharp cover into the blurred backdrop so there is no hard
+     seam between the two, matching the official card. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 34%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 34%);
+}
+
+.media-card--spotlight .media-card__open .artwork::after {
+  border: 0;
+}
+
+.media-card--spotlight .media-card__open:hover .artwork {
+  transform: none;
+  filter: brightness(0.94);
+}
+
+/* Scrim so the caption/play button stay legible on light covers. */
+.media-card--spotlight .media-card__open::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 46%;
+  z-index: 0;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.6), transparent);
+  content: '';
+  pointer-events: none;
+}
+
+/* Top label pinned to the blurred band. */
+.media-card--spotlight .media-card__meta {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 3;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px 16px;
+  text-align: left;
+}
+
+.media-card--spotlight .media-card__title {
+  color: #fff;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: normal;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+}
+
+.media-card--spotlight .media-card__meta:hover .media-card__title {
+  text-decoration: none;
+}
+
+.media-card--spotlight .media-card__subtitle {
+  margin-top: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: var(--text-xs);
+  white-space: normal;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* Bottom marquee caption over the square cover. */
+.media-card--spotlight .media-card__caption {
+  position: absolute;
+  right: 62px;
+  bottom: 14px;
+  left: 14px;
+  z-index: 3;
+  overflow: hidden;
+  color: #fff;
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
+.media-card--spotlight .media-card__caption-inner {
+  display: inline-flex;
+}
+
+.media-card--spotlight .media-card__caption-text {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.media-card--spotlight .media-card__caption--scroll .media-card__caption-inner {
+  animation: media-card-marquee 9s linear infinite;
+}
+
+.media-card--spotlight .media-card__caption--scroll .media-card__caption-text {
+  padding-right: 2.5rem;
+}
+
+@keyframes media-card-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Bottom-right play button. */
+.media-card--spotlight .media-card__play {
+  top: auto;
+  right: 14px;
+  bottom: 12px;
+  left: auto;
+  z-index: 4;
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.32);
+  color: #14161a;
+  opacity: 1;
+  transform: none;
+}
+
+.media-card--spotlight .media-card__play svg {
+  width: 15px;
+  height: 15px;
+}
+
+.media-card--spotlight .media-card__play:hover {
+  background: #fff;
+  transform: scale(1.05);
+}
+
 .track-list {
   width: 100%;
 }

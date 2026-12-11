@@ -8,26 +8,27 @@ when no authenticated source is available.
 
 ## Section layout
 
-The first row is a three-column hero grid: it holds the play-on-tap **Guess you like** card and two tappable playlist
-cards, and the shelf's official entry cards (百万收藏 / 歌手漫游 …) then flow into the grid's previously empty second
-row:
+The "为你推荐" section opens with a three-column hero grid rendered as mobile-style poster cards (blurred
+colour-extracted band on top, the square cover pinned to the bottom, the first track scrolling underneath): it holds
+the play-on-tap **Guess you like** card and two tappable playlist cards, and the shelf's official entry cards
+(百万收藏 / 歌手漫游 …) then flow into the grid's previously empty second row:
 
 - **Guess you like** (`guessSonglist`) — a radio-style personalized pick rendered with a distinct hero style. Tapping
   it starts playback immediately and opens a continuous guess session (see below).
-- **Daily mix** (`dailySonglist`) — a personalized playlist presented as a wide card that opens the playlist page.
-  Its title, description, artwork, creator, and tracks come from the typed qm-api-rs songlist response. YAQMC does not
-  replace the provider title with a fixed “Daily 30” label; the displayed count is the number of tracks actually
-  returned.
+- **Daily mix** (`dailySonglist`) — a personalized playlist presented as a poster card that opens the playlist page.
+  Its artwork, creator, and tracks come from the typed qm-api-rs songlist response; the card wears the official
+  client's two-tier label instead of the raw provider title (`For You` / `Daily 3O` / `New Songs` as the English brand
+  headline, the Chinese name underneath — see [Card labels](#card-labels)).
 - **New song picks** (`newSongSonglist`) — the "新歌推荐" card from the official client's "为你打造" shelf; its feed
-  `500/511` disstid resolves to thirty recent releases via `CgiGetDiss`. Presented as a wide card that opens the
+  `500/511` disstid resolves to thirty recent releases via `CgiGetDiss`. Presented as a poster card that opens the
   playlist page.
-
 - **Official entry cards** (`homeShortcuts`) — the remaining openable official playlist entries on the same mobile
   "为你打造" shelf (百万收藏 / 歌手漫游｜专享歌手Mix …). They share the mobile recommendation feed; only `type=500` cards
   with a positive numeric disstid are kept, the daily-mix and new-song cards already shown above are removed (deduped
   by disstid and, because those entries come from a different feed whose ids don't line up, by the server-supplied
-  title too), and the `type=900` game/activity slots (星光农场, 宠物消消乐 …) are dropped. They render as wide cards
-  with an empty subtitle. The caption under an entry card comes from a single-track playlist preview
+  title too), and the `type=900` game/activity slots (星光农场, 宠物消消乐 …) are dropped. They render as poster cards
+  labelled with the official brand headline (`Top Fav` / `Star Mix`); an entry YAQMC does not recognise keeps the
+  server-supplied title and subtitle. The caption under an entry card comes from a single-track playlist preview
   request (`CgiGetDiss`, `song_num=1`).
 - **Playlist details and previews must carry the login credential.** 百万收藏 `211111`, 歌手漫游 `211192` and
   新歌推荐 `211207` are all official AI playlists (mobile feed `subtype=513`, playlist detail `disstype=3`) whose
@@ -59,8 +60,22 @@ Below the hero row, two further sections follow when populated:
   `201` `为你打造` (daily 30 / new song / listening charts) and `202` `最近常听` (the account's own playlists) —
   are skipped, so a user's self-built or saved playlists can never be presented as recommendations.
 
-Card titles and subtitles are localized through `i18n` (`home.trackCount`, `home.playImmediately`, …), never
-hard-coded in the backend payloads.
+## Card labels
+
+The hero cards mirror the official clients rather than the raw feed text: `.media-card--spotlight` prints the English
+brand headline as the card title and the Chinese playlist name as its subtitle, and those strings are localized
+through `i18n` (`home.cardForYouTitle` / `home.cardTopFavSubtitle`, …), never hard-coded in the backend payloads.
+
+| Card           | Title       | Subtitle          | Recognition                                 |
+| -------------- | ----------- | ----------------- | ------------------------------------------- |
+| Guess you like | `For You`   | 猜你喜欢-沉浸刷歌 | fixed card (`guessSonglist`)                |
+| Daily mix      | `Daily 3O`  | 每日30首          | fixed card (`dailySonglist`)                |
+| New song picks | `New Songs` | 新歌推荐          | fixed card (`newSongSonglist`)              |
+| Artist roam    | `Star Mix`  | 歌手漫游          | entry card whose title starts with 歌手漫游 |
+| Million picks  | `Top Fav`   | 百万收藏          | entry card whose title starts with 百万收藏 |
+
+The `home.trackCount` / `home.playImmediately` copy from the wide-card era went away with the redesign; the track
+count now lives on the playlist page.
 
 ## Data sources
 

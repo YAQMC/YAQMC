@@ -53,21 +53,30 @@ describe('HomePage', () => {
     expect(screen.getByRole('heading', { name: /Sleeping/ })).toBeVisible();
   });
 
-  it('renders the provider daily title and the actual returned track count', () => {
+  it('labels the daily card with the official brand name instead of the provider title', () => {
     const onNavigate = vi.fn();
     const feed = structuredClone(homeFeed);
     const daily = feed.dailySonglist!;
     daily.title = 'Provider supplied daily title';
-    daily.tracks = daily.tracks.slice(0, 3);
 
     render(<HomePage feed={feed} onNavigate={onNavigate} />);
 
-    expect(screen.getByText('Provider supplied daily title')).toBeVisible();
-    expect(screen.getByText('3 tracks')).toBeVisible();
-    expect(screen.queryByText('Daily 30')).not.toBeInTheDocument();
+    expect(screen.getByText('Daily 3O')).toBeVisible();
+    expect(screen.getByText('Your daily 30 songs')).toBeVisible();
+    expect(screen.queryByText('Provider supplied daily title')).not.toBeInTheDocument();
+    expect(screen.queryByText('3 tracks')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open Provider supplied daily title' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Daily 3O' }));
     expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: daily.id });
+  });
+
+  it('uses the official English brand names for the hero cards', () => {
+    render(<HomePage feed={structuredClone(homeFeed)} onNavigate={vi.fn()} />);
+
+    expect(screen.getByText('For You')).toBeVisible();
+    expect(screen.getByText('Guess you like · immersive radio')).toBeVisible();
+    expect(screen.getByText('New Songs')).toBeVisible();
+    expect(screen.getByText('Fresh new songs')).toBeVisible();
   });
 
   it('uses the first daily track artwork for the middle recommendation card', () => {
@@ -77,8 +86,42 @@ describe('HomePage', () => {
 
     render(<HomePage feed={feed} onNavigate={vi.fn()} />);
 
-    const open = screen.getByRole('button', { name: `Open ${daily.title}` });
+    const open = screen.getByRole('button', { name: 'Open Daily 3O' });
     expect(open.querySelector('img')).toHaveAttribute('src', expectedSource);
+  });
+
+  it('renders the home shortcut entry cards as extra first-row cards', () => {
+    const onNavigate = vi.fn();
+    const feed = structuredClone(homeFeed);
+    const shortcut = feed.homeShortcuts[0]!;
+
+    render(<HomePage feed={feed} onNavigate={onNavigate} />);
+
+    // 官方入口卡用品牌名作主标题, 服务端下发的歌单名留在副标题里.
+    expect(shortcut.title.startsWith('百万收藏')).toBe(true);
+    expect(screen.getByText('Top Fav')).toBeVisible();
+    expect(screen.getByText('Most collected')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Top Fav' }));
+    expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: shortcut.id });
+  });
+
+  it('labels the artist-roam entry card and falls back for unknown entries', () => {
+    const onNavigate = vi.fn();
+    const feed = structuredClone(homeFeed);
+    const roam = feed.homeShortcuts[1]!;
+    const unknown = { ...roam, id: 'playlist-unknown-entry', title: '某个未知入口' };
+    feed.homeShortcuts = [roam, unknown];
+
+    render(<HomePage feed={feed} onNavigate={onNavigate} />);
+
+    expect(screen.getByText('Star Mix')).toBeVisible();
+    expect(screen.getByText('Artist mix')).toBeVisible();
+    expect(screen.getByText('某个未知入口')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Star Mix' }));
+    expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: roam.id });
+    fireEvent.click(screen.getByRole('button', { name: 'Open 某个未知入口' }));
+    expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: unknown.id });
   });
 
   it('renders a stable English date cover when daily tracks have no artwork', () => {
@@ -94,7 +137,7 @@ describe('HomePage', () => {
 
       render(<HomePage feed={feed} onNavigate={vi.fn()} />);
 
-      const open = screen.getByRole('button', { name: `Open ${daily.title}` });
+      const open = screen.getByRole('button', { name: 'Open Daily 3O' });
       expect(open.querySelector('img')).toBeNull();
       expect(open).toHaveTextContent('SEP');
       expect(open).toHaveTextContent('01');

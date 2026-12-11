@@ -285,6 +285,22 @@ export const homeFeed: HomeFeed = {
   recommendedSonglists: [playlists[1]!, playlists[2]!, playlists[3]!, playlists[4]!],
   dailySonglist: playlists[0]!,
   newSongSonglist: playlists[2]!,
+  homeShortcuts: [
+    {
+      ...playlists[4]!,
+      id: 'playlist-million-collection',
+      title: '百万收藏',
+      owner: { ...playlists[4]!.owner, displayName: '' },
+      tracks: playlists[4]!.tracks.slice(0, 1),
+    },
+    {
+      ...playlists[3]!,
+      id: 'playlist-artist-roam',
+      title: '歌手漫游｜专享歌手Mix',
+      owner: { ...playlists[3]!.owner, displayName: '' },
+      tracks: playlists[3]!.tracks.slice(0, 1),
+    },
+  ],
   radarBasedOnSong: albums[0]!.tracks[0]?.title ?? null,
   radarTitle: '大家都在听',
   radarSongs: [...albums[2]!.tracks.slice(0, 4), ...albums[3]!.tracks.slice(0, 3)],

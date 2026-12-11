@@ -81,6 +81,7 @@ function homePlaylists(home: HomeFeed): Playlist[] {
     ...[home.guessSonglist, home.dailySonglist, home.newSongSonglist].filter(
       (playlist): playlist is Playlist => playlist !== null,
     ),
+    ...home.homeShortcuts,
     ...home.recommendedSonglists,
   ];
 }

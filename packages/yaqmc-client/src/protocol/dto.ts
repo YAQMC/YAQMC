@@ -241,6 +241,8 @@ export interface HomeFeed {
   recommendedSonglists: Playlist[];
   dailySonglist: Playlist | null;
   newSongSonglist: Playlist | null;
+  /** 首页第一排的补充入口卡 (百万收藏 / 歌手漫游 …), 与猜你喜欢/每日30首/新歌推荐同排. */
+  homeShortcuts: Playlist[];
   radarBasedOnSong: string | null;
   /** 服务端下发的延伸聆听标题 (如“大家都在听”); 为空时前端回退到本地文案. */
   radarTitle: string | null;

@@ -349,51 +349,18 @@
   }
 }
 
-/* Hero and regular cards share this row; one frame keeps art and titles on the same lines. */
-.home-page .media-grid--hero > .media-card--regular {
-  align-content: space-between;
-  gap: 14px;
-  padding: 14px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-}
-
 @media (min-width: 900px) {
+  /* “为你推荐”首排: 一整排 spotlight 海报卡, 和手机端/官方客户端一致地铺满一行. */
+  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: clamp(14px, 1.4vw, 22px);
+  }
+
   .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero > .media-card {
-    display: grid;
-    grid-template-columns: clamp(76px, 8vw, 112px) minmax(0, 1fr);
-    align-items: center;
-    align-content: center;
-    gap: 14px;
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    overflow: visible;
-  }
-
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero .media-card__art {
-    margin: 0;
-  }
-
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero .artwork {
-    box-shadow: none;
-    border-radius: var(--radius-sm);
-  }
-
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero .media-card__title {
-    font-size: var(--text-sm);
-  }
-
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero .media-card__play {
-    top: auto;
-    right: 4px;
-    bottom: 4px;
-    width: 44px;
-    height: 44px;
-    box-shadow: none;
-    opacity: 1;
-    transform: none;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .app-shell:not([data-host-kind='android']) .home-page .eyebrow {
@@ -3875,4 +3842,41 @@
 .script-font-sample {
   font-family: var(--lyric-han,) var(--font-ui-text);
   color: var(--text-primary);
+}
+
+/* Home “为你推荐” spotlight cards own their overlay layout at every breakpoint,
+   so the compact shelf rules above (which target generic cards) can't move the
+   play button to the top-right or flatten the rounded poster corners. */
+.app-shell .home-page .media-grid--hero > .media-card.media-card--spotlight {
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.app-shell .home-page .media-grid--hero > .media-card.media-card--spotlight .media-card__art {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  margin: 0;
+  justify-self: auto;
+}
+
+.app-shell .home-page .media-grid--hero > .media-card.media-card--spotlight .media-card__play {
+  top: auto;
+  right: 14px;
+  bottom: 14px;
+  left: auto;
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+  transform: none;
+}
+
+.app-shell .home-page .media-grid--hero > .media-card.media-card--spotlight .media-card__play svg {
+  width: 15px;
+  height: 15px;
+}
+
+.app-shell .home-page .media-grid--hero > .media-card.media-card--spotlight .media-card__title {
+  font-size: var(--text-lg);
 }

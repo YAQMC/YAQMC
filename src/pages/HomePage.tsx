@@ -3,12 +3,21 @@ import { ProviderContext } from '../application/provider-context';
 import { Play } from 'lucide-react';
 import { Fragment, useContext, type ReactNode } from 'react';
 import type { AppRoute } from '../application/navigation';
-import type { HomeFeed } from '../domain/music';
+import type { HomeFeed, Playlist, Song } from '../domain/music';
 import { resolveArtworkSource } from '../application/artwork-resolver';
 import { MediaCard } from '../components/MediaCard';
 import { RecommendationSongGrid } from '../components/RecommendationSongGrid';
 import { useHomeLayout, type HomeLayoutSection } from '../application/plugin-pages';
 import { useTranslation } from 'react-i18next';
+
+/**
+ * 首排入口卡沿用官方客户端的双层标题: 主标题是英文品牌名, 副标题是中文名.
+ * 服务端下发的入口卡标题只有中文名, 英文品牌名由这里兜底; 未知入口回退到歌单自身标题.
+ */
+const OFFICIAL_ENTRY_LABELS = [
+  { prefixes: ['百万收藏'], title: 'cardTopFavTitle', subtitle: 'cardTopFavSubtitle' },
+  { prefixes: ['歌手漫游'], title: 'cardStarMixTitle', subtitle: 'cardStarMixSubtitle' },
+] as const;
 
 interface HomePageProps {
   feed: HomeFeed;
@@ -30,6 +39,24 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
     daily && !dailyTrackArtwork
       ? { ...daily.artwork, src: '', variants: [], alt: `${daily.title} daily mix` }
       : dailyTrackArtwork;
+  // 首排 spotlight 卡的左下角小字: 用首曲做个预览 (歌单尚未加载时为空).
+  const trackCaption = (tracks: readonly Song[]): string | undefined => {
+    const first = tracks[0];
+    if (!first) return undefined;
+    const artist = first.artists.map((entry) => entry.name).join(', ');
+    return artist ? `${first.title} - ${artist}` : first.title;
+  };
+
+  // 已知的官方入口卡按上面的品牌名渲染, 其余入口卡退回服务端下发的标题.
+  const entryLabel = (playlist: Playlist) => {
+    const known = OFFICIAL_ENTRY_LABELS.find((entry) =>
+      entry.prefixes.some((prefix) => playlist.title.startsWith(prefix)),
+    );
+    return known
+      ? { title: t(known.title), subtitle: t(known.subtitle) }
+      : { title: playlist.title, subtitle: playlist.description || undefined };
+  };
+
   // 手机端 minister 推荐是账号级、无种子歌曲, 标题优先用服务端下发的文案
   // (如“大家都在听”), 缺失时才回退到基于种子歌曲/通用文案.
   const radarHeading =
@@ -53,9 +80,10 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
             <MediaCard
               item={feed.guessSonglist}
               type="playlist"
-              size="hero"
-              title={t('guessYouLike')}
-              subtitle={t('playImmediately')}
+              variant="spotlight"
+              title={t('cardForYouTitle')}
+              subtitle={t('cardForYouSubtitle')}
+              caption={trackCaption(feed.guessSonglist.tracks)}
               onOpen={() => {
                 if (provider) {
                   startContinuation(provider.id, 'guess', feed.guessSonglist!.tracks);
@@ -73,9 +101,12 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
             <MediaCard
               item={daily}
               type="playlist"
+              variant="spotlight"
               artwork={dailyArtwork}
               artworkFallback={<DailyMixArtwork />}
-              subtitle={t('trackCount', { count: daily.tracks.length })}
+              title={t('cardDailyTitle')}
+              subtitle={t('cardDailySubtitle')}
+              caption={trackCaption(daily.tracks)}
               onOpen={() => onNavigate({ page: 'playlist', id: daily.id })}
               onPlay={(origin) => playTracks(daily.tracks, undefined, undefined, origin)}
             />
@@ -85,14 +116,31 @@ export function HomePage({ feed, onNavigate }: HomePageProps) {
             <MediaCard
               item={feed.newSongSonglist}
               type="playlist"
-              title={t('newSongRecommend')}
-              subtitle={t('trackCount', { count: feed.newSongSonglist.tracks.length })}
+              variant="spotlight"
+              title={t('cardNewSongsTitle')}
+              subtitle={t('cardNewSongsSubtitle')}
+              caption={trackCaption(feed.newSongSonglist.tracks)}
               onOpen={() => onNavigate({ page: 'playlist', id: feed.newSongSonglist!.id })}
               onPlay={(origin) =>
                 playTracks(feed.newSongSonglist!.tracks, undefined, undefined, origin)
               }
             />
           )}
+
+          {/* 官方入口卡 (百万收藏 / 歌手漫游 …): 与上面三张同排, 自然落到第二行. */}
+          {feed.homeShortcuts.map((playlist) => (
+            <MediaCard
+              key={playlist.id}
+              item={playlist}
+              type="playlist"
+              variant="spotlight"
+              previewOnly
+              {...entryLabel(playlist)}
+              caption={trackCaption(playlist.tracks)}
+              onOpen={() => onNavigate({ page: 'playlist', id: playlist.id })}
+              onPlay={(origin) => playTracks(playlist.tracks, undefined, undefined, origin)}
+            />
+          ))}
         </div>
       </section>
     ),
