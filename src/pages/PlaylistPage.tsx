@@ -7,6 +7,7 @@ import type { AccountPlaylistSummary, Playlist } from '../domain/music';
 import { isAccountMusicProvider } from '../providers/music-provider';
 import { formatTotalDuration } from '../utils/format';
 import { TrackList } from '../components/TrackList';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Artwork } from '../components/ui/Artwork';
 import { IconButton } from '../components/ui/IconButton';
 import { ActionMenu, ActionMenuItem } from '../components/ui/ActionMenu';
@@ -286,9 +287,7 @@ export function PlaylistPage({
 
       <section className="detail-track-section" aria-label={t('tracks', { title: playlist.title })}>
         {playlist.tracks.length === 0 && !hasMore && !loadingMore ? (
-          <p className="empty-state" role="status">
-            {t('empty')}
-          </p>
+          <EmptyState size="inline" title={t('empty')} announce="status" />
         ) : (
           <TrackList tracks={playlist.tracks} showAlbum origin={origin} />
         )}

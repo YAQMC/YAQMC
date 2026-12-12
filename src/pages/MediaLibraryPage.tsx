@@ -1,6 +1,7 @@
 import { BarChart3, Clock3, Heart, ListMusic } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AppRoute } from '../application/navigation';
+import { PageHeading } from '../components/ui/PageHeading';
 
 interface MediaLibraryPageProps {
   onNavigate: (route: AppRoute) => void;
@@ -37,11 +38,7 @@ export function MediaLibraryPage({ onNavigate }: MediaLibraryPageProps) {
 
   return (
     <div className="page standard-page media-library-page">
-      <header className="page-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{t('hubTitle')}</h1>
-        <p>{t('hubDescription')}</p>
-      </header>
+      <PageHeading title={t('hubTitle')} description={t('hubDescription')} />
       <div className="media-library-grid">
         {destinations.map(({ page, icon: Icon, title, description }) => (
           <button

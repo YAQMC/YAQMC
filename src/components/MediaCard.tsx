@@ -23,7 +23,6 @@ interface MediaCardProps {
   type: 'album' | 'playlist' | 'song';
   onOpen: () => void;
   onPlay: (origin?: PlaybackOrigin) => void;
-  size?: 'regular' | 'wide' | 'hero';
   title?: string;
   subtitle?: string;
   artwork?: ArtworkModel;
@@ -88,7 +87,6 @@ export function MediaCard({
   type,
   onOpen,
   onPlay,
-  size = 'regular',
   title,
   subtitle,
   artwork,
@@ -176,7 +174,7 @@ export function MediaCard({
   const cover = artwork ?? item.artwork;
   return (
     <article
-      className={`media-card media-card--${size}${spotlight ? ' media-card--spotlight' : ''}`}
+      className={`media-card${spotlight ? ' media-card--spotlight' : ''}`}
       tabIndex={0}
       style={spotlight ? ({ '--artwork-color': cover.dominantColor } as CSSProperties) : undefined}
       {...contextMenu.triggerProps}

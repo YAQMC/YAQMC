@@ -5,8 +5,11 @@ import type { AppRoute } from '../application/navigation';
 import { usePlayerStore } from '../application/player-store';
 import { useMusicProvider } from '../application/provider-context';
 import { useDiscover } from '../application/use-discover';
+import { CoverCard } from '../components/CoverCard';
 import { MediaCard } from '../components/MediaCard';
-import { Artwork } from '../components/ui/Artwork';
+import { PageHeading } from '../components/ui/PageHeading';
+import { SectionHeading } from '../components/ui/SectionHeading';
+import { Tabs } from '../components/ui/Tabs';
 import type { DiscoverFeed } from '../domain/music';
 
 type DiscoverTab =
@@ -44,34 +47,6 @@ function discoverTabs(feed: DiscoverFeed): DiscoverTab[] {
   });
 }
 
-function CoverCard({
-  title,
-  subtitle,
-  cover,
-  eyebrow,
-  onClick,
-}: {
-  title: string;
-  subtitle: string;
-  cover: string;
-  eyebrow: string;
-  onClick?: () => void;
-}) {
-  return (
-    <article className="media-card" tabIndex={0}>
-      <div className="media-card__art">
-        <button type="button" className="media-card__open" onClick={onClick} aria-label={title}>
-          <Artwork artwork={{ src: cover, alt: title, dominantColor: '#181818' }} />
-        </button>
-      </div>
-      <button type="button" className="media-card__meta" onClick={onClick}>
-        <span className="media-card__title">{title}</span>
-        <span className="media-card__subtitle">{subtitle || eyebrow}</span>
-      </button>
-    </article>
-  );
-}
-
 interface ExplorePageProps {
   onNavigate: (route: AppRoute) => void;
 }
@@ -102,18 +77,13 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     selectedTabByProvider.set(provider.id, tab);
     setSelection({ providerId: provider.id, tab });
   };
-  const moveTabFocus = (tab: DiscoverTab) => {
-    selectTab(tab);
-    document.getElementById(`discover-tab-${tab}`)?.focus();
-  };
 
   return (
     <div className="page standard-page explore-page">
-      <header className="page-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{t('title')}</h1>
-        <p>{t('subtitle', { provider: provider.displayName })}</p>
-      </header>
+      <PageHeading
+        title={t('title')}
+        description={t('subtitle', { provider: provider.displayName })}
+      />
 
       {state.status === 'loading' && <p className="discover-status">{t('loading')}</p>}
       {state.status === 'error' && (
@@ -122,42 +92,15 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
       {state.status === 'ready' && activeTab && (
         <>
-          <div
-            className="search-tabs explore-page__tabs"
-            role="tablist"
-            aria-label={t('tabsLabel')}
-          >
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                id={`discover-tab-${tab}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab}
-                aria-controls={`discover-tabpanel-${tab}`}
-                tabIndex={activeTab === tab ? 0 : -1}
-                onClick={() => selectTab(tab)}
-                onKeyDown={(event) => {
-                  const index = tabs.indexOf(tab);
-                  let nextIndex = index;
-                  if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
-                  if (event.key === 'ArrowLeft') {
-                    nextIndex = (index - 1 + tabs.length) % tabs.length;
-                  }
-                  if (event.key === 'Home') nextIndex = 0;
-                  if (event.key === 'End') nextIndex = tabs.length - 1;
-                  if (nextIndex !== index) {
-                    event.preventDefault();
-                    moveTabFocus(tabs[nextIndex]!);
-                  } else if (event.key === 'Home' || event.key === 'End') {
-                    event.preventDefault();
-                  }
-                }}
-              >
-                {tabLabel(tab, t)}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            items={tabs.map((tab) => ({ id: tab, label: tabLabel(tab, t) }))}
+            activeId={activeTab}
+            onSelect={selectTab}
+            label={t('tabsLabel')}
+            idPrefix="discover-tab"
+            panelId={(id) => `discover-tabpanel-${id}`}
+            className="explore-page__tabs"
+          />
 
           {tabs.map((tab) => (
             <section
@@ -200,7 +143,7 @@ function DiscoverTabContent({
         <>
           {feed.featured.length > 0 && (
             <section className="content-section">
-              <SectionHeading eyebrow={t('featuredEyebrow')} title={t('featured')} />
+              <SectionHeading title={t('featured')} />
               <div className="media-grid media-grid--four">
                 {feed.featured.map((card) => (
                   <CoverCard
@@ -208,7 +151,6 @@ function DiscoverTabContent({
                     title={card.title}
                     subtitle={card.subtitle}
                     cover={card.cover}
-                    eyebrow={t('featuredLabel')}
                   />
                 ))}
               </div>
@@ -216,10 +158,7 @@ function DiscoverTabContent({
           )}
           {feed.popularSonglists.length > 0 && (
             <section className="content-section content-section--last">
-              <SectionHeading
-                eyebrow={t('popularSonglistsEyebrow')}
-                title={t('popularSonglists')}
-              />
+              <SectionHeading title={t('popularSonglists')} />
               <div className="media-grid media-grid--four">
                 {feed.popularSonglists.map((playlist) => (
                   <MediaCard
@@ -238,7 +177,7 @@ function DiscoverTabContent({
     case 'charts':
       return (
         <section className="content-section content-section--last">
-          <SectionHeading eyebrow={t('chartsEyebrow')} title={t('charts')} />
+          <SectionHeading title={t('charts')} />
           <div className="media-grid media-grid--four">
             {feed.charts.map((chart) => (
               <MediaCard
@@ -255,17 +194,16 @@ function DiscoverTabContent({
     case 'newSongs':
       return (
         <section className="content-section content-section--last">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{t('newSongsEyebrow')}</p>
-              <h2>{t('newSongs')}</h2>
-            </div>
-            {feed.newSongs && feed.newSongs.tracks.length > 0 && (
-              <button type="button" onClick={() => playTracks(feed.newSongs!.tracks)}>
-                <Play size={15} fill="currentColor" /> {t('playAll')}
-              </button>
-            )}
-          </div>
+          <SectionHeading
+            title={t('newSongs')}
+            actions={
+              feed.newSongs && feed.newSongs.tracks.length > 0 ? (
+                <button type="button" onClick={() => playTracks(feed.newSongs!.tracks)}>
+                  <Play size={15} fill="currentColor" /> {t('playAll')}
+                </button>
+              ) : undefined
+            }
+          />
           <div className="media-grid media-grid--four">
             {feed.newSongs?.tracks.map((song) => (
               <MediaCard
@@ -282,7 +220,7 @@ function DiscoverTabContent({
     case 'newAlbums':
       return (
         <section className="content-section content-section--last">
-          <SectionHeading eyebrow={t('newAlbumsEyebrow')} title={t('newAlbums')} />
+          <SectionHeading title={t('newAlbums')} />
           <div className="media-grid media-grid--four">
             {feed.newAlbums.map((album) => (
               <MediaCard
@@ -299,16 +237,15 @@ function DiscoverTabContent({
     case 'categories':
       return (
         <section className="content-section content-section--last">
-          <SectionHeading eyebrow={t('categoriesEyebrow')} title={t('categories')} />
-          <div className="media-grid media-grid--five">
+          <SectionHeading title={t('categories')} />
+          <div className="media-grid media-grid--four">
             {feed.categories.map((category) => (
               <CoverCard
                 key={category.encArea}
                 title={category.title}
-                subtitle=""
+                subtitle={t('categoryLabel')}
                 cover={category.cover}
-                eyebrow={t('categoryLabel')}
-                onClick={() =>
+                onOpen={() =>
                   onNavigate({
                     page: 'area',
                     encArea: category.encArea,
@@ -323,7 +260,7 @@ function DiscoverTabContent({
     case 'newMvs':
       return (
         <section className="content-section content-section--last">
-          <SectionHeading eyebrow={t('newMvsEyebrow')} title={t('newMvs')} />
+          <SectionHeading title={t('newMvs')} />
           <div className="media-grid media-grid--four">
             {feed.newMvs.map((mv) => (
               <CoverCard
@@ -331,8 +268,8 @@ function DiscoverTabContent({
                 title={mv.title}
                 subtitle={mv.artist}
                 cover={mv.cover}
-                eyebrow={t('mvLabel')}
-                onClick={() => onNavigate({ page: 'mv', id: mv.id })}
+                onOpen={() => onNavigate({ page: 'mv', id: mv.id })}
+                openLabel={t('openMv', { title: mv.title })}
               />
             ))}
           </div>
@@ -341,32 +278,20 @@ function DiscoverTabContent({
     case 'podcasts':
       return (
         <section className="content-section content-section--last">
-          <SectionHeading eyebrow={t('podcastsEyebrow')} title={t('podcasts')} />
-          <div className="media-grid media-grid--five">
+          <SectionHeading title={t('podcasts')} />
+          <div className="media-grid media-grid--four">
             {feed.podcasts.map((podcast) => (
               <CoverCard
                 key={podcast.id}
                 title={podcast.title}
                 subtitle={podcast.subtitle}
                 cover={podcast.cover}
-                eyebrow={t('podcastLabel')}
               />
             ))}
           </div>
         </section>
       );
   }
-}
-
-function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return (
-    <div className="section-heading">
-      <div>
-        <p className="eyebrow">{eyebrow}</p>
-        <h2>{title}</h2>
-      </div>
-    </div>
-  );
 }
 
 function tabLabel(tab: DiscoverTab, translate: (key: string) => string): string {

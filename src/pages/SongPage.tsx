@@ -72,9 +72,6 @@ export function SongPage({ song }: { song: Song }) {
           </div>
         </div>
       </section>
-      <footer className="detail-footer">
-        <span>{t('playbackNote')}</span>
-      </footer>
     </div>
   );
 }

@@ -73,7 +73,9 @@ describe('ExplorePage', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Categories' }));
 
     const category = discoverFeed.categories[0]!;
-    fireEvent.click(screen.getAllByRole('button', { name: category.title })[0]!);
+    fireEvent.click(
+      screen.getAllByRole('button', { name: (name) => name.includes(category.title) })[0]!,
+    );
 
     expect(onNavigate).toHaveBeenCalledWith({
       page: 'area',
@@ -102,7 +104,7 @@ describe('ExplorePage', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'New MVs' }));
 
     const mv = discoverFeed.newMvs[0]!;
-    fireEvent.click(screen.getAllByRole('button', { name: mv.title })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: (name) => name.includes(mv.title) })[0]!);
 
     expect(onNavigate).toHaveBeenCalledWith({ page: 'mv', id: mv.id });
   });

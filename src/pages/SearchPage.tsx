@@ -11,7 +11,11 @@ import { EntityLink } from '../components/EntityLink';
 import { MediaCard } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/ui/Artwork';
+import { EmptyState } from '../components/ui/EmptyState';
 import { IconButton } from '../components/ui/IconButton';
+import { PageHeading } from '../components/ui/PageHeading';
+import { SectionHeading } from '../components/ui/SectionHeading';
+import { Tabs } from '../components/ui/Tabs';
 import { formatDuration } from '../utils/format';
 import type {
   AlbumPreview,
@@ -135,11 +139,6 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
     loadMore,
   ]);
 
-  const moveTabFocus = (kind: CatalogSearchKind) => {
-    search.setActiveKind(kind);
-    document.getElementById(`search-tab-${kind}`)?.focus();
-  };
-
   return (
     <div className="page standard-page search-page">
       <form
@@ -193,23 +192,19 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
         </section>
       ) : !normalizedInput ? (
         <>
-          <header className="search-page__intro">
-            <p className="eyebrow">{t('introEyebrow')}</p>
-            <h1>{t('introTitle')}</h1>
-            <p>
-              {provider.id === 'qqmusic'
+          <PageHeading
+            className="search-page__intro"
+            title={t('introTitle')}
+            description={
+              provider.id === 'qqmusic'
                 ? t('introQq')
                 : provider.id === 'fake'
                   ? t('introOffline')
-                  : t('introPlatform', { provider: provider.displayName })}
-            </p>
-          </header>
+                  : t('introPlatform', { provider: provider.displayName })
+            }
+          />
           <section className="content-section content-section--last">
-            <div className="section-heading">
-              <div>
-                <h2>{t('browsePlaylists')}</h2>
-              </div>
-            </div>
+            <SectionHeading title={t('browsePlaylists')} />
             {feed && feed.madeForYou.length > 0 ? (
               <div className="media-grid media-grid--four">
                 {feed.madeForYou.map((playlist) => (
@@ -229,44 +224,15 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
         </>
       ) : (
         <div className="search-results">
-          <header className="search-results__heading">
-            <p className="eyebrow">{t('resultsFor')}</p>
-            <h1>“{normalizedInput}”</h1>
-          </header>
-          <div className="search-tabs" role="tablist" aria-label={t('tabsLabel')}>
-            {searchKinds.map((kind) => {
-              const label = t(categoryLabelKey(kind));
-              return (
-                <button
-                  key={kind}
-                  id={`search-tab-${kind}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={search.activeKind === kind}
-                  aria-controls="search-tabpanel"
-                  tabIndex={search.activeKind === kind ? 0 : -1}
-                  onClick={() => search.setActiveKind(kind)}
-                  onKeyDown={(event) => {
-                    const index = searchKinds.indexOf(kind);
-                    let nextIndex = index;
-                    if (event.key === 'ArrowRight') nextIndex = (index + 1) % searchKinds.length;
-                    if (event.key === 'ArrowLeft')
-                      nextIndex = (index - 1 + searchKinds.length) % searchKinds.length;
-                    if (event.key === 'Home') nextIndex = 0;
-                    if (event.key === 'End') nextIndex = searchKinds.length - 1;
-                    if (nextIndex !== index) {
-                      event.preventDefault();
-                      moveTabFocus(searchKinds[nextIndex]!);
-                    } else if (event.key === 'Home' || event.key === 'End') {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          <PageHeading className="search-results__heading" title={`“${normalizedInput}”`} />
+          <Tabs
+            items={searchKinds.map((kind) => ({ id: kind, label: t(categoryLabelKey(kind)) }))}
+            activeId={search.activeKind}
+            onSelect={search.setActiveKind}
+            label={t('tabsLabel')}
+            idPrefix="search-tab"
+            panelId="search-tabpanel"
+          />
           <section
             id="search-tabpanel"
             role="tabpanel"
@@ -280,40 +246,38 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
             tabIndex={0}
           >
             {queryPending || category.status === 'loading' || category.status === 'idle' ? (
-              <div className="empty-state" role="status" aria-live="polite">
-                <span>
-                  <Search size={24} />
-                </span>
-                <h2>{t('loadingCategory', { category: categoryLabel })}</h2>
-              </div>
+              <EmptyState
+                icon={<Search size={24} />}
+                title={t('loadingCategory', { category: categoryLabel })}
+                announce="status"
+              />
             ) : category.status === 'error' ? (
-              <div className="empty-state empty-state--error" role="alert">
-                <span>
-                  <Search size={24} />
-                </span>
-                <h2>{t('unavailable')}</h2>
-                <p>{searchErrorMessage(category.error, errors)}</p>
-                <button
-                  type="button"
-                  className="button button--secondary"
-                  onClick={() => void search.retry()}
-                >
-                  {t('retry')}
-                </button>
-              </div>
+              <EmptyState
+                icon={<Search size={24} />}
+                tone="error"
+                title={t('unavailable')}
+                description={searchErrorMessage(category.error, errors)}
+                announce="alert"
+                action={
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    onClick={() => void search.retry()}
+                  >
+                    {t('retry')}
+                  </button>
+                }
+              />
             ) : category.items.length === 0 ? (
-              <div className="empty-state">
-                <span>
-                  <Search size={24} />
-                </span>
-                <h2>{t('noMatches', { query: normalizedInput })}</h2>
-                <p>{t('emptyCategory', { category: categoryLabel.toLowerCase() })}</p>
-              </div>
+              <EmptyState
+                icon={<Search size={24} />}
+                title={t('noMatches', { query: normalizedInput })}
+                description={t('emptyCategory', { category: categoryLabel.toLowerCase() })}
+              />
             ) : (
               <>
                 {search.activeKind === 'song' && (
-                  <section className="content-section">
-                    <h2 className="search-results__category-heading">{categoryLabel}</h2>
+                  <section className="content-section search-results__songs">
                     <TrackList
                       tracks={category.items as Song[]}
                       showAlbum

@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import './index.css';
 
-describe('artist album preview card button reset', () => {
-  it('removes native button chrome from the entity card', () => {
-    document.body.innerHTML =
-      '<button class="artist-page__album-card" type="button">Album</button>';
+describe('cover card button reset', () => {
+  it('removes native button chrome from the shared cover card controls', () => {
+    document.body.innerHTML = '<button class="media-card__meta" type="button">Album</button>';
 
-    const card = document.querySelector<HTMLElement>('.artist-page__album-card');
+    const card = document.querySelector<HTMLElement>('.media-card__meta');
     expect(card).not.toBeNull();
     expect(getComputedStyle(card!).backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect(getComputedStyle(card!).borderTopWidth).toBe('0px');
-    expect(getComputedStyle(card!).paddingTop).toBe('0px');
-    expect(getComputedStyle(card!).fontFamily).toBe(getComputedStyle(document.body).fontFamily);
-    expect(getComputedStyle(card!).appearance).toBe('none');
+    expect(getComputedStyle(card!).paddingLeft).toBe('0px');
+    expect(getComputedStyle(card!).width).toBe('100%');
   });
 });

@@ -25,7 +25,7 @@
   .sidebar__profile,
   .android-bottom-nav__item,
   .search-trigger,
-  .search-tabs button,
+  .tabs__tab,
   .player-controls__play,
   .player-bar__artwork-button,
   .media-card__play,
@@ -47,7 +47,7 @@
     .sidebar__profile,
     .android-bottom-nav__item,
     .search-trigger,
-    .search-tabs button,
+    .tabs__tab,
     .media-library-card,
     .ui-select__trigger,
     .plugin-chip,
@@ -67,9 +67,6 @@
 }
 
 .media-card__open:active .artwork,
-.featured-release__art:active .artwork {
-  scale: 0.975;
-}
 
 /* Active navigation: the indicator grows in and the icon settles with a small spring. */
 .sidebar__item[data-active]::before {
@@ -106,12 +103,6 @@
   }
 
   .media-card__open:hover .artwork,
-  .featured-release__art:hover .artwork,
-  .player-controls__play:not(:disabled):hover {
-    filter: none;
-    transform: none;
-  }
-
   .track-row:active,
   .queue-row:active {
     background: var(--surface-pressed);

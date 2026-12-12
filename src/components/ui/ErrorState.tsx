@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { EmptyState } from './EmptyState';
 
 interface ErrorStateProps {
   title: string;
@@ -10,14 +11,19 @@ interface ErrorStateProps {
 export function ErrorState({ title, message, onRetry }: ErrorStateProps) {
   const { t } = useTranslation('common');
   return (
-    <div className="empty-state empty-state--error">
-      <h1>{title}</h1>
-      <p role="alert">{message}</p>
-      {onRetry && (
-        <button type="button" className="button button--primary" onClick={onRetry}>
-          {t('retry')}
-        </button>
-      )}
-    </div>
+    <EmptyState
+      tone="error"
+      titleAs="h1"
+      title={title}
+      description={message}
+      announce="alert"
+      action={
+        onRetry ? (
+          <button type="button" className="button button--primary" onClick={onRetry}>
+            {t('retry')}
+          </button>
+        ) : undefined
+      }
+    />
   );
 }

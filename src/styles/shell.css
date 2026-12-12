@@ -135,12 +135,12 @@
 @media (pointer: coarse) {
   .app-shell .search-page__field input,
   .app-shell .search-page__field .icon-button,
-  .app-shell .search-tabs button {
+  .app-shell .tabs__tab {
     min-height: 44px;
   }
 
   .app-shell .search-page__field .icon-button,
-  .app-shell .search-tabs button {
+  .app-shell .tabs__tab {
     min-width: 44px;
   }
 }
@@ -1232,7 +1232,7 @@
   }
 
   .app-shell .search-page .content-section,
-  .app-shell .search-tabs {
+  .app-shell .tabs {
     margin-top: 20px;
   }
 

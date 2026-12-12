@@ -7,6 +7,8 @@ import type { HomeFeed, Playlist, Song } from '../domain/music';
 import { resolveArtworkSource } from '../application/artwork-resolver';
 import { MediaCard } from '../components/MediaCard';
 import { RecommendationSongGrid } from '../components/RecommendationSongGrid';
+import { PageHeading } from '../components/ui/PageHeading';
+import { SectionHeading } from '../components/ui/SectionHeading';
 import { useHomeLayout, type HomeLayoutSection } from '../application/plugin-pages';
 import { useTranslation } from 'react-i18next';
 
@@ -72,24 +74,23 @@ export function HomePage({ feed, onNavigate, onRefresh, refreshing = false }: Ho
   const sections: Record<HomeLayoutSection, ReactNode> = {
     'for-you': (
       <section className="content-section">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">{t('forYouEyebrow')}</p>
-            <h2>{t('forYou')}</h2>
-          </div>
-          {onRefresh ? (
-            <button
-              type="button"
-              className="home-refresh"
-              disabled={refreshing}
-              aria-busy={refreshing || undefined}
-              onClick={onRefresh}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {refreshing ? t('refreshing') : t('refresh')}
-            </button>
-          ) : null}
-        </div>
+        <SectionHeading
+          title={t('forYou')}
+          actions={
+            onRefresh ? (
+              <button
+                type="button"
+                className="home-refresh"
+                disabled={refreshing}
+                aria-busy={refreshing || undefined}
+                onClick={onRefresh}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {refreshing ? t('refreshing') : t('refresh')}
+              </button>
+            ) : undefined
+          }
+        />
         <div className="media-grid media-grid--hero">
           {feed.guessSonglist && (
             <MediaCard
@@ -162,37 +163,31 @@ export function HomePage({ feed, onNavigate, onRefresh, refreshing = false }: Ho
     radar:
       feed.radarSongs.length > 0 ? (
         <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{t('radarEyebrow')}</p>
-              <h2>{radarHeading}</h2>
-            </div>
-            <button
-              type="button"
-              disabled={!provider}
-              onClick={() => {
-                const first = feed.radarSongs[0];
-                if (provider && first) {
-                  startContinuation(provider.id, 'radar', feed.radarSongs, first.id, [first.id]);
-                }
-              }}
-            >
-              <Play size={14} aria-hidden="true" />
-              {t('playAll')}
-            </button>
-          </div>
+          <SectionHeading
+            title={radarHeading}
+            actions={
+              <button
+                type="button"
+                disabled={!provider}
+                onClick={() => {
+                  const first = feed.radarSongs[0];
+                  if (provider && first) {
+                    startContinuation(provider.id, 'radar', feed.radarSongs, first.id, [first.id]);
+                  }
+                }}
+              >
+                <Play size={14} aria-hidden="true" />
+                {t('playAll')}
+              </button>
+            }
+          />
           <RecommendationSongGrid key={feed.radarSongs[0]?.id ?? 'empty'} songs={feed.radarSongs} />
         </section>
       ) : null,
     'recommended-playlists':
       feed.recommendedSonglists.length > 0 ? (
         <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{t('recommendedEyebrow')}</p>
-              <h2>{t('recommendedSonglists')}</h2>
-            </div>
-          </div>
+          <SectionHeading title={t('recommendedSonglists')} />
           <div className="media-grid media-grid--six">
             {feed.recommendedSonglists.map((playlist) => (
               <MediaCard
@@ -209,7 +204,11 @@ export function HomePage({ feed, onNavigate, onRefresh, refreshing = false }: Ho
   };
 
   return (
-    <div className="page home-page">
+    <div className="page standard-page home-page">
+      <PageHeading
+        title={t('headingTitle')}
+        description={t('headingDescription', { provider: provider?.displayName ?? '' })}
+      />
       {layout.order
         .filter((section) => !layout.hidden.has(section))
         .map((section) => (

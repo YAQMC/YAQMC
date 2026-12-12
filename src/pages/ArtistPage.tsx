@@ -1,14 +1,18 @@
-import { Clapperboard, Disc3, ListMusic } from 'lucide-react';
+import { Clapperboard, Disc3, ListMusic, Play, Shuffle } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from '../application/navigation-context';
+import { usePlayerStore } from '../application/player-store';
 import { useMusicProvider } from '../application/provider-context';
 import {
   useArtistCatalog,
   type ArtistCatalogCategoryState,
 } from '../application/use-artist-catalog';
-import { EntityLink } from '../components/EntityLink';
+import { CoverCard } from '../components/CoverCard';
 import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/ui/Artwork';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Tabs } from '../components/ui/Tabs';
 import type { AlbumPreview, Artist, ArtistCatalogKind, MvPreview, Song } from '../domain/music';
 
 type ArtistSection = 'top' | ArtistCatalogKind;
@@ -17,8 +21,10 @@ const baseTabOrder: ArtistSection[] = ['top', 'song', 'album'];
 
 export function ArtistPage({ artist }: { artist: Artist }) {
   const { t } = useTranslation('pages', { keyPrefix: 'artist' });
+  const { t: common } = useTranslation('common');
   const { t: errors } = useTranslation('errors');
   const provider = useMusicProvider();
+  const playTracks = usePlayerStore((state) => state.playTracks);
   const tabOrder = provider.getMusicVideo ? [...baseTabOrder, 'mv' as const] : baseTabOrder;
   const [selection, setSelection] = useState<{ artistId: string; section: ArtistSection }>({
     artistId: artist.id,
@@ -32,11 +38,6 @@ export function ArtistPage({ artist }: { artist: Artist }) {
   const selectSection = (section: ArtistSection) => {
     setSelection({ artistId: artist.id, section });
   };
-  const moveTabFocus = (section: ArtistSection) => {
-    selectSection(section);
-    document.getElementById(`artist-tab-${section}`)?.focus();
-  };
-
   return (
     <div className="page detail-page artist-page">
       <section
@@ -45,13 +46,38 @@ export function ArtistPage({ artist }: { artist: Artist }) {
       >
         <Artwork
           artwork={artist.artwork}
-          className="detail-hero__art artist-page__avatar"
+          className="detail-hero__art"
           loading="eager"
           purpose="large"
         />
         <div className="detail-hero__copy">
           <p className="eyebrow">{t('eyebrow')}</p>
           <h1>{artist.name}</h1>
+          <p className="detail-hero__meta">
+            <span>{common('albumCount', { count: artist.albums.length })}</span>
+            <span>·</span>
+            <span>{common('songCount', { count: artist.topSongs.length })}</span>
+          </p>
+          <div className="detail-hero__actions">
+            <button
+              type="button"
+              className="button button--primary"
+              disabled={artist.topSongs.length === 0}
+              onClick={() => playTracks(artist.topSongs, undefined, false)}
+            >
+              <Play size={16} fill="currentColor" />
+              {t('play')}
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={artist.topSongs.length === 0}
+              onClick={() => playTracks(artist.topSongs, undefined, true)}
+            >
+              <Shuffle size={16} />
+              {t('shuffle')}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -62,38 +88,15 @@ export function ArtistPage({ artist }: { artist: Artist }) {
         </section>
       )}
 
-      <div className="search-tabs artist-page__tabs" role="tablist" aria-label={t('tabsLabel')}>
-        {tabOrder.map((section) => (
-          <button
-            key={section}
-            id={`artist-tab-${section}`}
-            type="button"
-            role="tab"
-            aria-selected={activeSection === section}
-            aria-controls={`artist-tabpanel-${section}`}
-            tabIndex={activeSection === section ? 0 : -1}
-            onClick={() => selectSection(section)}
-            onKeyDown={(event) => {
-              const index = tabOrder.indexOf(section);
-              let nextIndex = index;
-              if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabOrder.length;
-              if (event.key === 'ArrowLeft') {
-                nextIndex = (index - 1 + tabOrder.length) % tabOrder.length;
-              }
-              if (event.key === 'Home') nextIndex = 0;
-              if (event.key === 'End') nextIndex = tabOrder.length - 1;
-              if (nextIndex !== index) {
-                event.preventDefault();
-                moveTabFocus(tabOrder[nextIndex]!);
-              } else if (event.key === 'Home' || event.key === 'End') {
-                event.preventDefault();
-              }
-            }}
-          >
-            {sectionLabel(section, t)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        items={tabOrder.map((section) => ({ id: section, label: sectionLabel(section, t) }))}
+        activeId={activeSection}
+        onSelect={selectSection}
+        label={t('tabsLabel')}
+        idPrefix="artist-tab"
+        panelId={(id) => `artist-tabpanel-${id}`}
+        className="artist-page__tabs"
+      />
 
       <section
         id="artist-tabpanel-top"
@@ -103,7 +106,6 @@ export function ArtistPage({ artist }: { artist: Artist }) {
         hidden={activeSection !== 'top'}
         tabIndex={0}
       >
-        <h2>{t('topSongs')}</h2>
         {artist.topSongs.length > 0 ? (
           <TrackList tracks={artist.topSongs} showAlbum titleTarget="album-first" />
         ) : (
@@ -120,7 +122,6 @@ export function ArtistPage({ artist }: { artist: Artist }) {
         hidden={activeSection !== 'song'}
         tabIndex={0}
       >
-        <h2>{t('allSongs')}</h2>
         <ArtistCatalogContent
           kind="song"
           category={catalog.categories.song}
@@ -140,7 +141,6 @@ export function ArtistPage({ artist }: { artist: Artist }) {
         hidden={activeSection !== 'album'}
         tabIndex={0}
       >
-        <h2>{t('allAlbums')}</h2>
         <ArtistCatalogContent
           kind="album"
           category={catalog.categories.album}
@@ -161,7 +161,6 @@ export function ArtistPage({ artist }: { artist: Artist }) {
           hidden={activeSection !== 'mv'}
           tabIndex={0}
         >
-          <h2>{t('allMvs')}</h2>
           <ArtistCatalogContent
             kind="mv"
             category={catalog.categories.mv}
@@ -199,14 +198,21 @@ function ArtistCatalogContent({
   }
   if (category.status === 'error') {
     return (
-      <div className="empty-state empty-state--error artist-page__empty" role="alert">
-        <span>{catalogIcon(kind)}</span>
-        <h3>{t('unavailable', { category: label })}</h3>
-        <p>{errorMessage(category.error)}</p>
-        <button type="button" className="button button--secondary" onClick={() => void onRetry()}>
-          {t('retry')}
-        </button>
-      </div>
+      <EmptyState
+        size="inline"
+        tone="error"
+        titleAs="h3"
+        className="artist-page__empty"
+        icon={catalogIcon(kind)}
+        title={t('unavailable', { category: label })}
+        description={errorMessage(category.error)}
+        announce="alert"
+        action={
+          <button type="button" className="button button--secondary" onClick={() => void onRetry()}>
+            {t('retry')}
+          </button>
+        }
+      />
     );
   }
   if (category.items.length === 0 && !category.hasMore) {
@@ -262,19 +268,18 @@ function ArtistCatalogContent({
 
 function ArtistMvGrid({ videos }: { videos: MvPreview[] }) {
   const { t } = useTranslation('pages', { keyPrefix: 'artist' });
+  const navigate = useNavigate();
   return (
-    <div className="artist-page__album-grid">
+    <div className="media-grid media-grid--four">
       {videos.map((video, index) => (
-        <EntityLink
+        <CoverCard
           key={video.id.trim() || `missing-mv:${index}`}
-          entity="mv"
-          id={video.id}
-          className="artist-page__album-card"
-          ariaLabel={t('openMv', { title: video.title })}
-        >
-          <Artwork artwork={video.artwork} loading="lazy" purpose="medium" />
-          <span>{video.title}</span>
-        </EntityLink>
+          title={video.title}
+          subtitle={video.artist}
+          cover={video.artwork}
+          openLabel={t('openMv', { title: video.title })}
+          onOpen={video.id.trim() ? () => navigate?.({ page: 'mv', id: video.id }) : undefined}
+        />
       ))}
     </div>
   );
@@ -282,19 +287,18 @@ function ArtistMvGrid({ videos }: { videos: MvPreview[] }) {
 
 function ArtistAlbumGrid({ albums }: { albums: AlbumPreview[] }) {
   const { t } = useTranslation('pages', { keyPrefix: 'artist' });
+  const navigate = useNavigate();
   return (
-    <div className="artist-page__album-grid">
+    <div className="media-grid media-grid--four">
       {albums.map((album, index) => (
-        <EntityLink
+        <CoverCard
           key={album.id.trim() || `missing-album:${index}`}
-          entity="album"
-          id={album.id}
-          className="artist-page__album-card"
-          ariaLabel={t('openAlbum', { title: album.title })}
-        >
-          <Artwork artwork={album.artwork} loading="lazy" purpose="medium" />
-          <span>{album.title}</span>
-        </EntityLink>
+          title={album.title}
+          subtitle={album.releaseYear > 0 ? String(album.releaseYear) : undefined}
+          cover={album.artwork}
+          openLabel={t('openAlbum', { title: album.title })}
+          onOpen={album.id.trim() ? () => navigate?.({ page: 'album', id: album.id }) : undefined}
+        />
       ))}
     </div>
   );
@@ -310,13 +314,14 @@ function ArtistEmptyState({
   status?: boolean;
 }) {
   return (
-    <div
-      className="empty-state artist-page__empty"
-      {...(status ? { role: 'status', 'aria-live': 'polite' as const } : {})}
-    >
-      <span>{catalogIcon(icon)}</span>
-      <h3>{label}</h3>
-    </div>
+    <EmptyState
+      size="inline"
+      titleAs="h3"
+      className="artist-page__empty"
+      icon={catalogIcon(icon)}
+      title={label}
+      announce={status ? 'status' : undefined}
+    />
   );
 }
 

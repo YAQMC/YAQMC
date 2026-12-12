@@ -7,6 +7,7 @@ import {
   notifyPluginPageVisibility,
 } from '../application/plugin-runtime';
 import { ErrorState } from '../components/ui/ErrorState';
+import { PageHeading } from '../components/ui/PageHeading';
 
 interface PluginPageProps {
   pluginId: string;
@@ -32,14 +33,21 @@ export function PluginPage({ pluginId, pageId }: PluginPageProps) {
   const act = (actionId: string) => dispatchPluginPageAction(pluginId, pageId, actionId);
 
   return (
-    <div className="page plugin-page" data-plugin-id={pluginId} data-plugin-page={pageId}>
-      <header className="page-heading plugin-page__heading">
-        <p className="eyebrow plugin-page__source">
-          <Puzzle size={13} aria-hidden="true" />
-          {t('pluginPage.providedBy', { plugin: page.pluginName })}
-        </p>
-        <h1>{page.title}</h1>
-      </header>
+    <div
+      className="page standard-page plugin-page"
+      data-plugin-id={pluginId}
+      data-plugin-page={pageId}
+    >
+      <PageHeading
+        className="plugin-page__heading"
+        eyebrow={
+          <span className="plugin-page__source">
+            <Puzzle size={13} aria-hidden="true" />
+            {t('pluginPage.providedBy', { plugin: page.pluginName })}
+          </span>
+        }
+        title={page.title}
+      />
       {page.blocks.length === 0 ? (
         <p className="plugin-page__waiting" role="status">
           {t('pluginPage.loading', { plugin: page.pluginName })}

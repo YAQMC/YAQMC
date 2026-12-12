@@ -33,7 +33,6 @@ export function AlbumPage({ album }: AlbumPageProps) {
           useGrouping: false,
         }).format(album.releaseYear)
       : t('releaseUnavailable');
-  const sourceLabel = album.id.startsWith('qqmusic:') ? t('qqCatalog') : t('offlineCatalog');
 
   return (
     <div className="page detail-page">
@@ -89,13 +88,6 @@ export function AlbumPage({ album }: AlbumPageProps) {
       <section className="detail-track-section" aria-label={t('tracks', { title: album.title })}>
         <TrackList tracks={album.tracks} origin={origin} />
       </section>
-
-      <footer className="detail-footer">
-        <p>
-          {releaseLabel} · {sourceLabel}
-        </p>
-        <span>{t('playbackNote')}</span>
-      </footer>
     </div>
   );
 }

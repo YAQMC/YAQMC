@@ -1,4 +1,6 @@
 import { Toggle } from '../components/ui/Toggle';
+import { PageHeading } from '../components/ui/PageHeading';
+import { SectionHeading } from '../components/ui/SectionHeading';
 import { ScriptFontControl } from '../components/ScriptFontControl';
 import { SleepTimerControl } from '../components/SleepTimerControl';
 import { isSettingAvailable, settingTitle, type SettingId } from '../application/setting-shortcuts';
@@ -146,13 +148,12 @@ function SettingsSection({
 }) {
   return (
     <section className={`settings-section ${className}`.trim()}>
-      <div className="settings-section__heading">
-        <div>
-          <h2>{title}</h2>
-          <p>{description}</p>
-        </div>
-        {action}
-      </div>
+      <SectionHeading
+        title={title}
+        description={description}
+        actions={action}
+        className="settings-section__heading"
+      />
       {children}
     </section>
   );
@@ -1358,11 +1359,7 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
 
   return (
     <section className="page standard-page settings-page">
-      <header className="page-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{t('title')}</h1>
-        <p>{t('subtitle')}</p>
-      </header>
+      <PageHeading title={t('title')} description={t('subtitle')} />
 
       <SettingsSection title={t('general.title')} description={t('general.description')}>
         <div className="settings-card">

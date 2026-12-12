@@ -10,7 +10,10 @@ import type {
 } from '@yaqmc/client';
 import { useStatisticsRuntime } from '../application/statistics-runtime';
 import { EntityLink } from '../components/EntityLink';
+import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
+import { PageHeading } from '../components/ui/PageHeading';
+import { Tabs } from '../components/ui/Tabs';
 
 const RANGES: StatisticsRange[] = ['7-days', '30-days', '365-days', 'all-time'];
 
@@ -58,70 +61,47 @@ export function StatisticsPage() {
 
   const snapshot = resource.data;
   return (
-    <section className="statistics-page" aria-labelledby="statistics-title">
-      <header className="statistics-page__header">
-        <div>
-          <p className="page-eyebrow">{t('statistics.eyebrow')}</p>
-          <h1 id="statistics-title">{t('statistics.title')}</h1>
-          <p>{t('statistics.subtitle')}</p>
-        </div>
-        <div className="statistics-page__actions">
-          <button
-            type="button"
-            disabled={busyAction !== null}
-            onClick={() => void runExport('json')}
-          >
-            <Download size={16} />
-            {busyAction === 'json' ? t('statistics.exporting') : t('statistics.exportJson')}
-          </button>
-          <button
-            type="button"
-            disabled={busyAction !== null}
-            onClick={() => void runExport('csv')}
-          >
-            <Download size={16} />
-            {busyAction === 'csv' ? t('statistics.exporting') : t('statistics.exportCsv')}
-          </button>
-        </div>
-      </header>
+    <div className="page standard-page statistics-page">
+      <PageHeading
+        title={t('statistics.title')}
+        description={t('statistics.subtitle')}
+        titleId="statistics-title"
+        actions={
+          <>
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={busyAction !== null}
+              onClick={() => void runExport('json')}
+            >
+              <Download size={16} />
+              {busyAction === 'json' ? t('statistics.exporting') : t('statistics.exportJson')}
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={busyAction !== null}
+              onClick={() => void runExport('csv')}
+            >
+              <Download size={16} />
+              {busyAction === 'csv' ? t('statistics.exporting') : t('statistics.exportCsv')}
+            </button>
+          </>
+        }
+      />
 
-      <div className="statistics-page__ranges" role="tablist" aria-label={t('statistics.ranges')}>
-        {RANGES.map((candidate) => (
-          <button
-            key={candidate}
-            type="button"
-            role="tab"
-            id={`statistics-range-${candidate}`}
-            aria-controls="statistics-range-panel"
-            aria-selected={range === candidate}
-            tabIndex={range === candidate ? 0 : -1}
-            onClick={() => setRange(candidate)}
-            onKeyDown={(event) => {
-              const current = RANGES.indexOf(candidate);
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? RANGES.length - 1
-                    : event.key === 'ArrowLeft'
-                      ? (current - 1 + RANGES.length) % RANGES.length
-                      : event.key === 'ArrowRight'
-                        ? (current + 1) % RANGES.length
-                        : current;
-              if (next === current) return;
-              event.preventDefault();
-              setRange(RANGES[next]!);
-              const tabs =
-                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
-                  '[role="tab"]',
-                );
-              tabs?.[next]?.focus();
-            }}
-          >
-            {t(`statistics.range.${candidate}`)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        items={RANGES.map((candidate) => ({
+          id: candidate,
+          label: t(`statistics.range.${candidate}`),
+        }))}
+        activeId={range}
+        onSelect={setRange}
+        label={t('statistics.ranges')}
+        idPrefix="statistics-range"
+        panelId="statistics-range-panel"
+        variant="segmented"
+      />
 
       {message && (
         <p role="status" className="statistics-page__notice">
@@ -177,6 +157,7 @@ export function StatisticsPage() {
             <span>{t('statistics.clearWarning')}</span>
             <button
               type="button"
+              className="button button--quiet"
               onClick={() => setConfirmClear(false)}
               disabled={busyAction !== null}
             >
@@ -203,7 +184,7 @@ export function StatisticsPage() {
           </button>
         )}
       </section>
-    </section>
+    </div>
   );
 }
 
@@ -240,10 +221,12 @@ function StatisticsContent({
       </div>
 
       {!hasRecords ? (
-        <div className="statistics-page__empty">
-          <h2>{t('statistics.emptyTitle')}</h2>
-          <p>{t('statistics.emptyBody')}</p>
-        </div>
+        <EmptyState
+          size="inline"
+          className="statistics-page__empty"
+          title={t('statistics.emptyTitle')}
+          description={t('statistics.emptyBody')}
+        />
       ) : (
         <>
           <DailyTrend snapshot={snapshot} formatDuration={formatDuration} locale={locale} />

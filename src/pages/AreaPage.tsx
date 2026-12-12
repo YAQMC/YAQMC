@@ -2,9 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { usePlayerStore } from '../application/player-store';
 import type { AreaFeed } from '../domain/music';
 import type { AppRoute } from '../application/navigation';
+import { CoverCard } from '../components/CoverCard';
 import { MediaCard } from '../components/MediaCard';
-import { Artwork } from '../components/ui/Artwork';
-import { EntityLink } from '../components/EntityLink';
+import { PageHeading } from '../components/ui/PageHeading';
+import { SectionHeading } from '../components/ui/SectionHeading';
 
 interface AreaPageProps {
   feed: AreaFeed;
@@ -17,19 +18,11 @@ export function AreaPage({ feed, onNavigate }: AreaPageProps) {
 
   return (
     <div className="page standard-page">
-      <header className="page-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{feed.title}</h1>
-        <p>{t('subtitle')}</p>
-      </header>
+      <PageHeading title={feed.title} description={t('subtitle')} />
 
       {feed.songlists.length > 0 && (
         <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>{t('songlists')}</h2>
-            </div>
-          </div>
+          <SectionHeading title={t('songlists')} />
           <div className="media-grid media-grid--four">
             {feed.songlists.map((playlist) => (
               <MediaCard
@@ -46,11 +39,7 @@ export function AreaPage({ feed, onNavigate }: AreaPageProps) {
 
       {feed.playlists.length > 0 && (
         <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>{t('playlists')}</h2>
-            </div>
-          </div>
+          <SectionHeading title={t('playlists')} />
           <div className="media-grid media-grid--four">
             {feed.playlists.map((playlist) => (
               <MediaCard
@@ -67,28 +56,24 @@ export function AreaPage({ feed, onNavigate }: AreaPageProps) {
 
       {feed.artists.length > 0 && (
         <section className="content-section content-section--last">
-          <div className="section-heading">
-            <div>
-              <h2>{t('artists')}</h2>
-            </div>
-          </div>
+          <SectionHeading title={t('artists')} />
           <div className="media-grid media-grid--four">
             {feed.artists.map((artist, index) => (
-              <article key={artist.id.trim() || `missing-artist:${index}`} className="media-card">
-                <div className="media-card__art">
-                  <EntityLink entity="artist" id={artist.id} className="media-card__open">
-                    <Artwork
-                      artwork={{ src: artist.cover, alt: artist.name, dominantColor: '#181818' }}
-                    />
-                  </EntityLink>
-                </div>
-                <div className="media-card__meta">
-                  <EntityLink entity="artist" id={artist.id} className="media-card__title">
-                    {artist.name}
-                  </EntityLink>
-                  <span className="media-card__subtitle">{t('artistLabel')}</span>
-                </div>
-              </article>
+              <CoverCard
+                key={artist.id.trim() || `missing-artist:${index}`}
+                title={artist.name}
+                subtitle={t('artistLabel')}
+                cover={{
+                  src: artist.cover,
+                  variants: [],
+                  alt: artist.name,
+                  dominantColor: '#181818',
+                }}
+                onOpen={
+                  artist.id.trim() ? () => onNavigate({ page: 'artist', id: artist.id }) : undefined
+                }
+                openLabel={t('openArtist', { name: artist.name })}
+              />
             ))}
           </div>
         </section>
