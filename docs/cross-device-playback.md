@@ -15,7 +15,7 @@ missing metadata are omitted and indicated as an incomplete queue. An unavailabl
 
 ## What is and is not verified
 
-The current integration uses qm-api-rs `e50455156f7e65c872c788856f0c824a13b5fd33` and its audited mobile-format
+The current integration uses qm-api-rs `cfd72862fcb96544a8c6420dff11c1694c717883` and its audited mobile-format
 `GetOtherPlatCurrentPlaylist` / `ListeningMusicReport` calls. Android uses the Android CGI profile with QIMEI and
 GetSession; desktop uses Desktop. Each installation/profile/platform retains its device identity across requests and
 restarts. Account-generation changes invalidate cached sessions. The latter reports duration and remaining
