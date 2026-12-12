@@ -822,7 +822,11 @@
 .page-heading h1 {
   margin-top: 5px;
   color: var(--text);
-  font-size: clamp(2.25rem, 4vw, 3.25rem);
+  font-size: clamp(
+    calc(1.7rem * var(--ui-font-scale)),
+    calc(2.6vw * var(--ui-font-scale)),
+    calc(2.3rem * var(--ui-font-scale))
+  );
   font-weight: 680;
   letter-spacing: -0.052em;
   line-height: 1.06;

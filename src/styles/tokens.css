@@ -56,9 +56,9 @@
   --text-lg: calc(1.25rem * var(--ui-font-scale));
   --text-xl: calc(1.625rem * var(--ui-font-scale));
   --text-2xl: clamp(
-    calc(2.15rem * var(--ui-font-scale)),
-    calc(4vw * var(--ui-font-scale)),
-    calc(3.7rem * var(--ui-font-scale))
+    calc(1.8rem * var(--ui-font-scale)),
+    calc(2.9vw * var(--ui-font-scale)),
+    calc(2.6rem * var(--ui-font-scale))
   );
 
   --space-1: 0.25rem;
