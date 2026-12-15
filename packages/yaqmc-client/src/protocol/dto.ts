@@ -515,6 +515,8 @@ export interface AccountListeningStatisticsTrait {
   englishLabel: string;
   keyword: string;
   slogan: string;
+  pic: string;
+  showType: number;
 }
 
 export interface AccountListeningStatisticsAge {
@@ -523,6 +525,8 @@ export interface AccountListeningStatisticsAge {
   slogan: string;
   changeAge: number;
   changeAgeTag: string;
+  pic: string;
+  showType: number;
 }
 
 export interface AccountListeningStatisticsBpm {
@@ -531,6 +535,9 @@ export interface AccountListeningStatisticsBpm {
   slogan: string;
   minScore: number;
   maxScore: number;
+  pic: string;
+  showType: number;
+  cardBpmActExt: unknown[];
 }
 
 export interface AccountListeningStatisticsStatus {
@@ -538,6 +545,9 @@ export interface AccountListeningStatisticsStatus {
   label: string;
   value: number;
   change: number;
+  pic: string;
+  showType: number;
+  statusTimes: string;
 }
 
 export interface AccountListeningStatisticsGrooving {
@@ -545,11 +555,49 @@ export interface AccountListeningStatisticsGrooving {
   keyword: string;
   slogan: string;
   level: number;
+  pic: string;
+  showType: number;
+}
+
+export interface AccountListeningStatisticsPreferences {
+  jumpUrl: string;
+  preferencesJumpUrl: string;
+}
+
+export interface AccountListeningStatisticsUserInfoCard {
+  headUrl: string;
+  nickName: string;
+  signature: string;
+  encryptionAccount: string;
+  preferences: AccountListeningStatisticsPreferences;
+}
+
+export interface AccountListeningStatisticsBootstrapping {
+  title: string;
+  jumpTitle: string;
+  scheme: string;
+  logoName: string;
+}
+
+export interface AccountListeningStatisticsDeepseek {
+  blockPage: number;
+  cards: AccountListeningStatisticsExt;
+  ifBlock: boolean;
+  reportFiled: string;
+  tags: AccountListeningStatisticsExt;
+}
+
+export interface AccountListeningStatisticsStat {
+  cacheStatus: number;
+  cacheUpdateTime: number;
+  now: number;
+  sameSingerId: number;
 }
 
 export interface AccountListeningStatisticsGene {
   currentMonth: number;
   monthlyPlayCounts: AccountListeningStatisticsMonth[];
+  listeningReportShowType: number;
   ages: AccountListeningStatisticsAge[];
   bpm: AccountListeningStatisticsBpm;
   mbti: AccountListeningStatisticsTrait;
@@ -559,9 +607,15 @@ export interface AccountListeningStatisticsGene {
   genres: AccountListeningStatisticsTrait[];
   singers: AccountListeningStatisticsTrait[];
   statuses: AccountListeningStatisticsStatus[];
+  statusIndexShowType: number;
   grooving: AccountListeningStatisticsGrooving;
   slowDegree: AccountListeningStatisticsTrait | null;
   description: string;
+  sortArray: number[];
+  userInfoCard: AccountListeningStatisticsUserInfoCard;
+  bootstrapping: AccountListeningStatisticsBootstrapping;
+  deepseekInterpretation: AccountListeningStatisticsDeepseek;
+  musicTastes: unknown[];
 }
 
 export type AccountListeningStatisticsExt = Record<string, unknown> | unknown[] | null;
@@ -576,6 +630,9 @@ export interface AccountListeningStatisticsCard {
   trackCount: number;
   expandable: boolean;
   tjReport: string;
+  type: number;
+  url: string;
+  singerId: number;
   ext: AccountListeningStatisticsExt;
 }
 
@@ -604,6 +661,10 @@ export interface AccountListeningStatisticsDetail {
   subtitle: string;
   cover: Artwork;
   tracks: Song[];
+  tjReport: string;
+  isShowAutoplay: boolean;
+  autoplayAbtId: string;
+  stat: AccountListeningStatisticsStat;
 }
 
 export type EntitlementTier = 'free' | 'green-diamond' | 'music-vip' | 'super-vip' | 'unknown';

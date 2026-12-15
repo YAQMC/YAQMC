@@ -29,6 +29,8 @@ const emptyTrait = () => ({
   englishLabel: '',
   keyword: '',
   slogan: '',
+  pic: '',
+  showType: 0,
 });
 
 const emptyListeningStatistics = (): AccountListeningStatistics => ({
@@ -36,8 +38,18 @@ const emptyListeningStatistics = (): AccountListeningStatistics => ({
   musicGene: {
     currentMonth: 0,
     monthlyPlayCounts: [],
+    listeningReportShowType: 0,
     ages: [],
-    bpm: { label: '', keyword: '', slogan: '', minScore: 0, maxScore: 0 },
+    bpm: {
+      label: '',
+      keyword: '',
+      slogan: '',
+      minScore: 0,
+      maxScore: 0,
+      pic: '',
+      showType: 0,
+      cardBpmActExt: [],
+    },
     mbti: emptyTrait(),
     realMbti: null,
     timePreference: emptyTrait(),
@@ -45,9 +57,27 @@ const emptyListeningStatistics = (): AccountListeningStatistics => ({
     genres: [],
     singers: [],
     statuses: [],
-    grooving: { label: '', keyword: '', slogan: '', level: 0 },
+    statusIndexShowType: 0,
+    grooving: { label: '', keyword: '', slogan: '', level: 0, pic: '', showType: 0 },
     slowDegree: null,
     description: '',
+    sortArray: [],
+    userInfoCard: {
+      headUrl: '',
+      nickName: '',
+      signature: '',
+      encryptionAccount: '',
+      preferences: { jumpUrl: '', preferencesJumpUrl: '' },
+    },
+    bootstrapping: { title: '', jumpTitle: '', scheme: '', logoName: '' },
+    deepseekInterpretation: {
+      blockPage: 0,
+      cards: null,
+      ifBlock: false,
+      reportFiled: '',
+      tags: null,
+    },
+    musicTastes: [],
   },
 });
 
@@ -56,6 +86,10 @@ const emptyListeningStatisticsDetail = (): AccountListeningStatisticsDetail => (
   subtitle: '',
   cover: { src: '', alt: '', dominantColor: '#6b4f46' },
   tracks: [],
+  tjReport: '',
+  isShowAutoplay: false,
+  autoplayAbtId: '',
+  stat: { cacheStatus: 0, cacheUpdateTime: 0, now: 0, sameSingerId: 0 },
 });
 
 const emptySnapshot = (): PlayerSnapshot => ({

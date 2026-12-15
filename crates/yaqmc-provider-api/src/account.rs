@@ -117,6 +117,8 @@ pub struct AccountListeningStatisticsTrait {
     pub english_label: String,
     pub keyword: String,
     pub slogan: String,
+    pub pic: String,
+    pub show_type: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -127,6 +129,8 @@ pub struct AccountListeningStatisticsAge {
     pub slogan: String,
     pub change_age: i64,
     pub change_age_tag: String,
+    pub pic: String,
+    pub show_type: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -137,6 +141,9 @@ pub struct AccountListeningStatisticsBpm {
     pub slogan: String,
     pub min_score: i64,
     pub max_score: i64,
+    pub pic: String,
+    pub show_type: i64,
+    pub card_bpm_act_ext: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -146,6 +153,10 @@ pub struct AccountListeningStatisticsStatus {
     pub label: String,
     pub value: i64,
     pub change: i64,
+    pub pic: String,
+    pub show_type: i64,
+    /// 服务端下发的是 JSON 字符串 (例如 `"[]"`), 保持原样.
+    pub status_times: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -155,6 +166,55 @@ pub struct AccountListeningStatisticsGrooving {
     pub keyword: String,
     pub slogan: String,
     pub level: i64,
+    pub pic: String,
+    pub show_type: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsPreferences {
+    pub jump_url: String,
+    pub preferences_jump_url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsUserInfoCard {
+    pub head_url: String,
+    pub nick_name: String,
+    pub signature: String,
+    pub encryption_account: String,
+    pub preferences: AccountListeningStatisticsPreferences,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsBootstrapping {
+    pub title: String,
+    pub jump_title: String,
+    pub scheme: String,
+    pub logo_name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsDeepseek {
+    pub block_page: i64,
+    #[serde(default)]
+    pub cards: Option<serde_json::Value>,
+    pub if_block: bool,
+    pub report_filed: String,
+    #[serde(default)]
+    pub tags: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsStat {
+    pub cache_status: i64,
+    pub cache_update_time: i64,
+    pub now: i64,
+    pub same_singer_id: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -162,6 +222,7 @@ pub struct AccountListeningStatisticsGrooving {
 pub struct AccountListeningStatisticsGene {
     pub current_month: i64,
     pub monthly_play_counts: Vec<AccountListeningStatisticsMonth>,
+    pub listening_report_show_type: i64,
     pub ages: Vec<AccountListeningStatisticsAge>,
     pub bpm: AccountListeningStatisticsBpm,
     pub mbti: AccountListeningStatisticsTrait,
@@ -172,10 +233,16 @@ pub struct AccountListeningStatisticsGene {
     pub genres: Vec<AccountListeningStatisticsTrait>,
     pub singers: Vec<AccountListeningStatisticsTrait>,
     pub statuses: Vec<AccountListeningStatisticsStatus>,
+    pub status_index_show_type: i64,
     pub grooving: AccountListeningStatisticsGrooving,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slow_degree: Option<AccountListeningStatisticsTrait>,
     pub description: String,
+    pub sort_array: Vec<i64>,
+    pub user_info_card: AccountListeningStatisticsUserInfoCard,
+    pub bootstrapping: AccountListeningStatisticsBootstrapping,
+    pub deepseek_interpretation: AccountListeningStatisticsDeepseek,
+    pub music_tastes: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -190,6 +257,9 @@ pub struct AccountListeningStatisticsCard {
     pub track_count: u64,
     pub expandable: bool,
     pub tj_report: String,
+    pub r#type: i64,
+    pub url: String,
+    pub singer_id: i64,
     #[serde(default)]
     pub ext: Option<serde_json::Value>,
 }
@@ -231,6 +301,10 @@ pub struct AccountListeningStatisticsDetail {
     pub subtitle: String,
     pub cover: Artwork,
     pub tracks: Vec<Song>,
+    pub tj_report: String,
+    pub is_show_autoplay: bool,
+    pub autoplay_abt_id: String,
+    pub stat: AccountListeningStatisticsStat,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -641,5 +715,48 @@ mod profile_compat_tests {
         }))
         .expect("legacy account snapshot deserializes");
         assert_eq!(snapshot.profile_id, DEFAULT_PROFILE_ID);
+    }
+
+    #[test]
+    fn listening_statistics_wire_fields_keep_expected_camel_case_names() {
+        let artwork = Artwork {
+            src: String::new(),
+            alt: String::new(),
+            dominant_color: String::new(),
+            variants: Vec::new(),
+        };
+        let card = AccountListeningStatisticsCard {
+            id: "0:0:17".to_owned(),
+            cmd: 17,
+            title: String::new(),
+            subtitle: String::new(),
+            cover: artwork.clone(),
+            year: 2025,
+            track_count: 0,
+            expandable: true,
+            tj_report: String::new(),
+            r#type: 3,
+            url: String::new(),
+            singer_id: 1,
+            ext: None,
+        };
+        let card_value = serde_json::to_value(card).expect("card serializes");
+        assert_eq!(card_value.get("type"), Some(&json!(3)));
+        assert_eq!(card_value.get("singerId"), Some(&json!(1)));
+
+        let detail = AccountListeningStatisticsDetail {
+            title: String::new(),
+            subtitle: String::new(),
+            cover: artwork,
+            tracks: Vec::new(),
+            tj_report: String::new(),
+            is_show_autoplay: true,
+            autoplay_abt_id: "abt".to_owned(),
+            stat: AccountListeningStatisticsStat::default(),
+        };
+        let detail_value = serde_json::to_value(detail).expect("detail serializes");
+        assert_eq!(detail_value["isShowAutoplay"], json!(true));
+        assert_eq!(detail_value["autoplayAbtId"], json!("abt"));
+        assert_eq!(detail_value["stat"]["sameSingerId"], json!(0));
     }
 }

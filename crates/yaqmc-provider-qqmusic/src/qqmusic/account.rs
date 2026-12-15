@@ -50,17 +50,19 @@ use tokio::sync::Mutex;
 use tokio::sync::Notify;
 pub use yaqmc_provider_api::{
     AccountCapabilities, AccountListeningStatistics, AccountListeningStatisticsAge,
-    AccountListeningStatisticsBpm, AccountListeningStatisticsCard,
+    AccountListeningStatisticsBootstrapping, AccountListeningStatisticsBpm,
+    AccountListeningStatisticsCard, AccountListeningStatisticsDeepseek,
     AccountListeningStatisticsDetail, AccountListeningStatisticsDetailRequest,
     AccountListeningStatisticsGene, AccountListeningStatisticsGrooving,
-    AccountListeningStatisticsMonth, AccountListeningStatisticsProfile,
-    AccountListeningStatisticsRow, AccountListeningStatisticsStatus,
-    AccountListeningStatisticsTrait, AccountPlaylistReference, AccountProfile,
-    CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest, EntitlementFeature,
-    EntitlementRestriction, EntitlementRestrictionReason, FavoriteMutationRequest,
-    FavoriteMutationResult, MembershipState, MutationStatus, Page, PlaylistCapabilities,
-    PlaylistOwnership, PlaylistTrackMutationRequest, ProviderErrorCode, RenamePlaylistRequest,
-    SecondaryEntitlement,
+    AccountListeningStatisticsMonth, AccountListeningStatisticsPreferences,
+    AccountListeningStatisticsProfile, AccountListeningStatisticsRow,
+    AccountListeningStatisticsStat, AccountListeningStatisticsStatus,
+    AccountListeningStatisticsTrait, AccountListeningStatisticsUserInfoCard,
+    AccountPlaylistReference, AccountProfile, CollectPlaylistRequest, CreatePlaylistRequest,
+    DeletePlaylistRequest, EntitlementFeature, EntitlementRestriction,
+    EntitlementRestrictionReason, FavoriteMutationRequest, FavoriteMutationResult, MembershipState,
+    MutationStatus, Page, PlaylistCapabilities, PlaylistOwnership, PlaylistTrackMutationRequest,
+    ProviderErrorCode, RenamePlaylistRequest, SecondaryEntitlement,
 };
 use yaqmc_provider_api::{
     Artwork, AudioQuality, ProviderCacheMutation, ProviderStorage, ProviderStorageExt, Song,
@@ -3856,6 +3858,9 @@ fn normalize_listening_profile(
                         track_count,
                         expandable,
                         tj_report: card.tj_report,
+                        r#type: card.r#type,
+                        url: clean_text(&card.url),
+                        singer_id: card.singer_id,
                         ext: card.ext,
                     }
                 })
@@ -3880,6 +3885,15 @@ fn normalize_listening_detail(
         &title,
         color_for(&format!("{cmd}:{}", raw.tj_report)),
     );
+    let tj_report = clean_text(&raw.tj_report);
+    let is_show_autoplay = raw.is_show_autoplay != 0;
+    let autoplay_abt_id = clean_text(&raw.autoplay_abt_id);
+    let stat = AccountListeningStatisticsStat {
+        cache_status: raw.stat.cache_status,
+        cache_update_time: raw.stat.cache_update_time,
+        now: raw.stat.now,
+        same_singer_id: raw.stat.same_singer_id,
+    };
     let tracks = raw
         .tracks
         .into_iter()
@@ -3893,11 +3907,16 @@ fn normalize_listening_detail(
         subtitle,
         cover,
         tracks,
+        tj_report,
+        is_show_autoplay,
+        autoplay_abt_id,
+        stat,
     }
 }
 
 fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatisticsGene {
     let current_month = raw.listening_report.current_month;
+    let listening_report_show_type = raw.listening_report.show_type;
     let monthly_play_counts = raw
         .listening_report
         .report
@@ -3917,6 +3936,8 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
             slogan: clean_text(&age.base.slogan),
             change_age: age.change_age,
             change_age_tag: clean_text(&age.change_age_tag),
+            pic: clean_text(&age.base.pic),
+            show_type: age.base.show_type,
         })
         .collect();
 
@@ -3927,6 +3948,9 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
         slogan: clean_text(&bpm_base.slogan),
         min_score: raw.bpm.min_score,
         max_score: raw.bpm.max_score,
+        pic: clean_text(&bpm_base.pic),
+        show_type: bpm_base.show_type,
+        card_bpm_act_ext: raw.bpm.card_bpm_act_ext,
     };
 
     let personality_base = raw.personality.base;
@@ -3938,6 +3962,7 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
 
     let genres = normalize_gene_traits(raw.genres, true);
     let singers = normalize_gene_traits(raw.singers, true);
+    let status_index_show_type = raw.status_index.show_type;
     let statuses = raw
         .status_index
         .base
@@ -3947,6 +3972,9 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
             label: clean_text(&status.type_title),
             value: status.num,
             change: status.change_num,
+            pic: clean_text(&status.pic),
+            show_type: status.show_type,
+            status_times: status.status_times,
         })
         .collect();
 
@@ -3956,11 +3984,38 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
         keyword: clean_text(&grooving_base.key_word),
         slogan: clean_text(&grooving_base.slogan),
         level: raw.grooving.level,
+        pic: clean_text(&grooving_base.pic),
+        show_type: grooving_base.show_type,
+    };
+
+    let user_info_card = AccountListeningStatisticsUserInfoCard {
+        head_url: clean_text(&raw.user_info_card.head_url),
+        nick_name: clean_text(&raw.user_info_card.nick_name),
+        signature: clean_text(&raw.user_info_card.signature),
+        encryption_account: clean_text(&raw.user_info_card.encryption_account),
+        preferences: AccountListeningStatisticsPreferences {
+            jump_url: clean_text(&raw.user_info_card.preferences.jump_url),
+            preferences_jump_url: clean_text(&raw.user_info_card.preferences.preferences_jump_url),
+        },
+    };
+    let bootstrapping = AccountListeningStatisticsBootstrapping {
+        title: clean_text(&raw.main_description.bootstrapping.title),
+        jump_title: clean_text(&raw.main_description.bootstrapping.jump_title),
+        scheme: clean_text(&raw.main_description.bootstrapping.scheme),
+        logo_name: clean_text(&raw.main_description.bootstrapping.logo_name),
+    };
+    let deepseek_interpretation = AccountListeningStatisticsDeepseek {
+        block_page: raw.deepseek_interpretation.block_page,
+        cards: raw.deepseek_interpretation.cards,
+        if_block: raw.deepseek_interpretation.if_block,
+        report_filed: clean_text(&raw.deepseek_interpretation.report_filed),
+        tags: raw.deepseek_interpretation.tags,
     };
 
     AccountListeningStatisticsGene {
         current_month,
         monthly_play_counts,
+        listening_report_show_type,
         ages,
         bpm,
         mbti,
@@ -3970,9 +4025,15 @@ fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatistic
         genres,
         singers,
         statuses,
+        status_index_show_type,
         grooving,
         slow_degree,
         description: clean_text(&raw.main_description.description),
+        sort_array: raw.sort_array,
+        user_info_card,
+        bootstrapping,
+        deepseek_interpretation,
+        music_tastes: raw.music_tastes,
     }
 }
 
@@ -3983,6 +4044,8 @@ fn normalize_gene_trait(base: MusicGeneBase) -> AccountListeningStatisticsTrait 
         english_label: clean_text(&base.english_name),
         keyword: clean_text(&base.key_word),
         slogan: clean_text(&base.slogan),
+        pic: clean_text(&base.pic),
+        show_type: base.show_type,
     }
 }
 
@@ -4000,7 +4063,14 @@ fn normalize_gene_traits(
         .into_iter()
         .map(|card| normalize_gene_trait(card.base))
         .filter(|trait_value| !trait_value.label.trim().is_empty())
-        .filter(|trait_value| !deduplicate || seen.insert(trait_value.label.clone()))
+        .filter(|trait_value| {
+            !deduplicate
+                || seen.insert((
+                    trait_value.label.clone(),
+                    trait_value.keyword.clone(),
+                    trait_value.show_type,
+                ))
+        })
         .collect()
 }
 
@@ -4438,6 +4508,9 @@ mod tests {
                             "title": "2025 年曾经挚爱收藏",
                             "tj_report": "year-2025",
                             "idList": [1001, 1002],
+                            "type": 3,
+                            "url": "",
+                            "singerID": 0,
                             "year": 2025,
                             "ext": { "userMusicProfileSvr_year": "2025" }
                         },
@@ -4455,6 +4528,9 @@ mod tests {
                             "cmd": 13,
                             "title": "好友排行",
                             "idList": null,
+                            "type": 3,
+                            "url": "https://y.qq.com/friend-rank",
+                            "singerID": 0,
                             "year": 0,
                             "ext": null
                         }
@@ -4480,6 +4556,7 @@ mod tests {
         json!({
             "ListeningReport": {
                 "CurrentMonth": 12,
+                "ShowType": 10,
                 "Report": [
                     { "Month": 7, "Num": 230 },
                     { "Month": 12, "Num": 51 }
@@ -4491,7 +4568,9 @@ mod tests {
                     "EnglishName": "Age",
                     "TypeTitle": " 15岁 ",
                     "KeyWord": "音乐年龄",
-                    "Slogan": "还在认真听歌"
+                    "Slogan": "还在认真听歌",
+                    "Pic": "https://y.qq.com/age.png",
+                    "ShowType": 30
                 },
                 "ChangeAge": 1,
                 "ChangeAgeTag": " 慢慢长大 "
@@ -4500,7 +4579,9 @@ mod tests {
                 "Base": {
                     "TypeTitle": "BPM 3档",
                     "KeyWord": "耳感",
-                    "Slogan": "节奏刚好"
+                    "Slogan": "节奏刚好",
+                    "Pic": "https://y.qq.com/bpm.png",
+                    "ShowType": 51
                 },
                 "CardBPMActExt": [],
                 "MaxScore": 114,
@@ -4512,7 +4593,9 @@ mod tests {
                     "EnglishName": "Architect",
                     "TypeTitle": "INTJ",
                     "KeyWord": "理性",
-                    "Slogan": "神秘的理性能力者"
+                    "Slogan": "神秘的理性能力者",
+                    "Pic": "https://y.qq.com/mbti.png",
+                    "ShowType": 54
                 },
                 "RealMBTI": { "Base": { "TypeTitle": "" } }
             },
@@ -4526,10 +4609,11 @@ mod tests {
                 "Base": { "Id": "slow", "TypeTitle": "慢热" }
             },
             "Genres": [
-                { "Base": { "Id": "pop", "EnglishName": "Pop", "TypeTitle": "流行" } },
-                { "Base": { "Id": "pop-duplicate", "EnglishName": "Pop", "TypeTitle": "流行" } },
+                { "Base": { "Id": "pop", "EnglishName": "Pop", "TypeTitle": "流行", "KeyWord": "新鲜发现", "Pic": "https://y.qq.com/pop.png", "ShowType": 41 } },
+                { "Base": { "Id": "pop-duplicate", "EnglishName": "Pop", "TypeTitle": "流行", "KeyWord": "新鲜发现", "Pic": "https://y.qq.com/pop.png", "ShowType": 41 } },
                 { "Base": { "TypeTitle": " " } },
-                { "Base": { "Id": "rock", "EnglishName": "Rock", "TypeTitle": "摇滚" } }
+                { "Base": { "Id": "pop-rank", "EnglishName": "Pop", "TypeTitle": "流行", "KeyWord": "我的流派榜", "ShowType": 43 } },
+                { "Base": { "Id": "rock", "EnglishName": "Rock", "TypeTitle": "摇滚", "KeyWord": "新鲜发现", "ShowType": 41 } }
             ],
             "Singers": [
                 { "Base": { "Id": "janice", "TypeTitle": "卫兰" } },
@@ -4537,18 +4621,25 @@ mod tests {
                 { "Base": { "Id": "imase", "TypeTitle": "imase" } }
             ],
             "StatusIndex": {
+                "ShowType": 90,
                 "Base": [
                     {
                         "EnglishName": "pressure",
                         "TypeTitle": "压力值",
                         "Num": 1,
-                        "ChangeNum": -3
+                        "ChangeNum": -3,
+                        "Pic": "https://y.qq.com/pressure.png",
+                        "ShowType": 90,
+                        "StatusTimes": "[]"
                     },
                     {
                         "EnglishName": "loneliness",
                         "TypeTitle": "孤独值",
                         "Num": 63,
-                        "ChangeNum": 27
+                        "ChangeNum": 27,
+                        "Pic": "https://y.qq.com/loneliness.png",
+                        "ShowType": 90,
+                        "StatusTimes": "[{\"x\":1}]"
                     }
                 ]
             },
@@ -4556,13 +4647,42 @@ mod tests {
                 "Base": {
                     "TypeTitle": "1级",
                     "KeyWord": "律动",
-                    "Slogan": "跟着节奏"
+                    "Slogan": "跟着节奏",
+                    "Pic": "https://y.qq.com/grooving.png",
+                    "ShowType": 53
                 },
                 "Level": 2
             },
             "MainDescription": {
-                "Description": "  与你同是理性人格的朋友并不多。  "
-            }
+                "Description": "  与你同是理性人格的朋友并不多。  ",
+                "Bootstrapping": {
+                    "Title": "  完善你的音乐偏好  ",
+                    "JumpTitle": "去设置",
+                    "Scheme": "qqmusic://qq.com/ui/openRN",
+                    "LogoName": "logo"
+                }
+            },
+            "SortArray": [90, 54, 41],
+            "UserInfoCard": {
+                "HeadUrl": "https://y.qq.com/avatar.png",
+                "NickName": "  测试用户  ",
+                "Signature": "  签名  ",
+                "EncryptionAccount": "enc-account",
+                "Preferences": {
+                    "JumpUrl": "https://y.qq.com/preferences",
+                    "PreferencesJumpUrl": "qqmusic://qq.com/ui/preference"
+                }
+            },
+            "DeepseekInterpretation": {
+                "BlockPage": 1,
+                "Cards": null,
+                "IfBlock": false,
+                "ReportFiled": "report-field",
+                "Tags": null
+            },
+            "MusicTastes": [
+                { "Tag": "夜猫子" }
+            ]
         })
     }
 
@@ -4572,6 +4692,14 @@ mod tests {
             "subTitle": "  每周更新  ",
             "cover": "https://y.gtimg.cn/music/photo/week.jpg",
             "tj_report": "week-track",
+            "isShowAutoplay": 1,
+            "autoplayAbtID": "32016_32016006",
+            "stat": {
+                "cacheStatus": 2,
+                "cacheUpdateTime": 1797301266,
+                "now": 1797301267,
+                "sameSingerID": 9
+            },
             "tracks": [{
                 "id": 222530517,
                 "mid": "002bUURG2lNn87",
@@ -4613,6 +4741,9 @@ mod tests {
         assert!(cards[0].expandable);
         assert!(cards[1].expandable);
         assert_eq!(cards[0].tj_report, "year-2025");
+        assert_eq!(cards[0].r#type, 3);
+        assert_eq!(cards[0].url, "");
+        assert_eq!(cards[0].singer_id, 0);
         assert_eq!(
             cards[0]
                 .ext
@@ -4621,6 +4752,7 @@ mod tests {
             Some("2025")
         );
         assert!(!cards[2].expandable, "friend ranking has no playable songs");
+        assert_eq!(cards[2].url, "https://y.qq.com/friend-rank");
 
         let empty_card = &profile.rows[1].cards[0];
         assert_eq!(empty_card.title, "常听偏好");
@@ -4635,6 +4767,7 @@ mod tests {
         let gene = normalize_music_gene(raw);
 
         assert_eq!(gene.current_month, 12);
+        assert_eq!(gene.listening_report_show_type, 10);
         assert_eq!(
             gene.monthly_play_counts
                 .iter()
@@ -4645,9 +4778,15 @@ mod tests {
         assert_eq!(gene.ages[0].label, "15岁");
         assert_eq!(gene.ages[0].change_age, 1);
         assert_eq!(gene.ages[0].change_age_tag, "慢慢长大");
+        assert_eq!(gene.ages[0].pic, "https://y.qq.com/age.png");
+        assert_eq!(gene.ages[0].show_type, 30);
         assert_eq!((gene.bpm.min_score, gene.bpm.max_score), (88, 114));
+        assert_eq!(gene.bpm.pic, "https://y.qq.com/bpm.png");
+        assert_eq!(gene.bpm.show_type, 51);
         assert_eq!(gene.mbti.label, "INTJ");
         assert_eq!(gene.mbti.english_label, "Architect");
+        assert_eq!(gene.mbti.pic, "https://y.qq.com/mbti.png");
+        assert_eq!(gene.mbti.show_type, 54);
         assert!(gene.real_mbti.is_none());
         assert_eq!(gene.time_preference.label, "日暮耳机党");
         assert_eq!(gene.character_color.label, "水墨蓝");
@@ -4660,9 +4799,18 @@ mod tests {
         assert_eq!(
             gene.genres
                 .iter()
-                .map(|genre| genre.label.as_str())
+                .map(|genre| (
+                    genre.label.as_str(),
+                    genre.keyword.as_str(),
+                    genre.show_type,
+                    genre.pic.as_str()
+                ))
                 .collect::<Vec<_>>(),
-            vec!["流行", "摇滚"]
+            vec![
+                ("流行", "新鲜发现", 41, "https://y.qq.com/pop.png"),
+                ("流行", "我的流派榜", 43, ""),
+                ("摇滚", "新鲜发现", 41, ""),
+            ]
         );
         assert_eq!(
             gene.singers
@@ -4671,11 +4819,38 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["卫兰", "imase"]
         );
+        assert_eq!(gene.status_index_show_type, 90);
         assert_eq!(gene.statuses[0].key, "pressure");
         assert_eq!((gene.statuses[0].value, gene.statuses[0].change), (1, -3));
+        assert_eq!(gene.statuses[0].pic, "https://y.qq.com/pressure.png");
+        assert_eq!(gene.statuses[0].show_type, 90);
+        assert_eq!(gene.statuses[0].status_times, "[]");
+        assert_eq!(gene.statuses[1].status_times, "[{\"x\":1}]");
         assert_eq!(gene.grooving.label, "1级");
         assert_eq!(gene.grooving.level, 2);
+        assert_eq!(gene.grooving.pic, "https://y.qq.com/grooving.png");
+        assert_eq!(gene.grooving.show_type, 53);
         assert_eq!(gene.description, "与你同是理性人格的朋友并不多。");
+        assert_eq!(gene.sort_array, vec![90, 54, 41]);
+        assert_eq!(gene.user_info_card.nick_name, "测试用户");
+        assert_eq!(gene.user_info_card.head_url, "https://y.qq.com/avatar.png");
+        assert_eq!(gene.user_info_card.signature, "签名");
+        assert_eq!(gene.user_info_card.encryption_account, "enc-account");
+        assert_eq!(
+            gene.user_info_card.preferences.jump_url,
+            "https://y.qq.com/preferences"
+        );
+        assert_eq!(
+            gene.user_info_card.preferences.preferences_jump_url,
+            "qqmusic://qq.com/ui/preference"
+        );
+        assert_eq!(gene.bootstrapping.title, "完善你的音乐偏好");
+        assert_eq!(gene.bootstrapping.jump_title, "去设置");
+        assert_eq!(gene.bootstrapping.scheme, "qqmusic://qq.com/ui/openRN");
+        assert_eq!(gene.bootstrapping.logo_name, "logo");
+        assert_eq!(gene.deepseek_interpretation.block_page, 1);
+        assert_eq!(gene.deepseek_interpretation.report_filed, "report-field");
+        assert_eq!(gene.music_tastes.len(), 1);
     }
 
     #[tokio::test]
@@ -4749,6 +4924,13 @@ mod tests {
 
         assert_eq!(detail.title, "你的听歌周榜");
         assert_eq!(detail.subtitle, "每周更新");
+        assert_eq!(detail.tj_report, "week-track");
+        assert!(detail.is_show_autoplay);
+        assert_eq!(detail.autoplay_abt_id, "32016_32016006");
+        assert_eq!(detail.stat.cache_status, 2);
+        assert_eq!(detail.stat.cache_update_time, 1_797_301_266);
+        assert_eq!(detail.stat.now, 1_797_301_267);
+        assert_eq!(detail.stat.same_singer_id, 9);
         assert_eq!(detail.tracks.len(), 1);
         let track = &detail.tracks[0];
         assert_eq!(track.id, "qqmusic:track:002bUURG2lNn87");

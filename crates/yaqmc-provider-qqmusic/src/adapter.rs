@@ -950,6 +950,10 @@ mod tests {
             subtitle: String::new(),
             cover: track.artwork.clone(),
             tracks: vec![track],
+            tj_report: String::new(),
+            is_show_autoplay: false,
+            autoplay_abt_id: String::new(),
+            stat: Default::default(),
         };
 
         scope_tracks(&mut detail.tracks, &profile).expect("scope official listening tracks");
