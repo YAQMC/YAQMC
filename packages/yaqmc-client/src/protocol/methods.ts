@@ -1,5 +1,8 @@
 import type { UpdatePayload } from './events';
 import type {
+  AccountListeningStatistics,
+  AccountListeningStatisticsDetail,
+  AccountListeningStatisticsDetailRequest,
   AccountLoginMethod,
   AccountLoginMethodDescriptor,
   AccountPlaylistDetail,
@@ -187,6 +190,8 @@ export const MIGRATED_METHOD_NAMES = [
   'qqmusic_account_playlists',
   'qqmusic_account_playlist_tracks',
   'qqmusic_account_recently_played',
+  'qqmusic_account_listening_statistics',
+  'qqmusic_account_listening_statistics_detail',
   'qqmusic_set_favorite',
   'qqmusic_create_playlist',
   'qqmusic_rename_playlist',
@@ -539,6 +544,8 @@ export type MethodParams = Exhaustive<{
     limit: number;
   };
   qqmusic_account_recently_played: { cursor: string | null; limit: number };
+  qqmusic_account_listening_statistics: void;
+  qqmusic_account_listening_statistics_detail: AccountListeningStatisticsDetailRequest;
   qqmusic_set_favorite: NamedRequest<FavoriteMutationRequest>;
   qqmusic_create_playlist: NamedRequest<CreatePlaylistRequest>;
   qqmusic_rename_playlist: NamedRequest<RenamePlaylistRequest>;
@@ -786,6 +793,8 @@ export type MethodResult = Exhaustive<{
   qqmusic_account_playlists: Page<AccountPlaylistSummary>;
   qqmusic_account_playlist_tracks: AccountPlaylistDetail;
   qqmusic_account_recently_played: Page<RemotePlayHistoryItem>;
+  qqmusic_account_listening_statistics: AccountListeningStatistics;
+  qqmusic_account_listening_statistics_detail: AccountListeningStatisticsDetail;
   qqmusic_set_favorite: FavoriteMutationResult;
   qqmusic_create_playlist: PlaylistMutationResult;
   qqmusic_rename_playlist: PlaylistMutationResult;

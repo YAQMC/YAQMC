@@ -39,6 +39,8 @@ const REQUIRED_ACCOUNT_METHODS = [
   'qqmusic_account_playlists',
   'qqmusic_account_playlist_tracks',
   'qqmusic_account_recently_played',
+  'qqmusic_account_listening_statistics',
+  'qqmusic_account_listening_statistics_detail',
 ] as const;
 
 function isMainOnlyAccountMethod(row: MethodAclRow): boolean {

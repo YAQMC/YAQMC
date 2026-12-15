@@ -1,14 +1,16 @@
 //! Object-safe music-provider contracts derived from the current QQMusic service.
 
 use crate::{
-    AccountLoginMethodDescriptor, AccountPlaylistDetail, AccountPlaylistSummary, AccountSnapshot,
-    Album, AreaFeed, Artist, ArtistCatalogKind, ArtistCatalogPage, AudioQualityPreference,
-    CacheStats, CatalogProviderCapabilities, CatalogSearchKind, CollectPlaylistRequest,
-    CreatePlaylistRequest, DeletePlaylistRequest, DiscoverFeed, FavoriteMutationRequest,
-    FavoriteMutationResult, HomeFeed, LibrarySnapshot, LyricDocument, MvPlaybackSource,
-    OAuthLoginProvider, OAuthPrepareResult, Page, PlaybackSourceResolver, Playlist,
-    PlaylistMutationResult, PlaylistTrackMutationRequest, ProviderResult, ProviderStatus,
-    RemotePlayHistoryItem, RenamePlaylistRequest, SearchResult, ShareTarget, Song,
+    AccountListeningStatistics, AccountListeningStatisticsDetail,
+    AccountListeningStatisticsDetailRequest, AccountLoginMethodDescriptor, AccountPlaylistDetail,
+    AccountPlaylistSummary, AccountSnapshot, Album, AreaFeed, Artist, ArtistCatalogKind,
+    ArtistCatalogPage, AudioQualityPreference, CacheStats, CatalogProviderCapabilities,
+    CatalogSearchKind, CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest,
+    DiscoverFeed, FavoriteMutationRequest, FavoriteMutationResult, HomeFeed, LibrarySnapshot,
+    LyricDocument, MvPlaybackSource, OAuthLoginProvider, OAuthPrepareResult, Page,
+    PlaybackSourceResolver, Playlist, PlaylistMutationResult, PlaylistTrackMutationRequest,
+    ProviderResult, ProviderStatus, RemotePlayHistoryItem, RenamePlaylistRequest, SearchResult,
+    ShareTarget, Song,
 };
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -76,6 +78,23 @@ pub trait ProviderAccount: Send + Sync {
         cursor: Option<String>,
         limit: u32,
     ) -> ProviderResult<Page<RemotePlayHistoryItem>>;
+    async fn listening_statistics(&self) -> ProviderResult<AccountListeningStatistics> {
+        Err(crate::ProviderCommandError {
+            code: "unsupported-operation".to_owned(),
+            message: "this provider does not support official listening statistics".to_owned(),
+            retryable: false,
+        })
+    }
+    async fn listening_statistics_detail(
+        &self,
+        _request: AccountListeningStatisticsDetailRequest,
+    ) -> ProviderResult<AccountListeningStatisticsDetail> {
+        Err(crate::ProviderCommandError {
+            code: "unsupported-operation".to_owned(),
+            message: "this provider does not support official listening statistics".to_owned(),
+            retryable: false,
+        })
+    }
     async fn set_favorite(
         &self,
         request: FavoriteMutationRequest,

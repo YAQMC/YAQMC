@@ -7,6 +7,9 @@ use qqmusic_api::account::{
     AccountPlaylistMetadata as RawAccountPlaylist,
     OwnedPlaylistEditFields as RawOwnedPlaylistEditFields,
 };
+use qqmusic_api::models::user::{
+    MusicGeneBase, MusicGeneCard, UserMusicGeneResponse, UserMusicProfileListResponse,
+};
 
 use super::{
     artwork::{artwork_from_provider_url, is_allowed_artwork_url, merge_playlist_artwork},
@@ -15,6 +18,7 @@ use super::{
         AccountCache, AccountEpoch, AccountLibraryProjection, CachedAccountPage,
         CompletedResultCache, OpaqueCursorRegistry, ProviderTrackRegistry, ACCOUNT_CACHE_KIND,
     },
+    clean_text,
     clock::Clock,
     color_for, normalize_new_song, normalize_old_song, playlist_id,
     redaction::{redact_json, sanitize_field},
@@ -45,11 +49,18 @@ use tokio::sync::Mutex;
 #[cfg(test)]
 use tokio::sync::Notify;
 pub use yaqmc_provider_api::{
-    AccountCapabilities, AccountPlaylistReference, AccountProfile, CollectPlaylistRequest,
-    CreatePlaylistRequest, DeletePlaylistRequest, EntitlementFeature, EntitlementRestriction,
-    EntitlementRestrictionReason, FavoriteMutationRequest, FavoriteMutationResult, MembershipState,
-    MutationStatus, Page, PlaylistCapabilities, PlaylistOwnership, PlaylistTrackMutationRequest,
-    ProviderErrorCode, RenamePlaylistRequest, SecondaryEntitlement,
+    AccountCapabilities, AccountListeningStatistics, AccountListeningStatisticsAge,
+    AccountListeningStatisticsBpm, AccountListeningStatisticsCard,
+    AccountListeningStatisticsDetail, AccountListeningStatisticsDetailRequest,
+    AccountListeningStatisticsGene, AccountListeningStatisticsGrooving,
+    AccountListeningStatisticsMonth, AccountListeningStatisticsProfile,
+    AccountListeningStatisticsRow, AccountListeningStatisticsStatus,
+    AccountListeningStatisticsTrait, AccountPlaylistReference, AccountProfile,
+    CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest, EntitlementFeature,
+    EntitlementRestriction, EntitlementRestrictionReason, FavoriteMutationRequest,
+    FavoriteMutationResult, MembershipState, MutationStatus, Page, PlaylistCapabilities,
+    PlaylistOwnership, PlaylistTrackMutationRequest, ProviderErrorCode, RenamePlaylistRequest,
+    SecondaryEntitlement,
 };
 use yaqmc_provider_api::{
     Artwork, AudioQuality, ProviderCacheMutation, ProviderStorage, ProviderStorageExt, Song,
@@ -507,6 +518,7 @@ pub(crate) struct QQMusicAccountService {
     clock: Arc<dyn Clock>,
     storage: Arc<dyn ProviderStorage>,
     auth: Arc<QQMusicAuthService>,
+    listening_client: qqmusic_api::Client,
     cursors: Mutex<OpaqueCursorRegistry>,
     refreshes: Mutex<RefreshState>,
     mutations: Mutex<MutationState>,
@@ -525,11 +537,23 @@ impl QQMusicAccountService {
         storage: Arc<dyn ProviderStorage>,
         auth: Arc<QQMusicAuthService>,
     ) -> Self {
+        let listening_transport = Arc::new(super::transport::qmapi_bridge::AccountTransport {
+            inner: Arc::clone(&transport),
+            operation: "account.listening-statistics",
+            response_shape: "music-profile",
+            retry: RetryClass::SafeRead,
+        });
+        let listening_client = qqmusic_api::Client::new_with_transport(
+            None,
+            Some(qqmusic_api::Platform::Web),
+            listening_transport,
+        );
         Self {
             transport,
             clock,
             storage,
             auth,
+            listening_client,
             cursors: Mutex::new(OpaqueCursorRegistry::default()),
             refreshes: Mutex::new(RefreshState::default()),
             mutations: Mutex::new(MutationState::default()),
@@ -566,6 +590,57 @@ impl QQMusicAccountService {
         for (stable_id, numeric_id) in references {
             registry.remember(stable_id, numeric_id);
         }
+    }
+
+    pub(crate) async fn listening_statistics(
+        &self,
+    ) -> Result<AccountListeningStatistics, QQMusicError> {
+        let context = self.auth.capture_account_context().await?;
+        self.auth.ensure_current(&context.epoch).await?;
+        let credential = crate::qmapi::credential::credential_from_session(&context.session)?;
+        let (profile, gene) = tokio::try_join!(
+            self.listening_client
+                .user
+                .get_music_profile_list(Some(&credential)),
+            self.listening_client
+                .user
+                .get_music_gene(&credential.encrypt_uin, Some(&credential)),
+        )
+        .map_err(map_listening_statistics_error)?;
+        self.auth.ensure_current(&context.epoch).await?;
+        Ok(AccountListeningStatistics {
+            profile: normalize_listening_profile(profile),
+            music_gene: normalize_music_gene(gene),
+        })
+    }
+
+    pub(crate) async fn listening_statistics_detail(
+        &self,
+        request: AccountListeningStatisticsDetailRequest,
+    ) -> Result<AccountListeningStatisticsDetail, QQMusicError> {
+        if request.cmd <= 0 {
+            return Err(QQMusicError::InvalidRequest);
+        }
+        let context = self.auth.capture_account_context().await?;
+        self.auth.ensure_current(&context.epoch).await?;
+        let credential = crate::qmapi::credential::credential_from_session(&context.session)?;
+        let ext = request
+            .ext
+            .filter(|value| !value.is_null())
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        let raw = self
+            .listening_client
+            .user
+            .get_music_profile_detail_with_ext(
+                request.cmd,
+                &request.tj_report,
+                ext,
+                Some(&credential),
+            )
+            .await
+            .map_err(map_listening_statistics_error)?;
+        self.auth.ensure_current(&context.epoch).await?;
+        Ok(normalize_listening_detail(request.cmd, raw))
     }
 
     #[cfg(test)]
@@ -3736,6 +3811,199 @@ fn owned_playlist_fixture_with_present_empty_tag_names() -> String {
     .to_string()
 }
 
+fn map_listening_statistics_error(error: qqmusic_api::QmError) -> QQMusicError {
+    match error {
+        qqmusic_api::QmError::ApiData(_) => QQMusicError::SchemaChanged,
+        other => crate::qmapi::cgi::map_qmapi_error(other),
+    }
+}
+
+fn normalize_listening_profile(
+    raw: UserMusicProfileListResponse,
+) -> AccountListeningStatisticsProfile {
+    let rows = raw
+        .rows
+        .into_iter()
+        .enumerate()
+        .map(|(row_index, row)| {
+            let row_title = clean_text(&row.title);
+            let cards = row
+                .cards
+                .into_iter()
+                .enumerate()
+                .map(|(card_index, card)| {
+                    let title = clean_text(&card.title);
+                    let title = if title.is_empty() {
+                        row_title.clone()
+                    } else {
+                        title
+                    };
+                    let subtitle = clean_text(&card.subtitle);
+                    let cover_key = if card.title.trim().is_empty() {
+                        row_title.as_str()
+                    } else {
+                        card.title.as_str()
+                    };
+                    let track_count = u64::try_from(card.song_ids.len()).unwrap_or(u64::MAX);
+                    let expandable = card.cmd > 0 && card.cmd != 13 && track_count > 0;
+                    AccountListeningStatisticsCard {
+                        id: format!("{row_index}:{card_index}:{}", card.cmd),
+                        cmd: card.cmd,
+                        title: title.clone(),
+                        subtitle,
+                        cover: artwork_from_provider_url(&card.cover, &title, color_for(cover_key)),
+                        year: card.year,
+                        track_count,
+                        expandable,
+                        tj_report: card.tj_report,
+                        ext: card.ext,
+                    }
+                })
+                .collect();
+            AccountListeningStatisticsRow {
+                title: row_title,
+                cards,
+            }
+        })
+        .collect();
+    AccountListeningStatisticsProfile { rows }
+}
+
+fn normalize_listening_detail(
+    cmd: i64,
+    raw: qqmusic_api::models::user::UserMusicProfileDetailResponse,
+) -> AccountListeningStatisticsDetail {
+    let title = clean_text(&raw.title);
+    let subtitle = clean_text(&raw.subtitle);
+    let cover = artwork_from_provider_url(
+        &raw.cover,
+        &title,
+        color_for(&format!("{cmd}:{}", raw.tj_report)),
+    );
+    let tracks = raw
+        .tracks
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, song)| {
+            super::normalize_qm_song(song, u32::try_from(index + 1).unwrap_or(u32::MAX))
+        })
+        .collect();
+    AccountListeningStatisticsDetail {
+        title,
+        subtitle,
+        cover,
+        tracks,
+    }
+}
+
+fn normalize_music_gene(raw: UserMusicGeneResponse) -> AccountListeningStatisticsGene {
+    let current_month = raw.listening_report.current_month;
+    let monthly_play_counts = raw
+        .listening_report
+        .report
+        .into_iter()
+        .map(|entry| AccountListeningStatisticsMonth {
+            month: entry.month,
+            play_count: entry.num,
+        })
+        .collect();
+
+    let ages = raw
+        .ages
+        .into_iter()
+        .map(|age| AccountListeningStatisticsAge {
+            label: clean_text(&age.base.type_title),
+            keyword: clean_text(&age.base.key_word),
+            slogan: clean_text(&age.base.slogan),
+            change_age: age.change_age,
+            change_age_tag: clean_text(&age.change_age_tag),
+        })
+        .collect();
+
+    let bpm_base = raw.bpm.base;
+    let bpm = AccountListeningStatisticsBpm {
+        label: clean_text(&bpm_base.type_title),
+        keyword: clean_text(&bpm_base.key_word),
+        slogan: clean_text(&bpm_base.slogan),
+        min_score: raw.bpm.min_score,
+        max_score: raw.bpm.max_score,
+    };
+
+    let personality_base = raw.personality.base;
+    let mbti = normalize_gene_trait(personality_base);
+    let real_mbti = normalize_optional_gene_trait(raw.personality.real_mbti);
+    let character_color = normalize_gene_trait(raw.character_color.base);
+    let time_preference = normalize_gene_trait(raw.time_preference.base);
+    let slow_degree = normalize_optional_gene_trait(raw.slow_degrees.base);
+
+    let genres = normalize_gene_traits(raw.genres, true);
+    let singers = normalize_gene_traits(raw.singers, true);
+    let statuses = raw
+        .status_index
+        .base
+        .into_iter()
+        .map(|status| AccountListeningStatisticsStatus {
+            key: clean_text(&status.english_name),
+            label: clean_text(&status.type_title),
+            value: status.num,
+            change: status.change_num,
+        })
+        .collect();
+
+    let grooving_base = raw.grooving.base;
+    let grooving = AccountListeningStatisticsGrooving {
+        label: clean_text(&grooving_base.type_title),
+        keyword: clean_text(&grooving_base.key_word),
+        slogan: clean_text(&grooving_base.slogan),
+        level: raw.grooving.level,
+    };
+
+    AccountListeningStatisticsGene {
+        current_month,
+        monthly_play_counts,
+        ages,
+        bpm,
+        mbti,
+        real_mbti,
+        time_preference,
+        character_color,
+        genres,
+        singers,
+        statuses,
+        grooving,
+        slow_degree,
+        description: clean_text(&raw.main_description.description),
+    }
+}
+
+fn normalize_gene_trait(base: MusicGeneBase) -> AccountListeningStatisticsTrait {
+    AccountListeningStatisticsTrait {
+        id: clean_text(&base.id),
+        label: clean_text(&base.type_title),
+        english_label: clean_text(&base.english_name),
+        keyword: clean_text(&base.key_word),
+        slogan: clean_text(&base.slogan),
+    }
+}
+
+fn normalize_optional_gene_trait(base: MusicGeneBase) -> Option<AccountListeningStatisticsTrait> {
+    let trait_value = normalize_gene_trait(base);
+    (!trait_value.label.trim().is_empty()).then_some(trait_value)
+}
+
+fn normalize_gene_traits(
+    cards: Vec<MusicGeneCard>,
+    deduplicate: bool,
+) -> Vec<AccountListeningStatisticsTrait> {
+    let mut seen = HashSet::new();
+    cards
+        .into_iter()
+        .map(|card| normalize_gene_trait(card.base))
+        .filter(|trait_value| !trait_value.label.trim().is_empty())
+        .filter(|trait_value| !deduplicate || seen.insert(trait_value.label.clone()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{
@@ -4138,6 +4406,469 @@ mod tests {
                 format!("\"{spelling}\"")
             );
         }
+    }
+
+    fn cgi_body(data: Value) -> TestReply {
+        body(
+            &json!({
+                "code": 0,
+                "req_0": { "code": 0, "data": data }
+            })
+            .to_string(),
+        )
+    }
+
+    fn android_handshake_replies() -> Vec<TestReply> {
+        vec![
+            body(r#"{"data":"{\"data\":{\"q16\":\"q16\",\"q36\":\"q36\"}}"}"#),
+            body(r#"{"code":0,"req_0":{"code":0,"data":{"session":{"uid":"u1","sid":"s1"}}}}"#),
+        ]
+    }
+
+    fn listening_profile_data() -> Value {
+        json!({
+            "rows": [
+                {
+                    "title": "  触动回忆的挚爱  ",
+                    "cards": [
+                        {
+                            "cmd": 17,
+                            "cover": "https://y.gtimg.cn/music/photo/2025.jpg",
+                            "subTitle": "2025 年回忆",
+                            "title": "2025 年曾经挚爱收藏",
+                            "tj_report": "year-2025",
+                            "idList": [1001, 1002],
+                            "year": 2025,
+                            "ext": { "userMusicProfileSvr_year": "2025" }
+                        },
+                        {
+                            "cmd": 17,
+                            "cover": "https://y.gtimg.cn/music/photo/2024.jpg",
+                            "subTitle": "2024 年回忆",
+                            "title": "2024 年曾经挚爱收藏",
+                            "tj_report": "year-2024",
+                            "idList": [1003],
+                            "year": 2024,
+                            "ext": { "userMusicProfileSvr_year": "2024" }
+                        },
+                        {
+                            "cmd": 13,
+                            "title": "好友排行",
+                            "idList": null,
+                            "year": 0,
+                            "ext": null
+                        }
+                    ]
+                },
+                {
+                    "title": "常听偏好",
+                    "cards": [
+                        {
+                            "cmd": 19,
+                            "title": "",
+                            "idList": [],
+                            "year": 0,
+                            "ext": null
+                        }
+                    ]
+                }
+            ]
+        })
+    }
+
+    fn music_gene_data() -> Value {
+        json!({
+            "ListeningReport": {
+                "CurrentMonth": 12,
+                "Report": [
+                    { "Month": 7, "Num": 230 },
+                    { "Month": 12, "Num": 51 }
+                ]
+            },
+            "Ages": [{
+                "Base": {
+                    "Id": "age-15",
+                    "EnglishName": "Age",
+                    "TypeTitle": " 15岁 ",
+                    "KeyWord": "音乐年龄",
+                    "Slogan": "还在认真听歌"
+                },
+                "ChangeAge": 1,
+                "ChangeAgeTag": " 慢慢长大 "
+            }],
+            "BPM": {
+                "Base": {
+                    "TypeTitle": "BPM 3档",
+                    "KeyWord": "耳感",
+                    "Slogan": "节奏刚好"
+                },
+                "CardBPMActExt": [],
+                "MaxScore": 114,
+                "MinScore": 88
+            },
+            "Personality": {
+                "Base": {
+                    "Id": "mbti",
+                    "EnglishName": "Architect",
+                    "TypeTitle": "INTJ",
+                    "KeyWord": "理性",
+                    "Slogan": "神秘的理性能力者"
+                },
+                "RealMBTI": { "Base": { "TypeTitle": "" } }
+            },
+            "TimePreference": {
+                "Base": { "Id": "dusk", "TypeTitle": "日暮耳机党" }
+            },
+            "CharacterColor": {
+                "Base": { "Id": "blue", "TypeTitle": "水墨蓝" }
+            },
+            "SlowDegrees": {
+                "Base": { "Id": "slow", "TypeTitle": "慢热" }
+            },
+            "Genres": [
+                { "Base": { "Id": "pop", "EnglishName": "Pop", "TypeTitle": "流行" } },
+                { "Base": { "Id": "pop-duplicate", "EnglishName": "Pop", "TypeTitle": "流行" } },
+                { "Base": { "TypeTitle": " " } },
+                { "Base": { "Id": "rock", "EnglishName": "Rock", "TypeTitle": "摇滚" } }
+            ],
+            "Singers": [
+                { "Base": { "Id": "janice", "TypeTitle": "卫兰" } },
+                { "Base": { "Id": "janice-duplicate", "TypeTitle": "卫兰" } },
+                { "Base": { "Id": "imase", "TypeTitle": "imase" } }
+            ],
+            "StatusIndex": {
+                "Base": [
+                    {
+                        "EnglishName": "pressure",
+                        "TypeTitle": "压力值",
+                        "Num": 1,
+                        "ChangeNum": -3
+                    },
+                    {
+                        "EnglishName": "loneliness",
+                        "TypeTitle": "孤独值",
+                        "Num": 63,
+                        "ChangeNum": 27
+                    }
+                ]
+            },
+            "Grooving": {
+                "Base": {
+                    "TypeTitle": "1级",
+                    "KeyWord": "律动",
+                    "Slogan": "跟着节奏"
+                },
+                "Level": 2
+            },
+            "MainDescription": {
+                "Description": "  与你同是理性人格的朋友并不多。  "
+            }
+        })
+    }
+
+    fn listening_detail_data() -> Value {
+        json!({
+            "title": "  你的听歌周榜  ",
+            "subTitle": "  每周更新  ",
+            "cover": "https://y.gtimg.cn/music/photo/week.jpg",
+            "tj_report": "week-track",
+            "tracks": [{
+                "id": 222530517,
+                "mid": "002bUURG2lNn87",
+                "name": "Cage (NTv)",
+                "title": "Cage (NTv)",
+                "singer": [{
+                    "id": 2716822,
+                    "mid": "004femAh43yIZG",
+                    "name": "SawanoHiroyuki[nZk]"
+                }],
+                "album": {
+                    "id": 5274437,
+                    "mid": "000aLFiU17t7gH",
+                    "name": "narrative / NOISEofRAIN"
+                },
+                "interval": 282
+            }]
+        })
+    }
+
+    #[test]
+    fn listening_profile_normalization_preserves_same_cmd_cards_and_readonly_cards() {
+        let raw: UserMusicProfileListResponse =
+            serde_json::from_value(listening_profile_data()).expect("profile fixture");
+        let profile = normalize_listening_profile(raw);
+
+        assert_eq!(profile.rows.len(), 2);
+        assert_eq!(profile.rows[0].title, "触动回忆的挚爱");
+        let cards = &profile.rows[0].cards;
+        assert_eq!(
+            cards
+                .iter()
+                .map(|card| card.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["0:0:17", "0:1:17", "0:2:13"]
+        );
+        assert_eq!(cards[0].track_count, 2);
+        assert_eq!(cards[1].track_count, 1);
+        assert!(cards[0].expandable);
+        assert!(cards[1].expandable);
+        assert_eq!(cards[0].tj_report, "year-2025");
+        assert_eq!(
+            cards[0]
+                .ext
+                .as_ref()
+                .and_then(|ext| ext["userMusicProfileSvr_year"].as_str()),
+            Some("2025")
+        );
+        assert!(!cards[2].expandable, "friend ranking has no playable songs");
+
+        let empty_card = &profile.rows[1].cards[0];
+        assert_eq!(empty_card.title, "常听偏好");
+        assert_eq!(empty_card.track_count, 0);
+        assert!(!empty_card.expandable);
+    }
+
+    #[test]
+    fn music_gene_normalization_preserves_sections_and_deduplicates_traits() {
+        let raw: UserMusicGeneResponse =
+            serde_json::from_value(music_gene_data()).expect("music gene fixture");
+        let gene = normalize_music_gene(raw);
+
+        assert_eq!(gene.current_month, 12);
+        assert_eq!(
+            gene.monthly_play_counts
+                .iter()
+                .map(|entry| (entry.month, entry.play_count))
+                .collect::<Vec<_>>(),
+            vec![(7, 230), (12, 51)]
+        );
+        assert_eq!(gene.ages[0].label, "15岁");
+        assert_eq!(gene.ages[0].change_age, 1);
+        assert_eq!(gene.ages[0].change_age_tag, "慢慢长大");
+        assert_eq!((gene.bpm.min_score, gene.bpm.max_score), (88, 114));
+        assert_eq!(gene.mbti.label, "INTJ");
+        assert_eq!(gene.mbti.english_label, "Architect");
+        assert!(gene.real_mbti.is_none());
+        assert_eq!(gene.time_preference.label, "日暮耳机党");
+        assert_eq!(gene.character_color.label, "水墨蓝");
+        assert_eq!(
+            gene.slow_degree
+                .as_ref()
+                .map(|trait_value| trait_value.label.as_str()),
+            Some("慢热")
+        );
+        assert_eq!(
+            gene.genres
+                .iter()
+                .map(|genre| genre.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["流行", "摇滚"]
+        );
+        assert_eq!(
+            gene.singers
+                .iter()
+                .map(|singer| singer.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["卫兰", "imase"]
+        );
+        assert_eq!(gene.statuses[0].key, "pressure");
+        assert_eq!((gene.statuses[0].value, gene.statuses[0].change), (1, -3));
+        assert_eq!(gene.grooving.label, "1级");
+        assert_eq!(gene.grooving.level, 2);
+        assert_eq!(gene.description, "与你同是理性人格的朋友并不多。");
+    }
+
+    #[tokio::test]
+    async fn listening_statistics_fetches_profile_and_music_gene_together() {
+        let fixture = AccountServiceFixture::authenticated([
+            cgi_body(listening_profile_data()),
+            cgi_body(music_gene_data()),
+        ])
+        .await;
+
+        let overview = fixture
+            .service
+            .listening_statistics()
+            .await
+            .expect("official listening statistics");
+
+        assert_eq!(overview.profile.rows[0].cards.len(), 3);
+        assert_eq!(overview.profile.rows[0].cards[0].id, "0:0:17");
+        assert_eq!(overview.music_gene.mbti.label, "INTJ");
+        assert_eq!(overview.music_gene.statuses[1].value, 63);
+        assert_eq!(fixture.transport.call_count(), 2);
+
+        let requests = fixture.transport.requests.lock().await;
+        let mut profile_requested = false;
+        let mut gene_requested = false;
+        for (_, raw) in requests.iter() {
+            let payload: Value = serde_json::from_slice(raw).expect("request JSON");
+            assert_eq!(
+                payload.pointer("/comm/ct"),
+                Some(&json!("24")),
+                "official listening statistics must use the Web profile"
+            );
+            assert!(payload.get("req_0").is_some());
+            let module = payload.pointer("/req_0/module").and_then(Value::as_str);
+            let method = payload.pointer("/req_0/method").and_then(Value::as_str);
+            match (module, method) {
+                (
+                    Some("music.individuation.UserMusicProfileSvr"),
+                    Some("GetUserMusicProfileList"),
+                ) => {
+                    assert_eq!(payload.pointer("/req_0/param"), Some(&json!({})));
+                    profile_requested = true;
+                }
+                (Some("music.recommend.UserProfileSettingSvr"), Some("GetProfileReport")) => {
+                    assert_eq!(
+                        payload.pointer("/req_0/param/VisitAccount"),
+                        Some(&json!(""))
+                    );
+                    gene_requested = true;
+                }
+                other => panic!("unexpected request route: {other:?}"),
+            }
+        }
+        assert!(profile_requested);
+        assert!(gene_requested);
+    }
+
+    #[tokio::test]
+    async fn listening_detail_forwards_card_identity_and_normalizes_tracks() {
+        let fixture =
+            AccountServiceFixture::authenticated([cgi_body(listening_detail_data())]).await;
+        let detail = fixture
+            .service
+            .listening_statistics_detail(AccountListeningStatisticsDetailRequest {
+                cmd: 17,
+                tj_report: "year-2024".to_owned(),
+                ext: Some(json!({ "userMusicProfileSvr_year": "2024" })),
+            })
+            .await
+            .expect("listening detail");
+
+        assert_eq!(detail.title, "你的听歌周榜");
+        assert_eq!(detail.subtitle, "每周更新");
+        assert_eq!(detail.tracks.len(), 1);
+        let track = &detail.tracks[0];
+        assert_eq!(track.id, "qqmusic:track:002bUURG2lNn87");
+        assert_eq!(track.title, "Cage (NTv)");
+        assert_eq!(track.artists[0].name, "SawanoHiroyuki[nZk]");
+        assert_eq!(track.album.title, "narrative / NOISEofRAIN");
+        let provider = track.provider.as_ref().expect("provider track reference");
+        assert_eq!(provider.numeric_id, Some(222_530_517));
+
+        let payload: Value = serde_json::from_slice(
+            &fixture
+                .transport
+                .request_body("account.listening-statistics")
+                .await
+                .expect("detail request body"),
+        )
+        .expect("request JSON");
+        assert_eq!(payload.pointer("/comm/ct"), Some(&json!("24")));
+        assert_eq!(
+            payload.pointer("/req_0/module").and_then(Value::as_str),
+            Some("music.individuation.UserMusicProfileSvr")
+        );
+        assert_eq!(
+            payload.pointer("/req_0/method").and_then(Value::as_str),
+            Some("GetUserMusicProfileDetail")
+        );
+        assert_eq!(
+            payload.pointer("/req_0/param"),
+            Some(&json!({
+                "cmd": 17,
+                "tj_report": "year-2024",
+                "ext": { "userMusicProfileSvr_year": "2024" }
+            }))
+        );
+    }
+
+    #[tokio::test]
+    async fn listening_detail_serializes_missing_ext_as_empty_object() {
+        for ext in [None, Some(Value::Null)] {
+            let fixture =
+                AccountServiceFixture::authenticated([cgi_body(listening_detail_data())]).await;
+            fixture
+                .service
+                .listening_statistics_detail(AccountListeningStatisticsDetailRequest {
+                    cmd: 4,
+                    tj_report: String::new(),
+                    ext,
+                })
+                .await
+                .expect("listening detail");
+
+            let payload: Value = serde_json::from_slice(
+                &fixture
+                    .transport
+                    .request_body("account.listening-statistics")
+                    .await
+                    .expect("detail request body"),
+            )
+            .expect("request JSON");
+            assert_eq!(payload.pointer("/comm/ct"), Some(&json!("24")));
+            assert_eq!(
+                payload.pointer("/req_0/param/ext"),
+                Some(&json!({})),
+                "missing or null ext must use an empty object"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn listening_statistics_reuses_the_web_client_for_detail() {
+        let fixture = AccountServiceFixture::authenticated([
+            cgi_body(listening_profile_data()),
+            cgi_body(music_gene_data()),
+            cgi_body(listening_detail_data()),
+        ])
+        .await;
+
+        fixture
+            .service
+            .listening_statistics()
+            .await
+            .expect("official listening statistics");
+        fixture
+            .service
+            .listening_statistics_detail(AccountListeningStatisticsDetailRequest {
+                cmd: 4,
+                tj_report: "week-track".to_owned(),
+                ext: None,
+            })
+            .await
+            .expect("listening detail");
+
+        assert_eq!(fixture.transport.call_count(), 3);
+        let requests = fixture.transport.requests.lock().await;
+        for (_, raw) in requests.iter() {
+            let payload: Value = serde_json::from_slice(raw).expect("request JSON");
+            assert_eq!(payload.pointer("/comm/ct"), Some(&json!("24")));
+            assert!(payload.get("qimeiParams").is_none());
+            assert_ne!(
+                payload.pointer("/req_0/module").and_then(Value::as_str),
+                Some("music.getSession.session")
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn listening_detail_rejects_non_positive_cmd_before_transport() {
+        let fixture = AccountServiceFixture::authenticated([]).await;
+        for cmd in [0, -3] {
+            let result = fixture
+                .service
+                .listening_statistics_detail(AccountListeningStatisticsDetailRequest {
+                    cmd,
+                    tj_report: String::new(),
+                    ext: None,
+                })
+                .await;
+            assert!(matches!(result, Err(QQMusicError::InvalidRequest)));
+        }
+        assert_eq!(fixture.transport.call_count(), 0);
     }
 
     #[test]

@@ -65,11 +65,12 @@ pub use yaqmc_provider_api::{
 use artwork::{artwork_for_album, artwork_from_provider_url, is_allowed_artwork_url};
 
 use account::{
-    AccountEntitlement, AccountPlaylistDetail, AccountPlaylistSummary, AccountSnapshot,
-    CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest, EntitlementTier,
-    FavoriteMutationRequest, FavoriteMutationResult, MembershipState, Page, PlaylistMutationResult,
-    PlaylistTrackMutationRequest, ProviderErrorCode, QQMusicAccountService, RemotePlayHistoryItem,
-    RemotePlayHistorySource, RenamePlaylistRequest,
+    AccountEntitlement, AccountListeningStatistics, AccountListeningStatisticsDetail,
+    AccountListeningStatisticsDetailRequest, AccountPlaylistDetail, AccountPlaylistSummary,
+    AccountSnapshot, CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest,
+    EntitlementTier, FavoriteMutationRequest, FavoriteMutationResult, MembershipState, Page,
+    PlaylistMutationResult, PlaylistTrackMutationRequest, ProviderErrorCode, QQMusicAccountService,
+    RemotePlayHistoryItem, RemotePlayHistorySource, RenamePlaylistRequest,
 };
 use auth::{QQMusicAuthService, TransportQQMusicAuthProtocol};
 use clock::{Clock, SystemClock};
@@ -637,6 +638,19 @@ impl QQMusicService {
             .playlist_tracks(playlist, cursor, limit)
             .await?;
         self.account.remember_songs(&detail.tracks.items).await;
+        Ok(detail)
+    }
+
+    pub async fn listening_statistics(&self) -> Result<AccountListeningStatistics, QQMusicError> {
+        self.account.listening_statistics().await
+    }
+
+    pub async fn listening_statistics_detail(
+        &self,
+        request: AccountListeningStatisticsDetailRequest,
+    ) -> Result<AccountListeningStatisticsDetail, QQMusicError> {
+        let detail = self.account.listening_statistics_detail(request).await?;
+        self.account.remember_songs(&detail.tracks).await;
         Ok(detail)
     }
 
@@ -3607,7 +3621,10 @@ fn normalize_qm_songlist(
     })
 }
 
-fn normalize_qm_song(raw: qqmusic_api::Song, fallback_track_number: u32) -> Option<Song> {
+pub(super) fn normalize_qm_song(
+    raw: qqmusic_api::Song,
+    fallback_track_number: u32,
+) -> Option<Song> {
     let song_mid = valid_mid(&raw.mid)?;
     let album_mid = valid_mid(&raw.album.mid).unwrap_or_default();
     let title = clean_text(if raw.title.trim().is_empty() {

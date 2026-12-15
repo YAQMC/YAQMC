@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   StatisticsDimensionTotal,
@@ -8,20 +8,29 @@ import type {
   StatisticsRange,
   StatisticsSnapshot,
 } from '@yaqmc/client';
+import { useAccountStore } from '../application/account-runtime';
+import { useOfficialStatisticsRuntime } from '../application/official-statistics-runtime';
 import { useStatisticsRuntime } from '../application/statistics-runtime';
 import { EntityLink } from '../components/EntityLink';
+import { OfficialStatisticsTab } from '../components/OfficialStatisticsTab';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingState } from '../components/ui/LoadingState';
 import { PageHeading } from '../components/ui/PageHeading';
 import { Tabs } from '../components/ui/Tabs';
 
 const RANGES: StatisticsRange[] = ['7-days', '30-days', '365-days', 'all-time'];
+const SECTIONS = ['local', 'official'] as const;
+type StatisticsSection = (typeof SECTIONS)[number];
 
 export function StatisticsPage() {
   const { t, i18n } = useTranslation('pages');
   const { t: common } = useTranslation('common');
+  const [section, setSection] = useState<StatisticsSection>('local');
   const [range, setRange] = useState<StatisticsRange>('30-days');
   const { resource, refresh, exportData, clear } = useStatisticsRuntime(range);
+  const official = useOfficialStatisticsRuntime(section === 'official');
+  const accountState = useAccountStore((state) => state.snapshot.state);
+  const openAccountDialog = useAccountStore((state) => state.openDialog);
   const [busyAction, setBusyAction] = useState<StatisticsExportFormat | 'clear' | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -60,130 +69,188 @@ export function StatisticsPage() {
   };
 
   const snapshot = resource.data;
+  const officialRefreshing = official.resource.status === 'loading';
   return (
     <div className="page standard-page statistics-page">
       <PageHeading
         title={t('statistics.title')}
-        description={t('statistics.subtitle')}
+        description={t(
+          section === 'local' ? 'statistics.subtitle' : 'statistics.official.subtitle',
+        )}
         titleId="statistics-title"
         actions={
-          <>
+          section === 'local' ? (
+            <>
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={busyAction !== null}
+                onClick={() => void runExport('json')}
+              >
+                <Download size={16} />
+                {busyAction === 'json' ? t('statistics.exporting') : t('statistics.exportJson')}
+              </button>
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={busyAction !== null}
+                onClick={() => void runExport('csv')}
+              >
+                <Download size={16} />
+                {busyAction === 'csv' ? t('statistics.exporting') : t('statistics.exportCsv')}
+              </button>
+            </>
+          ) : (
             <button
               type="button"
               className="button button--secondary"
-              disabled={busyAction !== null}
-              onClick={() => void runExport('json')}
+              disabled={accountState !== 'authenticated' || officialRefreshing}
+              onClick={() => void official.refresh()}
             >
-              <Download size={16} />
-              {busyAction === 'json' ? t('statistics.exporting') : t('statistics.exportJson')}
+              <RefreshCw
+                size={16}
+                className={officialRefreshing ? 'official-statistics__spinner' : undefined}
+              />
+              {officialRefreshing
+                ? t('statistics.official.refreshing')
+                : t('statistics.official.refresh')}
             </button>
-            <button
-              type="button"
-              className="button button--secondary"
-              disabled={busyAction !== null}
-              onClick={() => void runExport('csv')}
-            >
-              <Download size={16} />
-              {busyAction === 'csv' ? t('statistics.exporting') : t('statistics.exportCsv')}
-            </button>
-          </>
+          )
         }
       />
 
       <Tabs
-        items={RANGES.map((candidate) => ({
+        items={SECTIONS.map((candidate) => ({
           id: candidate,
-          label: t(`statistics.range.${candidate}`),
+          label: t(`statistics.section.${candidate}`),
         }))}
-        activeId={range}
-        onSelect={setRange}
-        label={t('statistics.ranges')}
-        idPrefix="statistics-range"
-        panelId="statistics-range-panel"
-        variant="segmented"
+        activeId={section}
+        onSelect={setSection}
+        label={t('statistics.sections')}
+        idPrefix="statistics-section"
+        panelId={(id) => `statistics-${id}-panel`}
+        variant="underline"
       />
 
-      {message && (
-        <p role="status" className="statistics-page__notice">
-          {message}
-        </p>
-      )}
-      {actionError && (
-        <p role="alert" className="statistics-page__notice statistics-page__notice--error">
-          {t('statistics.actionFailed', { error: actionError })}
-        </p>
-      )}
-      {resource.status === 'error' && (
-        <div className="statistics-page__notice statistics-page__notice--error" role="alert">
-          <span>{t('statistics.loadFailed')}</span>
-          <button type="button" onClick={() => void refresh()}>
-            {common('retry')}
-          </button>
-        </div>
-      )}
-
-      <div
-        id="statistics-range-panel"
-        role="tabpanel"
-        aria-labelledby={`statistics-range-${range}`}
-        aria-busy={resource.status === 'loading'}
-      >
-        {resource.status === 'loading' && !snapshot ? (
-          <LoadingState label={t('statistics.loading')} />
-        ) : snapshot ? (
-          <StatisticsContent
-            snapshot={snapshot}
-            locale={i18n.language}
-            formatDuration={formatDuration}
+      {section === 'local' ? (
+        <div
+          id="statistics-local-panel"
+          role="tabpanel"
+          aria-labelledby="statistics-section-local"
+          className="statistics-page__panel"
+        >
+          <Tabs
+            items={RANGES.map((candidate) => ({
+              id: candidate,
+              label: t(`statistics.range.${candidate}`),
+            }))}
+            activeId={range}
+            onSelect={setRange}
+            label={t('statistics.ranges')}
+            idPrefix="statistics-range"
+            panelId="statistics-range-panel"
+            variant="segmented"
           />
-        ) : null}
-      </div>
 
-      <section className="statistics-page__danger" aria-labelledby="statistics-data-title">
-        <div>
-          <h2 id="statistics-data-title">{t('statistics.localData')}</h2>
-          <p>
-            {t('statistics.databaseSize', {
-              size: formatBytes(snapshot?.databaseBytes ?? 0, i18n.language),
-            })}
-          </p>
-        </div>
-        {confirmClear ? (
+          {message && (
+            <p role="status" className="statistics-page__notice">
+              {message}
+            </p>
+          )}
+          {actionError && (
+            <p role="alert" className="statistics-page__notice statistics-page__notice--error">
+              {t('statistics.actionFailed', { error: actionError })}
+            </p>
+          )}
+          {resource.status === 'error' && (
+            <div className="statistics-page__notice statistics-page__notice--error" role="alert">
+              <span>{t('statistics.loadFailed')}</span>
+              <button type="button" onClick={() => void refresh()}>
+                {common('retry')}
+              </button>
+            </div>
+          )}
+
           <div
-            className="statistics-page__confirm"
-            role="group"
-            aria-label={t('statistics.confirmClear')}
+            id="statistics-range-panel"
+            role="tabpanel"
+            aria-labelledby={`statistics-range-${range}`}
+            aria-busy={resource.status === 'loading'}
           >
-            <span>{t('statistics.clearWarning')}</span>
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => setConfirmClear(false)}
-              disabled={busyAction !== null}
-            >
-              {common('cancel')}
-            </button>
-            <button
-              type="button"
-              className="danger-button"
-              onClick={() => void runClear()}
-              disabled={busyAction !== null}
-            >
-              {busyAction === 'clear' ? t('statistics.clearing') : t('statistics.confirmClear')}
-            </button>
+            {resource.status === 'loading' && !snapshot ? (
+              <LoadingState label={t('statistics.loading')} />
+            ) : snapshot ? (
+              <StatisticsContent
+                snapshot={snapshot}
+                locale={i18n.language}
+                formatDuration={formatDuration}
+              />
+            ) : null}
           </div>
-        ) : (
-          <button
-            type="button"
-            className="danger-button"
-            onClick={() => setConfirmClear(true)}
-            disabled={busyAction !== null}
-          >
-            <Trash2 size={16} />
-            {t('statistics.clear')}
-          </button>
-        )}
-      </section>
+
+          <section className="statistics-page__danger" aria-labelledby="statistics-data-title">
+            <div>
+              <h2 id="statistics-data-title">{t('statistics.localData')}</h2>
+              <p>
+                {t('statistics.databaseSize', {
+                  size: formatBytes(snapshot?.databaseBytes ?? 0, i18n.language),
+                })}
+              </p>
+            </div>
+            {confirmClear ? (
+              <div
+                className="statistics-page__confirm"
+                role="group"
+                aria-label={t('statistics.confirmClear')}
+              >
+                <span>{t('statistics.clearWarning')}</span>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setConfirmClear(false)}
+                  disabled={busyAction !== null}
+                >
+                  {common('cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="danger-button"
+                  onClick={() => void runClear()}
+                  disabled={busyAction !== null}
+                >
+                  {busyAction === 'clear' ? t('statistics.clearing') : t('statistics.confirmClear')}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="danger-button"
+                onClick={() => setConfirmClear(true)}
+                disabled={busyAction !== null}
+              >
+                <Trash2 size={16} />
+                {t('statistics.clear')}
+              </button>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div
+          id="statistics-official-panel"
+          role="tabpanel"
+          aria-labelledby="statistics-section-official"
+          className="statistics-page__panel"
+        >
+          <OfficialStatisticsTab
+            accountState={accountState}
+            resource={official.resource}
+            details={official.details}
+            onLogin={openAccountDialog}
+            onRefresh={official.refresh}
+            onLoadDetail={official.loadDetail}
+          />
+        </div>
+      )}
     </div>
   );
 }

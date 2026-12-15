@@ -9,6 +9,8 @@ import type {
 import { CHANNEL_PLAYER_SNAPSHOT, type ChannelName, type ChannelPayload } from '../protocol/events';
 import {
   DEFAULT_PROFILE_ID,
+  type AccountListeningStatistics,
+  type AccountListeningStatisticsDetail,
   type ContinuationSnapshot,
   type HomeFeed,
   type PlayerSnapshot,
@@ -20,6 +22,41 @@ import type { MethodName, MethodParams, MethodResult } from '../protocol/methods
 export interface FakeCatalog {
   getHome(refresh?: boolean): Promise<HomeFeed>;
 }
+
+const emptyTrait = () => ({
+  id: '',
+  label: '',
+  englishLabel: '',
+  keyword: '',
+  slogan: '',
+});
+
+const emptyListeningStatistics = (): AccountListeningStatistics => ({
+  profile: { rows: [] },
+  musicGene: {
+    currentMonth: 0,
+    monthlyPlayCounts: [],
+    ages: [],
+    bpm: { label: '', keyword: '', slogan: '', minScore: 0, maxScore: 0 },
+    mbti: emptyTrait(),
+    realMbti: null,
+    timePreference: emptyTrait(),
+    characterColor: emptyTrait(),
+    genres: [],
+    singers: [],
+    statuses: [],
+    grooving: { label: '', keyword: '', slogan: '', level: 0 },
+    slowDegree: null,
+    description: '',
+  },
+});
+
+const emptyListeningStatisticsDetail = (): AccountListeningStatisticsDetail => ({
+  title: '',
+  subtitle: '',
+  cover: { src: '', alt: '', dominantColor: '#6b4f46' },
+  tracks: [],
+});
 
 const emptySnapshot = (): PlayerSnapshot => ({
   queue: [],
@@ -220,6 +257,10 @@ export function createFakeBridge(options?: {
       }
       case 'statistics_clear':
         return { deletedSessions: 0, revision: 0 } as MethodResult[M];
+      case 'qqmusic_account_listening_statistics':
+        return emptyListeningStatistics() as MethodResult[M];
+      case 'qqmusic_account_listening_statistics_detail':
+        return emptyListeningStatisticsDetail() as MethodResult[M];
       default:
         throw new Error(`${method} is not implemented on the fake bridge`);
     }

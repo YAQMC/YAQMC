@@ -19,9 +19,9 @@ use crate::provider_profiles::ProviderProfileManagerError;
 use crate::statistics::{StatisticsChanged, StatisticsExportRequest};
 use crate::CoreHandle;
 use yaqmc_provider_api::{
-    CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest, FavoriteMutationRequest,
-    PlaylistTrackMutationRequest, ProviderCommandError, ProviderProfileKey, ProviderResult,
-    RenamePlaylistRequest,
+    AccountListeningStatisticsDetailRequest, CollectPlaylistRequest, CreatePlaylistRequest,
+    DeletePlaylistRequest, FavoriteMutationRequest, PlaylistTrackMutationRequest,
+    ProviderCommandError, ProviderProfileKey, ProviderResult, RenamePlaylistRequest,
 };
 
 use super::ops;
@@ -126,6 +126,8 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "qqmusic_account_playlists",
     "qqmusic_account_playlist_tracks",
     "qqmusic_account_recently_played",
+    "qqmusic_account_listening_statistics",
+    "qqmusic_account_listening_statistics_detail",
     "qqmusic_set_favorite",
     "qqmusic_create_playlist",
     "qqmusic_rename_playlist",
@@ -1483,6 +1485,13 @@ async fn invoke_core(
         "qqmusic_account_recently_played" => {
             let CursorPageParams { cursor, limit } = parse(&params)?;
             provider(core.qq_music().account_recently_played(cursor, limit).await)
+        }
+        "qqmusic_account_listening_statistics" => {
+            provider(core.qq_music().listening_statistics().await)
+        }
+        "qqmusic_account_listening_statistics_detail" => {
+            let request: AccountListeningStatisticsDetailRequest = parse(&params)?;
+            provider(core.qq_music().listening_statistics_detail(request).await)
         }
         "qqmusic_set_favorite" => {
             let NamedRequest::<FavoriteMutationRequest> { request } = parse(&params)?;

@@ -102,6 +102,137 @@ pub struct RemotePlayHistoryItem {
     pub source: RemotePlayHistorySource,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsMonth {
+    pub month: i64,
+    pub play_count: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsTrait {
+    pub id: String,
+    pub label: String,
+    pub english_label: String,
+    pub keyword: String,
+    pub slogan: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsAge {
+    pub label: String,
+    pub keyword: String,
+    pub slogan: String,
+    pub change_age: i64,
+    pub change_age_tag: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsBpm {
+    pub label: String,
+    pub keyword: String,
+    pub slogan: String,
+    pub min_score: i64,
+    pub max_score: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsStatus {
+    pub key: String,
+    pub label: String,
+    pub value: i64,
+    pub change: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsGrooving {
+    pub label: String,
+    pub keyword: String,
+    pub slogan: String,
+    pub level: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsGene {
+    pub current_month: i64,
+    pub monthly_play_counts: Vec<AccountListeningStatisticsMonth>,
+    pub ages: Vec<AccountListeningStatisticsAge>,
+    pub bpm: AccountListeningStatisticsBpm,
+    pub mbti: AccountListeningStatisticsTrait,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub real_mbti: Option<AccountListeningStatisticsTrait>,
+    pub time_preference: AccountListeningStatisticsTrait,
+    pub character_color: AccountListeningStatisticsTrait,
+    pub genres: Vec<AccountListeningStatisticsTrait>,
+    pub singers: Vec<AccountListeningStatisticsTrait>,
+    pub statuses: Vec<AccountListeningStatisticsStatus>,
+    pub grooving: AccountListeningStatisticsGrooving,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slow_degree: Option<AccountListeningStatisticsTrait>,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsCard {
+    pub id: String,
+    pub cmd: i64,
+    pub title: String,
+    pub subtitle: String,
+    pub cover: Artwork,
+    pub year: i64,
+    pub track_count: u64,
+    pub expandable: bool,
+    pub tj_report: String,
+    #[serde(default)]
+    pub ext: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsRow {
+    pub title: String,
+    pub cards: Vec<AccountListeningStatisticsCard>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsProfile {
+    pub rows: Vec<AccountListeningStatisticsRow>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatistics {
+    pub profile: AccountListeningStatisticsProfile,
+    pub music_gene: AccountListeningStatisticsGene,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsDetailRequest {
+    pub cmd: i64,
+    #[serde(default)]
+    pub tj_report: String,
+    #[serde(default)]
+    pub ext: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsDetail {
+    pub title: String,
+    pub subtitle: String,
+    pub cover: Artwork,
+    pub tracks: Vec<Song>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EntitlementTier {

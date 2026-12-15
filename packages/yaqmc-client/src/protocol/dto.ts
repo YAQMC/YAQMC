@@ -504,6 +504,108 @@ export interface RemotePlayHistoryItem {
   source: 'qqmusic-account' | 'local-playback';
 }
 
+export interface AccountListeningStatisticsMonth {
+  month: number;
+  playCount: number;
+}
+
+export interface AccountListeningStatisticsTrait {
+  id: string;
+  label: string;
+  englishLabel: string;
+  keyword: string;
+  slogan: string;
+}
+
+export interface AccountListeningStatisticsAge {
+  label: string;
+  keyword: string;
+  slogan: string;
+  changeAge: number;
+  changeAgeTag: string;
+}
+
+export interface AccountListeningStatisticsBpm {
+  label: string;
+  keyword: string;
+  slogan: string;
+  minScore: number;
+  maxScore: number;
+}
+
+export interface AccountListeningStatisticsStatus {
+  key: string;
+  label: string;
+  value: number;
+  change: number;
+}
+
+export interface AccountListeningStatisticsGrooving {
+  label: string;
+  keyword: string;
+  slogan: string;
+  level: number;
+}
+
+export interface AccountListeningStatisticsGene {
+  currentMonth: number;
+  monthlyPlayCounts: AccountListeningStatisticsMonth[];
+  ages: AccountListeningStatisticsAge[];
+  bpm: AccountListeningStatisticsBpm;
+  mbti: AccountListeningStatisticsTrait;
+  realMbti: AccountListeningStatisticsTrait | null;
+  timePreference: AccountListeningStatisticsTrait;
+  characterColor: AccountListeningStatisticsTrait;
+  genres: AccountListeningStatisticsTrait[];
+  singers: AccountListeningStatisticsTrait[];
+  statuses: AccountListeningStatisticsStatus[];
+  grooving: AccountListeningStatisticsGrooving;
+  slowDegree: AccountListeningStatisticsTrait | null;
+  description: string;
+}
+
+export type AccountListeningStatisticsExt = Record<string, unknown> | unknown[] | null;
+
+export interface AccountListeningStatisticsCard {
+  id: string;
+  cmd: number;
+  title: string;
+  subtitle: string;
+  cover: Artwork;
+  year: number;
+  trackCount: number;
+  expandable: boolean;
+  tjReport: string;
+  ext: AccountListeningStatisticsExt;
+}
+
+export interface AccountListeningStatisticsRow {
+  title: string;
+  cards: AccountListeningStatisticsCard[];
+}
+
+export interface AccountListeningStatisticsProfile {
+  rows: AccountListeningStatisticsRow[];
+}
+
+export interface AccountListeningStatistics {
+  profile: AccountListeningStatisticsProfile;
+  musicGene: AccountListeningStatisticsGene;
+}
+
+export interface AccountListeningStatisticsDetailRequest {
+  cmd: number;
+  tjReport: string;
+  ext: AccountListeningStatisticsExt;
+}
+
+export interface AccountListeningStatisticsDetail {
+  title: string;
+  subtitle: string;
+  cover: Artwork;
+  tracks: Song[];
+}
+
 export type EntitlementTier = 'free' | 'green-diamond' | 'music-vip' | 'super-vip' | 'unknown';
 export type MembershipState = 'active' | 'expired' | 'inactive' | 'unknown';
 

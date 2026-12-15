@@ -165,6 +165,10 @@ export class YaqmcClient {
     ) => this.invoke('qqmusic_account_playlist_tracks', { playlist, cursor, limit }),
     recentlyPlayed: (cursor: string | null, limit: number) =>
       this.invoke('qqmusic_account_recently_played', { cursor, limit }),
+    listeningStatistics: () => this.invoke('qqmusic_account_listening_statistics'),
+    listeningStatisticsDetail: (
+      request: MethodParams['qqmusic_account_listening_statistics_detail'],
+    ) => this.invoke('qqmusic_account_listening_statistics_detail', request),
     setFavorite: (request: MethodParams['qqmusic_set_favorite']['request']) =>
       this.invoke('qqmusic_set_favorite', { request }),
     createPlaylist: (request: MethodParams['qqmusic_create_playlist']['request']) =>

@@ -1084,6 +1084,32 @@
       "main"
     ],
     "mainWindowOnly": true,
+    "name": "qqmusic_account_listening_statistics",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "standard",
+    "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
+      "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
+    "name": "qqmusic_account_listening_statistics_detail",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "standard",
+    "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
+      "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
     "name": "qqmusic_set_favorite",
     "owner": "core",
     "requestCap": 1048576,

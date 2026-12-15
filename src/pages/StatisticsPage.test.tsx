@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StatisticsSnapshot } from '@yaqmc/client';
+import type { AccountListeningStatistics, StatisticsSnapshot } from '@yaqmc/client';
 import { NavigationProvider } from '../application/navigation-context';
 import i18n from '../i18n';
 
@@ -11,8 +11,31 @@ const statisticsMocks = vi.hoisted(() => ({
   clear: vi.fn(),
 }));
 
+const officialMocks = vi.hoisted(() => ({
+  useRuntime: vi.fn(),
+  refresh: vi.fn(),
+  loadDetail: vi.fn(),
+}));
+
+const accountMocks = vi.hoisted(() => ({
+  state: 'authenticated' as 'authenticated' | 'guest',
+  openDialog: vi.fn(),
+}));
+
 vi.mock('../application/statistics-runtime', () => ({
   useStatisticsRuntime: statisticsMocks.useRuntime,
+}));
+
+vi.mock('../application/official-statistics-runtime', () => ({
+  useOfficialStatisticsRuntime: officialMocks.useRuntime,
+}));
+
+vi.mock('../application/account-runtime', () => ({
+  useAccountStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      snapshot: { state: accountMocks.state },
+      openDialog: accountMocks.openDialog,
+    }),
 }));
 
 import { StatisticsPage } from './StatisticsPage';
@@ -46,6 +69,75 @@ const populated: StatisticsSnapshot = {
   providers: [{ key: 'qqmusic', listenedMs: 3_600_000, playCount: 4 }],
 };
 
+const officialStatistics: AccountListeningStatistics = {
+  profile: {
+    rows: [
+      {
+        title: '偏爱歌曲排行榜',
+        cards: [
+          {
+            id: '0:0:4',
+            cmd: 4,
+            title: '你的听歌周榜',
+            subtitle: '你的听歌周榜',
+            cover: { src: '', alt: '', dominantColor: '#53606f' },
+            year: 0,
+            trackCount: 10,
+            expandable: true,
+            tjReport: 'profile-track',
+            ext: null,
+          },
+        ],
+      },
+    ],
+  },
+  musicGene: {
+    currentMonth: 12,
+    monthlyPlayCounts: [
+      { month: 11, playCount: 145 },
+      { month: 12, playCount: 51 },
+    ],
+    ages: [
+      {
+        label: '15岁',
+        keyword: '音乐年龄',
+        slogan: '耳机放着中学生广播体操',
+        changeAge: 0,
+        changeAgeTag: '岁月静好',
+      },
+    ],
+    bpm: { label: 'BPM 3档', keyword: '耳感 BPM', slogan: '', minScore: 88, maxScore: 114 },
+    mbti: {
+      id: '6000',
+      label: 'INTJ',
+      englishLabel: '',
+      keyword: '我的人格',
+      slogan: '神秘的「理性能力者」',
+    },
+    realMbti: null,
+    timePreference: {
+      id: '3',
+      label: '日暮耳机党',
+      englishLabel: '',
+      keyword: '时段口味',
+      slogan: '',
+    },
+    characterColor: {
+      id: '6023',
+      label: '水墨蓝',
+      englishLabel: '',
+      keyword: '性格色彩',
+      slogan: '',
+    },
+    genres: [{ id: '7', label: '流行', englishLabel: 'Pop', keyword: '新鲜发现', slogan: '' }],
+    singers: [{ id: '5021', label: '卫兰', englishLabel: '', keyword: '新鲜发现', slogan: '' }],
+    statuses: [{ key: 'loneliness', label: '孤独值', value: 63, change: 27 }],
+    grooving: { label: '1级', keyword: '律动感', slogan: '', level: 0 },
+    slowDegree: null,
+    description: '你最近会在音乐中为自己注入满满斗志与能量。',
+  },
+};
+
 function renderPage(onNavigate = vi.fn()) {
   return {
     onNavigate,
@@ -69,6 +161,16 @@ describe('StatisticsPage', () => {
       exportData: statisticsMocks.exportData,
       clear: statisticsMocks.clear,
     }));
+    officialMocks.refresh.mockReset().mockResolvedValue(officialStatistics);
+    officialMocks.loadDetail.mockReset().mockResolvedValue(null);
+    officialMocks.useRuntime.mockReset().mockImplementation(() => ({
+      resource: { status: 'ready', data: officialStatistics, error: null },
+      details: {},
+      refresh: officialMocks.refresh,
+      loadDetail: officialMocks.loadDetail,
+    }));
+    accountMocks.state = 'authenticated';
+    accountMocks.openDialog.mockReset();
   });
 
   it('renders metrics and accessible range tabs with keyboard activation', () => {
@@ -121,5 +223,37 @@ describe('StatisticsPage', () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'No listening statistics yet' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Top songs' })).not.toBeInTheDocument();
+  });
+
+  it('switches to the official listening profile and requests the selected card', async () => {
+    renderPage();
+    expect(officialMocks.useRuntime).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Official listening profile' }));
+    expect(officialMocks.useRuntime).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('heading', { name: 'Music gene' })).toBeVisible();
+    expect(screen.getByText('你最近会在音乐中为自己注入满满斗志与能量。')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '偏爱歌曲排行榜' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open “你的听歌周榜”' }));
+    await waitFor(() =>
+      expect(officialMocks.loadDetail).toHaveBeenCalledWith('0:0:4', {
+        cmd: 4,
+        tjReport: 'profile-track',
+        ext: null,
+      }),
+    );
+    expect(screen.getByRole('dialog', { name: '你的听歌周榜' })).toBeVisible();
+  });
+
+  it('prompts signed-out listeners to open the QQ Music login dialog', () => {
+    accountMocks.state = 'guest';
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Official listening profile' }));
+    expect(
+      screen.getByRole('heading', { name: 'Sign in to view your official listening profile' }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in to QQ Music' }));
+    expect(accountMocks.openDialog).toHaveBeenCalledOnce();
   });
 });

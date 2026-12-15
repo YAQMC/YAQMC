@@ -401,6 +401,16 @@ const METHODS: &[MethodSpec] = &[
         MethodOwner::Core,
         OriginClass::Main,
     ),
+    spec(
+        "qqmusic_account_listening_statistics",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
+    spec(
+        "qqmusic_account_listening_statistics_detail",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
     spec("qqmusic_set_favorite", MethodOwner::Core, OriginClass::Main),
     spec(
         "qqmusic_create_playlist",

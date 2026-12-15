@@ -245,6 +245,23 @@ impl api::ProviderAccount for QQMusicService {
         map_page(value, |item| item.into_scoped(self.profile_key()))
     }
 
+    async fn listening_statistics(&self) -> api::ProviderResult<api::AccountListeningStatistics> {
+        QQMusicService::listening_statistics(self)
+            .await
+            .map_err(provider_error)
+    }
+
+    async fn listening_statistics_detail(
+        &self,
+        request: api::AccountListeningStatisticsDetailRequest,
+    ) -> api::ProviderResult<api::AccountListeningStatisticsDetail> {
+        let mut value = QQMusicService::listening_statistics_detail(self, request)
+            .await
+            .map_err(provider_error)?;
+        scope_tracks(&mut value.tracks, self.profile_key())?;
+        Ok(value)
+    }
+
     async fn set_favorite(
         &self,
         request: api::FavoriteMutationRequest,
@@ -922,6 +939,29 @@ mod tests {
         let mapped = map_page(page, |item| item.into_scoped(&profile)).unwrap();
         expected["items"][0]["song"]["provider"]["profileId"] = json!("work");
         assert_eq!(serde_json::to_value(mapped).unwrap(), expected);
+    }
+
+    #[test]
+    fn official_listening_detail_tracks_materialize_the_active_profile() {
+        let profile = api::ProviderProfileKey::new("qqmusic", "work").expect("profile key");
+        let track = song("001X3HEN1oK0Jr");
+        let mut detail = api::AccountListeningStatisticsDetail {
+            title: "Official card".to_owned(),
+            subtitle: String::new(),
+            cover: track.artwork.clone(),
+            tracks: vec![track],
+        };
+
+        scope_tracks(&mut detail.tracks, &profile).expect("scope official listening tracks");
+
+        assert_eq!(
+            detail.tracks[0]
+                .provider
+                .as_ref()
+                .expect("scoped provider reference")
+                .profile_id,
+            "work"
+        );
     }
 
     #[test]
