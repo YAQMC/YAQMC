@@ -3207,16 +3207,31 @@
   gap: 24px;
 }
 
+.official-statistics__overview,
 .official-statistics__panel,
 .official-statistics__profile {
   display: grid;
   gap: 20px;
+  min-width: 0;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
 }
 
+.official-statistics__overview {
+  gap: 18px;
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 42%
+    ),
+    color-mix(in srgb, var(--surface-raised) 88%, transparent);
+}
+
+.official-statistics__section-head,
 .official-statistics__panel-head {
   display: flex;
   align-items: flex-start;
@@ -3224,15 +3239,88 @@
   gap: 16px;
 }
 
+.official-statistics__section-head h2,
 .official-statistics__panel-head h2 {
   margin: 0;
   font-size: var(--text-lg);
 }
 
+.official-statistics__section-head p,
 .official-statistics__panel-head p {
-  margin-top: 5px;
+  margin: 5px 0 0;
   color: var(--text-tertiary);
   font-size: var(--text-sm);
+}
+
+.official-statistics__summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.official-statistics__summary-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+
+.official-statistics__summary-card > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.official-statistics__summary-card > span em {
+  padding: 2px 7px;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-style: normal;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.official-statistics__summary-card > strong {
+  color: var(--text);
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.official-statistics__summary-card > small {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.official-statistics__summary-card > .official-statistics__status-track {
+  margin-top: 3px;
+}
+
+.official-statistics__equities {
+  display: grid;
+  gap: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.official-statistics__layout {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+.official-statistics__layout--split {
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
 }
 
 .official-statistics__description {
@@ -3247,10 +3335,10 @@
 
 .official-statistics__months {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
   align-items: stretch;
-  gap: 10px;
-  height: 190px;
+  gap: 6px;
+  height: 180px;
 }
 
 .official-statistics__month {
@@ -3301,6 +3389,21 @@
   gap: 12px;
 }
 
+.official-statistics__facts--gene {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.official-statistics__facts--gene .official-statistics__fact {
+  padding: 12px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 3.5%, transparent);
+}
+
+.official-statistics__facts--gene .official-statistics__fact > strong {
+  font-size: var(--text-md);
+}
+
 .official-statistics__fact {
   display: grid;
   align-content: start;
@@ -3334,17 +3437,18 @@
 
 .official-statistics__tag-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 16px;
 }
 
 .official-statistics__tag-group h3,
+.official-statistics__equities h3,
 .official-statistics__status-section h3,
-.official-statistics__friend-rank h3,
 .official-statistics__row h3 {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .official-statistics__tags {
@@ -3370,7 +3474,7 @@
 
 .official-statistics__statuses {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 14px;
 }
 
@@ -3414,25 +3518,13 @@
   );
 }
 
-.official-statistics__power-level {
-  display: grid;
-  gap: 8px;
-}
-
 .official-statistics__friend-rank {
-  display: grid;
-  gap: 10px;
-}
-
-.official-statistics__rank-summary {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
+  min-width: 0;
 }
 
 .official-statistics__rank-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3442,10 +3534,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
+  min-width: 0;
+  padding: 9px 10px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 
 .official-statistics__rank-no {
@@ -3674,6 +3766,12 @@ button.official-statistics-card:focus-visible {
   color: var(--danger);
 }
 
+@media (max-width: 1180px) {
+  .official-statistics__layout--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 980px) {
   .statistics-page__summary,
   .statistics-page__rankings {
@@ -3699,6 +3797,7 @@ button.official-statistics-card:focus-visible {
   .statistics-page__summary,
   .statistics-page__rankings,
   .statistics-page__dimensions,
+  .official-statistics__summary,
   .official-statistics__cards {
     grid-template-columns: 1fr;
   }
@@ -3708,9 +3807,18 @@ button.official-statistics-card:focus-visible {
     gap: 18px;
   }
 
+  .official-statistics__overview,
   .official-statistics__panel,
   .official-statistics__profile {
     padding: 16px;
+  }
+
+  .official-statistics__overview {
+    gap: 16px;
+  }
+
+  .official-statistics__layout {
+    gap: 18px;
   }
 
   .official-statistics__months {

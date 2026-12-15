@@ -146,8 +146,17 @@ export function OfficialStatisticsTab({
       )}
 
       <div className="official-statistics">
-        {power && <ListeningPowerSection power={power} />}
-        {hasGene && <MusicGeneSection gene={statistics.musicGene} />}
+        {power && <ListeningPowerOverview power={power} />}
+        {(hasGene || power) && (
+          <div
+            className={`official-statistics__layout${
+              hasGene && power ? ' official-statistics__layout--split' : ''
+            }`}
+          >
+            {hasGene && <MusicGeneSection gene={statistics.musicGene} />}
+            {power && <FriendRankSection rank={power.friendRank} />}
+          </div>
+        )}
         {hasProfile && <ListeningProfileSection rows={statistics.profile.rows} onOpen={openCard} />}
       </div>
 
@@ -186,7 +195,7 @@ function detailRequest(
   return { cmd: card.cmd, tjReport: card.tjReport, ext: card.ext };
 }
 
-function ListeningPowerSection({ power }: { power: AccountListeningPower }) {
+function ListeningPowerOverview({ power }: { power: AccountListeningPower }) {
   const { t, i18n } = useTranslation('pages');
   const number = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
   const formatSeconds = (seconds: number) =>
@@ -203,56 +212,52 @@ function ListeningPowerSection({ power }: { power: AccountListeningPower }) {
 
   return (
     <section
-      className="official-statistics__panel"
+      className="official-statistics__overview"
       aria-labelledby="official-listening-power-title"
     >
-      <header className="official-statistics__panel-head">
+      <header className="official-statistics__section-head">
         <div>
           <h2 id="official-listening-power-title">{t('statistics.official.soundPower')}</h2>
           <p>{t('statistics.official.soundPowerDescription')}</p>
         </div>
       </header>
 
-      <div className="official-statistics__facts">
-        <GeneFact
-          label={t('statistics.official.todayListenTime')}
-          value={formatSeconds(power.todayListenTimeSeconds)}
-          description={t('statistics.official.todayListenTimeHint')}
-        />
-        <GeneFact
-          label={t('statistics.official.soundPowerLevel')}
-          value={levelLabel}
-          meta={hugeVip ? t('statistics.official.hugeVip') : undefined}
-        />
-        <GeneFact
-          label={t('statistics.official.medalCount')}
-          value={number.format(power.medalNum)}
-        />
-      </div>
-
-      <div className="official-statistics__power-level">
-        <div className="official-statistics__status-head">
-          <span>{t('statistics.official.soundPowerLevel')}</span>
-          <strong>
+      <div className="official-statistics__summary">
+        <article className="official-statistics__summary-card">
+          <span>{t('statistics.official.todayListenTime')}</span>
+          <strong>{formatSeconds(power.todayListenTimeSeconds)}</strong>
+          <small>{t('statistics.official.todayListenTimeHint')}</small>
+        </article>
+        <article className="official-statistics__summary-card">
+          <span>
+            {t('statistics.official.soundPowerLevel')}
+            {hugeVip && <em>{t('statistics.official.hugeVip')}</em>}
+          </span>
+          <strong>{levelLabel}</strong>
+          <small>
             {level.reachMaxLevel
               ? t('statistics.official.soundPowerMaxLevel')
               : `${number.format(level.value)} / ${number.format(level.nextValue)}`}
-          </strong>
-        </div>
-        <div
-          className="official-statistics__status-track"
-          role="progressbar"
-          aria-label={t('statistics.official.soundPowerLevelProgress', { name: levelLabel })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
-        >
-          <i style={{ width: `${progress}%` }} />
-        </div>
+          </small>
+          <div
+            className="official-statistics__status-track"
+            role="progressbar"
+            aria-label={t('statistics.official.soundPowerLevelProgress', { name: levelLabel })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress)}
+          >
+            <i style={{ width: `${progress}%` }} />
+          </div>
+        </article>
+        <article className="official-statistics__summary-card">
+          <span>{t('statistics.official.medalCount')}</span>
+          <strong>{number.format(power.medalNum)}</strong>
+        </article>
       </div>
 
       {power.equities.length > 0 && (
-        <div className="official-statistics__tag-group">
+        <div className="official-statistics__equities">
           <h3>{t('statistics.official.soundPowerEquities')}</h3>
           <div className="official-statistics__tags">
             {power.equities.map((equity, index) => (
@@ -267,35 +272,47 @@ function ListeningPowerSection({ power }: { power: AccountListeningPower }) {
           </div>
         </div>
       )}
+    </section>
+  );
+}
 
-      <div className="official-statistics__friend-rank">
-        <h3>{t('statistics.official.friendRank')}</h3>
-        {power.friendRank.entries.length > 0 ? (
-          <>
-            {power.friendRank.myRankNo > 0 && (
-              <p className="official-statistics__rank-summary">
-                {t('statistics.official.friendRankMine', {
-                  rank: power.friendRank.myRankNo,
-                  duration: formatSeconds(power.friendRank.myPlayTimeSeconds),
-                })}
-              </p>
-            )}
-            <ol className="official-statistics__rank-list">
-              {power.friendRank.entries.map((friend) => (
-                <FriendRankEntry
-                  key={`${friend.uin}-${friend.rankNo}`}
-                  friend={friend}
-                  formatTime={formatSeconds}
-                />
-              ))}
-            </ol>
-          </>
-        ) : (
-          <p className="official-statistics__rank-empty">
-            {t('statistics.official.friendRankEmpty')}
-          </p>
-        )}
-      </div>
+function FriendRankSection({ rank }: { rank: AccountListeningPower['friendRank'] }) {
+  const { t, i18n } = useTranslation('pages');
+  const formatSeconds = (seconds: number) =>
+    formatTotalDuration(Math.max(0, seconds) * 1_000, i18n.language);
+  return (
+    <section
+      className="official-statistics__panel official-statistics__friend-rank"
+      aria-labelledby="official-friend-rank-title"
+    >
+      <header className="official-statistics__panel-head">
+        <div>
+          <h2 id="official-friend-rank-title">{t('statistics.official.friendRank')}</h2>
+          {rank.myRankNo > 0 && rank.entries.length > 0 && (
+            <p>
+              {t('statistics.official.friendRankMine', {
+                rank: rank.myRankNo,
+                duration: formatSeconds(rank.myPlayTimeSeconds),
+              })}
+            </p>
+          )}
+        </div>
+      </header>
+      {rank.entries.length > 0 ? (
+        <ol className="official-statistics__rank-list">
+          {rank.entries.map((friend) => (
+            <FriendRankEntry
+              key={`${friend.uin}-${friend.rankNo}`}
+              friend={friend}
+              formatTime={formatSeconds}
+            />
+          ))}
+        </ol>
+      ) : (
+        <p className="official-statistics__rank-empty">
+          {t('statistics.official.friendRankEmpty')}
+        </p>
+      )}
     </section>
   );
 }
@@ -372,7 +389,7 @@ function MusicGeneSection({ gene }: { gene: AccountListeningStatisticsGene }) {
         </div>
       )}
 
-      <div className="official-statistics__facts">
+      <div className="official-statistics__facts official-statistics__facts--gene">
         {gene.ages.map((age, index) => (
           <GeneFact
             key={`age-${age.label}-${index}`}
