@@ -415,6 +415,7 @@ function originMayUnlockKind(origin: string | undefined, kind: LyricsSurfaceKind
 type SurfaceRuntimeLike = {
   enabled?: unknown;
   interaction?: unknown;
+  hideInFullscreen?: unknown;
 };
 
 function asSurfaceRuntimeMap(
@@ -607,7 +608,7 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
     } else if (requested === 'interactive' && pendingUnlock.delete(kind)) {
       hostInteraction[kind] = 'interactive';
     }
-    deps.lyrics.show(kind);
+    deps.lyrics.show(kind, config.hideInFullscreen !== false);
     applyNativeInteraction(kind);
   };
 
