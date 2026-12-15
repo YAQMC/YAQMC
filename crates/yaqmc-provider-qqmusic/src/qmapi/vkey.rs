@@ -75,6 +75,16 @@ pub(crate) fn sanitize_qmapi_playback_url(url: &str) -> Result<String, QQMusicEr
     normalize_cdn_url(&origin, &path)
 }
 
+/// Signed-in clear playback resolves identically on Web. Guest Web can omit
+/// higher-quality URLs that Android still resolves, so guests keep Android.
+fn clear_playback_platform(authenticated: bool) -> Platform {
+    if authenticated {
+        Platform::Web
+    } else {
+        Platform::Android
+    }
+}
+
 /// Map host credentials and consume typed library playback sources.
 pub(crate) async fn clear_playable_urls(
     track_id: &str,
@@ -89,8 +99,8 @@ pub(crate) async fn clear_playable_urls(
         }
         _ => None,
     };
-    let client =
-        qmapi_client_with(credential.clone(), Some(Platform::Android)).map_err(map_qmapi_error)?;
+    let platform = clear_playback_platform(credential.is_some());
+    let client = qmapi_client_with(credential.clone(), Some(platform)).map_err(map_qmapi_error)?;
     let sources = qqmusic_api::playback::resolve_files(
         &client.song,
         track_id,
@@ -115,7 +125,7 @@ pub(crate) async fn encrypted_playable_sources(
     cookie_header: &str,
 ) -> Result<HashMap<String, Option<(String, String)>>, QQMusicError> {
     let credential = credential_from_uin_and_cookie(uin, cookie_header, None, u64::MAX)?;
-    let client = qmapi_client_with(Some(credential.clone()), Some(Platform::Android))
+    let client = qmapi_client_with(Some(credential.clone()), Some(Platform::Web))
         .map_err(map_qmapi_error)?;
     let sources = qqmusic_api::playback::resolve_files(
         &client.song,
@@ -170,6 +180,12 @@ mod tests {
     use yaqmc_provider_api::PlaybackLocation;
 
     use super::*;
+
+    #[test]
+    fn clear_playback_uses_web_when_signed_in_and_android_for_guests() {
+        assert_eq!(clear_playback_platform(true), Platform::Web);
+        assert_eq!(clear_playback_platform(false), Platform::Android);
+    }
 
     #[test]
     fn encrypted_filename_mapping_accepts_only_supported_shapes() {
