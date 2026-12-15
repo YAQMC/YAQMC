@@ -182,6 +182,8 @@ export const zhTW = {
         soundPowerEquities: '已享權益',
         friendRank: '好友今日聽歌榜',
         friendRankMine: '我排第 {{rank}} 名 · 今日 {{duration}}',
+        friendRankExpand: '展開其餘 {{count}} 位（今日 0 分鐘）',
+        friendRankCollapse: '收起 0 分鐘好友',
         friendRankEmpty: '今天還沒有好友上榜。',
         monthlyPlays: '近 {{count}} 個月播放數',
         monthlyPlaysDescription: '每月官方播放數',

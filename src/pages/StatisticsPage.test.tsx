@@ -364,6 +364,49 @@ describe('StatisticsPage', () => {
     expect(screen.getByRole('dialog', { name: '你的听歌周榜' })).toBeVisible();
   });
 
+  it('folds zero-minute friends while keeping the current user visible', () => {
+    const power = officialStatistics.power;
+    if (!power) throw new Error('officialStatistics fixture is missing power data');
+    const leader = power.friendRank.entries[0];
+    if (!leader) throw new Error('officialStatistics fixture is missing friend rank data');
+    const rankedStatistics: AccountListeningStatistics = {
+      ...officialStatistics,
+      power: {
+        ...power,
+        friendRank: {
+          ...power.friendRank,
+          myRankNo: 2,
+          myPlayTimeSeconds: 0,
+          entries: [
+            leader,
+            { ...leader, uin: '10001', nick: 'Current Listener', playTimeSeconds: 0, rankNo: 2 },
+            { ...leader, uin: '10003', nick: 'Zero Listener', playTimeSeconds: 0, rankNo: 3 },
+          ],
+        },
+      },
+    };
+    officialMocks.useRuntime.mockImplementation(() => ({
+      resource: { status: 'ready', data: rankedStatistics, error: null },
+      details: {},
+      refresh: officialMocks.refresh,
+      loadDetail: officialMocks.loadDetail,
+    }));
+
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Official listening profile' }));
+
+    expect(screen.getByText('Current Listener')).toBeVisible();
+    expect(screen.queryByText('Zero Listener')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Show 1 more (0 min today)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(screen.getByText('Zero Listener')).toBeVisible();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveTextContent('Hide 0-minute friends');
+  });
+
   it('prompts signed-out listeners to open the QQ Music login dialog', () => {
     accountMocks.state = 'guest';
     renderPage();

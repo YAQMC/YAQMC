@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight, LoaderCircle, LogIn, Music2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, LoaderCircle, LogIn, Music2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   AccountListeningPower,
@@ -278,8 +278,18 @@ function ListeningPowerOverview({ power }: { power: AccountListeningPower }) {
 
 function FriendRankSection({ rank }: { rank: AccountListeningPower['friendRank'] }) {
   const { t, i18n } = useTranslation('pages');
+  const [expanded, setExpanded] = useState(false);
   const formatSeconds = (seconds: number) =>
     formatTotalDuration(Math.max(0, seconds) * 1_000, i18n.language);
+  const isSelf = (friend: AccountListeningPowerFriend) =>
+    rank.myRankNo > 0 && friend.rankNo === rank.myRankNo;
+  const foldedEntries = rank.entries.filter(
+    (friend) => friend.playTimeSeconds <= 0 && !isSelf(friend),
+  );
+  const visibleEntries = expanded
+    ? rank.entries
+    : rank.entries.filter((friend) => friend.playTimeSeconds > 0 || isSelf(friend));
+
   return (
     <section
       className="official-statistics__panel official-statistics__friend-rank"
@@ -298,20 +308,37 @@ function FriendRankSection({ rank }: { rank: AccountListeningPower['friendRank']
           )}
         </div>
       </header>
-      {rank.entries.length > 0 ? (
-        <ol className="official-statistics__rank-list">
-          {rank.entries.map((friend) => (
-            <FriendRankEntry
-              key={`${friend.uin}-${friend.rankNo}`}
-              friend={friend}
-              formatTime={formatSeconds}
-            />
-          ))}
-        </ol>
-      ) : (
+      {rank.entries.length === 0 ? (
         <p className="official-statistics__rank-empty">
           {t('statistics.official.friendRankEmpty')}
         </p>
+      ) : (
+        <>
+          {visibleEntries.length > 0 && (
+            <ol className="official-statistics__rank-list">
+              {visibleEntries.map((friend) => (
+                <FriendRankEntry
+                  key={`${friend.uin}-${friend.rankNo}`}
+                  friend={friend}
+                  formatTime={formatSeconds}
+                />
+              ))}
+            </ol>
+          )}
+          {foldedEntries.length > 0 && (
+            <button
+              type="button"
+              className="official-statistics__rank-toggle"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded
+                ? t('statistics.official.friendRankCollapse')
+                : t('statistics.official.friendRankExpand', { count: foldedEntries.length })}
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          )}
+        </>
       )}
     </section>
   );

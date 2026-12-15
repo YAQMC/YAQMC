@@ -180,6 +180,8 @@ export const enUS = {
         soundPowerEquities: 'Unlocked benefits',
         friendRank: "Friends' listening today",
         friendRankMine: 'Ranked #{{rank}} · {{duration}} today',
+        friendRankExpand: 'Show {{count}} more (0 min today)',
+        friendRankCollapse: 'Hide 0-minute friends',
         friendRankEmpty: 'No friends on the board today yet.',
         monthlyPlays: 'Play counts over the last {{count}} months',
         monthlyPlaysDescription: 'Official monthly play counts',
