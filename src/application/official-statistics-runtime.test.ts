@@ -170,6 +170,7 @@ function overview(): AccountListeningStatistics {
       },
       musicTastes: [],
     },
+    power: null,
   };
 }
 

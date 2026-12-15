@@ -282,6 +282,72 @@ pub struct AccountListeningStatisticsProfile {
 pub struct AccountListeningStatistics {
     pub profile: AccountListeningStatisticsProfile,
     pub music_gene: AccountListeningStatisticsGene,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<AccountListeningPower>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningPowerEquity {
+    pub e_type: i64,
+    pub name: String,
+    pub icon: String,
+    pub scheme: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningPowerLevel {
+    pub level: i64,
+    pub value: i64,
+    pub name: String,
+    pub icon: String,
+    pub current_value: i64,
+    pub next_value: i64,
+    pub reach_max_level: bool,
+    pub is_huge_vip: bool,
+    pub next_level_nums: i64,
+    pub next_level_icon: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningPowerFriend {
+    pub uin: String,
+    pub nick: String,
+    pub pic: String,
+    pub play_time_seconds: i64,
+    pub rank_no: i64,
+    pub like_num: i64,
+    pub like_status: i64,
+    pub power_name: String,
+    pub power_icon: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningPowerFriendRank {
+    pub my_rank_no: i64,
+    pub my_play_time_seconds: i64,
+    pub my_like_num: i64,
+    pub has_more: bool,
+    pub rankno: i64,
+    pub entries: Vec<AccountListeningPowerFriend>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningPower {
+    /// 今日累计有效听歌时间 (秒).
+    pub today_listen_time_seconds: i64,
+    pub level: AccountListeningPowerLevel,
+    pub medal_num: i64,
+    pub nick: String,
+    pub head_pic: String,
+    pub equity_text: String,
+    pub equities: Vec<AccountListeningPowerEquity>,
+    pub is_huge_vip: bool,
+    pub friend_rank: AccountListeningPowerFriendRank,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -758,5 +824,57 @@ mod profile_compat_tests {
         assert_eq!(detail_value["isShowAutoplay"], json!(true));
         assert_eq!(detail_value["autoplayAbtId"], json!("abt"));
         assert_eq!(detail_value["stat"]["sameSingerId"], json!(0));
+    }
+
+    #[test]
+    fn listening_power_wire_fields_keep_expected_camel_case_names() {
+        let power = AccountListeningPower {
+            today_listen_time_seconds: 5400,
+            level: AccountListeningPowerLevel {
+                level: 7,
+                value: 30335,
+                name: "S7".to_owned(),
+                current_value: 22000,
+                next_value: 35779,
+                reach_max_level: false,
+                is_huge_vip: true,
+                ..Default::default()
+            },
+            medal_num: 34,
+            equities: vec![AccountListeningPowerEquity {
+                e_type: 12,
+                name: "专属头像".to_owned(),
+                ..Default::default()
+            }],
+            friend_rank: AccountListeningPowerFriendRank {
+                my_rank_no: 2,
+                my_play_time_seconds: 3600,
+                entries: vec![AccountListeningPowerFriend {
+                    uin: "10001".to_owned(),
+                    nick: "Friend".to_owned(),
+                    play_time_seconds: 4273,
+                    rank_no: 1,
+                    power_name: "S14".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let value = serde_json::to_value(power).expect("power serializes");
+        assert_eq!(value["todayListenTimeSeconds"], json!(5400));
+        assert_eq!(value["level"]["nextValue"], json!(35779));
+        assert_eq!(value["level"]["reachMaxLevel"], json!(false));
+        assert_eq!(value["level"]["isHugeVip"], json!(true));
+        assert_eq!(value["medalNum"], json!(34));
+        assert_eq!(value["equities"][0]["eType"], json!(12));
+        assert_eq!(value["friendRank"]["myRankNo"], json!(2));
+        assert_eq!(value["friendRank"]["myPlayTimeSeconds"], json!(3600));
+        assert_eq!(
+            value["friendRank"]["entries"][0]["playTimeSeconds"],
+            json!(4273)
+        );
+        assert_eq!(value["friendRank"]["entries"][0]["rankNo"], json!(1));
+        assert_eq!(value["friendRank"]["entries"][0]["powerName"], json!("S14"));
     }
 }

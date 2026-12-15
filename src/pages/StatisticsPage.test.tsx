@@ -205,6 +205,47 @@ const officialStatistics: AccountListeningStatistics = {
     },
     musicTastes: [],
   },
+  power: {
+    todayListenTimeSeconds: 5400,
+    level: {
+      level: 7,
+      value: 30335,
+      name: 'S7',
+      icon: '',
+      currentValue: 22000,
+      nextValue: 35779,
+      reachMaxLevel: false,
+      isHugeVip: false,
+      nextLevelNums: 0,
+      nextLevelIcon: '',
+    },
+    medalNum: 34,
+    nick: 'Listener',
+    headPic: '',
+    equityText: '已享',
+    equities: [{ eType: 12, name: '专属头像', icon: '', scheme: 'https://y.qq.com/equity' }],
+    isHugeVip: false,
+    friendRank: {
+      myRankNo: 2,
+      myPlayTimeSeconds: 3600,
+      myLikeNum: 0,
+      hasMore: false,
+      rankno: 120261215,
+      entries: [
+        {
+          uin: '10002',
+          nick: 'Alice',
+          pic: '',
+          playTimeSeconds: 4273,
+          rankNo: 1,
+          likeNum: 2,
+          likeStatus: 1,
+          powerName: 'S14',
+          powerIcon: '',
+        },
+      ],
+    },
+  },
 };
 
 function renderPage(onNavigate = vi.fn()) {
@@ -303,6 +344,14 @@ describe('StatisticsPage', () => {
     expect(screen.getByRole('heading', { name: 'Music gene' })).toBeVisible();
     expect(screen.getByText('你最近会在音乐中为自己注入满满斗志与能量。')).toBeVisible();
     expect(screen.getByRole('heading', { name: '偏爱歌曲排行榜' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Listening time & sound power' })).toBeVisible();
+    expect(screen.getByText('S7')).toBeVisible();
+    expect(screen.getByText('Alice')).toBeVisible();
+    expect(screen.getByText('S14')).toBeVisible();
+    expect(screen.getByText('Ranked #2 · 1 hr today')).toBeVisible();
+    expect(
+      screen.getByRole('progressbar', { name: 'Sound power level progress: S7' }),
+    ).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Open “你的听歌周榜”' }));
     await waitFor(() =>

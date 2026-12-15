@@ -7,6 +7,10 @@ use qqmusic_api::account::{
     AccountPlaylistMetadata as RawAccountPlaylist,
     OwnedPlaylistEditFields as RawOwnedPlaylistEditFields,
 };
+use qqmusic_api::models::sound_power::{
+    FriendRankResponse as RawFriendRankResponse,
+    SoundPowerDetailResponse as RawSoundPowerDetailResponse,
+};
 use qqmusic_api::models::user::{
     MusicGeneBase, MusicGeneCard, UserMusicGeneResponse, UserMusicProfileListResponse,
 };
@@ -49,7 +53,9 @@ use tokio::sync::Mutex;
 #[cfg(test)]
 use tokio::sync::Notify;
 pub use yaqmc_provider_api::{
-    AccountCapabilities, AccountListeningStatistics, AccountListeningStatisticsAge,
+    AccountCapabilities, AccountListeningPower, AccountListeningPowerEquity,
+    AccountListeningPowerFriend, AccountListeningPowerFriendRank, AccountListeningPowerLevel,
+    AccountListeningStatistics, AccountListeningStatisticsAge,
     AccountListeningStatisticsBootstrapping, AccountListeningStatisticsBpm,
     AccountListeningStatisticsCard, AccountListeningStatisticsDeepseek,
     AccountListeningStatisticsDetail, AccountListeningStatisticsDetailRequest,
@@ -70,6 +76,7 @@ use yaqmc_provider_api::{
 
 const FAVORITES_TTL_MS: u64 = 2 * 60 * 1_000;
 const ACCOUNT_COLLECTION_TTL_MS: u64 = 5 * 60 * 1_000;
+const LISTENING_POWER_FRIEND_RANK_LIMIT: i64 = 20;
 
 #[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -609,11 +616,58 @@ impl QQMusicAccountService {
                 .get_music_gene(&credential.encrypt_uin, Some(&credential)),
         )
         .map_err(map_listening_statistics_error)?;
+        let power = self.listening_power(&credential).await;
         self.auth.ensure_current(&context.epoch).await?;
         Ok(AccountListeningStatistics {
             profile: normalize_listening_profile(profile),
             music_gene: normalize_music_gene(gene),
+            power,
         })
+    }
+
+    async fn listening_power(
+        &self,
+        credential: &qqmusic_api::Credential,
+    ) -> Option<AccountListeningPower> {
+        let detail = match self
+            .listening_client
+            .sound_power
+            .get_detail(Some(credential))
+            .await
+        {
+            Ok(detail) => detail,
+            Err(error) => {
+                tracing::warn!(
+                    target: "qqmusic",
+                    %error,
+                    "listening power detail failed; omitting listening power"
+                );
+                return None;
+            }
+        };
+        let friend_rank = match self
+            .listening_client
+            .sound_power
+            .get_friend_rank(
+                0,
+                LISTENING_POWER_FRIEND_RANK_LIMIT,
+                "",
+                0,
+                Some(credential),
+            )
+            .await
+        {
+            Ok(rank) => normalize_listening_power_friend_rank(rank),
+            Err(error) => {
+                tracing::warn!(
+                    target: "qqmusic",
+                    %error,
+                    "friend listening rank failed; omitting friend rank"
+                );
+                AccountListeningPowerFriendRank::default()
+            }
+        };
+        Some(normalize_listening_power(detail, friend_rank))
     }
 
     pub(crate) async fn listening_statistics_detail(
@@ -3820,6 +3874,79 @@ fn map_listening_statistics_error(error: qqmusic_api::QmError) -> QQMusicError {
     }
 }
 
+fn normalize_listening_power(
+    raw: RawSoundPowerDetailResponse,
+    friend_rank: AccountListeningPowerFriendRank,
+) -> AccountListeningPower {
+    let power_info = raw.power_info;
+    AccountListeningPower {
+        today_listen_time_seconds: raw.today_listen_time.max(0),
+        level: AccountListeningPowerLevel {
+            level: power_info.level,
+            value: power_info.value,
+            name: clean_text(&power_info.name),
+            icon: clean_text(&power_info.icon),
+            current_value: power_info.current_value,
+            next_value: power_info.next_value,
+            reach_max_level: power_info.reach_max_level != 0,
+            is_huge_vip: power_info.is_huge_vip,
+            next_level_nums: power_info.next_level_nums,
+            next_level_icon: clean_text(&power_info.next_level_icon),
+        },
+        medal_num: raw.medal_num.max(0),
+        nick: clean_text(&raw.nick),
+        head_pic: upgrade_https(&clean_text(&raw.head_pic)),
+        equity_text: clean_text(&raw.equity_text),
+        equities: raw
+            .equities
+            .into_iter()
+            .map(|equity| AccountListeningPowerEquity {
+                e_type: equity.etype,
+                name: clean_text(&equity.name),
+                icon: clean_text(&equity.icon),
+                scheme: clean_text(&equity.scheme),
+            })
+            .collect(),
+        is_huge_vip: raw.is_hugevip != 0,
+        friend_rank,
+    }
+}
+
+fn normalize_listening_power_friend_rank(
+    raw: RawFriendRankResponse,
+) -> AccountListeningPowerFriendRank {
+    AccountListeningPowerFriendRank {
+        my_rank_no: raw.my_rank_no.max(0),
+        my_play_time_seconds: raw.my_play_time.max(0),
+        my_like_num: raw.my_like_num.max(0),
+        has_more: raw.has_more != 0,
+        rankno: raw.rankno,
+        entries: raw
+            .ranks
+            .into_iter()
+            .map(|item| AccountListeningPowerFriend {
+                uin: clean_text(&item.uin),
+                nick: clean_text(&item.nick),
+                pic: upgrade_https(&clean_text(&item.pic)),
+                play_time_seconds: item.play_time.max(0),
+                rank_no: item.no,
+                like_num: item.like_num,
+                like_status: item.like_status,
+                power_name: nested_text(&item.sp_info, "name"),
+                power_icon: nested_text(&item.sp_info, "icon"),
+            })
+            .collect(),
+    }
+}
+
+fn nested_text(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(value_string)
+        .map(|value| clean_text(&value))
+        .unwrap_or_default()
+}
+
 fn normalize_listening_profile(
     raw: UserMusicProfileListResponse,
 ) -> AccountListeningStatisticsProfile {
@@ -4686,6 +4813,72 @@ mod tests {
         })
     }
 
+    fn sound_power_detail_data() -> Value {
+        json!({
+            "powerInfo": {
+                "level": 7,
+                "value": 30335,
+                "name": " S7 ",
+                "icon": "https://y.qq.com/power.png",
+                "currentValue": 22000,
+                "nextValue": 35779,
+                "reachMaxLevel": 0,
+                "isHugeVip": false,
+                "nextLevelNums": 5,
+                "nextLevelIcon": "https://y.qq.com/next.png"
+            },
+            "medalNum": 34,
+            "nick": "  测试用户  ",
+            "headPic": "http://thirdqq.qlogo.cn/head.png",
+            "todayLT": 5400,
+            "equityText": "已享",
+            "equities": [{
+                "eType": 12,
+                "name": "专属头像",
+                "icon": "https://y.gtimg.cn/equity.png",
+                "scheme": "https://y.qq.com/equity"
+            }],
+            "isHugevip": 1
+        })
+    }
+
+    fn friend_rank_data() -> Value {
+        json!({
+            "ranks": [
+                {
+                    "uin": "10002",
+                    "nick": "  好友甲  ",
+                    "pic": "http://thirdqq.qlogo.cn/friend.png",
+                    "playTime": 4273,
+                    "likeNum": 2,
+                    "likeStatus": 1,
+                    "no": 1,
+                    "spInfo": {
+                        "name": "S14",
+                        "icon": "https://y.qq.com/s14.png"
+                    },
+                    "mInfo": {}
+                },
+                {
+                    "uin": "10001",
+                    "nick": "测试用户",
+                    "pic": "",
+                    "playTime": 3600,
+                    "likeNum": 0,
+                    "likeStatus": 0,
+                    "no": 2,
+                    "spInfo": null,
+                    "mInfo": null
+                }
+            ],
+            "myRankNo": 2,
+            "myPlayTime": 5400,
+            "myLikeNum": 0,
+            "hasMore": 1,
+            "rankno": 120261215
+        })
+    }
+
     fn listening_detail_data() -> Value {
         json!({
             "title": "  你的听歌周榜  ",
@@ -4858,6 +5051,8 @@ mod tests {
         let fixture = AccountServiceFixture::authenticated([
             cgi_body(listening_profile_data()),
             cgi_body(music_gene_data()),
+            cgi_body(sound_power_detail_data()),
+            cgi_body(friend_rank_data()),
         ])
         .await;
 
@@ -4871,11 +5066,37 @@ mod tests {
         assert_eq!(overview.profile.rows[0].cards[0].id, "0:0:17");
         assert_eq!(overview.music_gene.mbti.label, "INTJ");
         assert_eq!(overview.music_gene.statuses[1].value, 63);
-        assert_eq!(fixture.transport.call_count(), 2);
+
+        let power = overview.power.expect("listening power");
+        assert_eq!(power.today_listen_time_seconds, 5400);
+        assert_eq!(power.level.level, 7);
+        assert_eq!(power.level.name, "S7");
+        assert_eq!((power.level.value, power.level.next_value), (30335, 35779));
+        assert!(!power.level.reach_max_level);
+        assert_eq!(power.medal_num, 34);
+        assert_eq!(power.nick, "测试用户");
+        assert_eq!(power.head_pic, "https://thirdqq.qlogo.cn/head.png");
+        assert_eq!(power.equities.len(), 1);
+        assert_eq!(power.equities[0].e_type, 12);
+        assert_eq!(power.friend_rank.my_rank_no, 2);
+        assert_eq!(power.friend_rank.my_play_time_seconds, 5400);
+        assert!(power.friend_rank.has_more);
+        assert_eq!(power.friend_rank.entries.len(), 2);
+        assert_eq!(power.friend_rank.entries[0].nick, "好友甲");
+        assert_eq!(power.friend_rank.entries[0].play_time_seconds, 4273);
+        assert_eq!(power.friend_rank.entries[0].power_name, "S14");
+        assert_eq!(
+            power.friend_rank.entries[0].pic,
+            "https://thirdqq.qlogo.cn/friend.png"
+        );
+        assert_eq!(power.friend_rank.entries[1].power_name, "");
+        assert_eq!(fixture.transport.call_count(), 4);
 
         let requests = fixture.transport.requests.lock().await;
         let mut profile_requested = false;
         let mut gene_requested = false;
+        let mut power_requested = false;
+        let mut friend_rank_requested = false;
         for (_, raw) in requests.iter() {
             let payload: Value = serde_json::from_slice(raw).expect("request JSON");
             assert_eq!(
@@ -4901,11 +5122,73 @@ mod tests {
                     );
                     gene_requested = true;
                 }
+                (Some("music.soundPower.SoundPowerSvr"), Some("QueryLevelDetailPage")) => {
+                    assert_eq!(payload.pointer("/req_0/param"), Some(&json!({})));
+                    power_requested = true;
+                }
+                (Some("music.activeCenter.FriendRankSvr"), Some("GetRank")) => {
+                    assert_eq!(
+                        payload.pointer("/req_0/param"),
+                        Some(&json!({
+                            "rank_type": 1,
+                            "offset": 0,
+                            "limit": 20,
+                            "last_uin": "",
+                            "rankno": 0
+                        }))
+                    );
+                    friend_rank_requested = true;
+                }
                 other => panic!("unexpected request route: {other:?}"),
             }
         }
         assert!(profile_requested);
         assert!(gene_requested);
+        assert!(power_requested);
+        assert!(friend_rank_requested);
+    }
+
+    #[tokio::test]
+    async fn listening_statistics_keeps_profile_when_listening_power_fails() {
+        let fixture = AccountServiceFixture::authenticated([
+            cgi_body(listening_profile_data()),
+            cgi_body(music_gene_data()),
+            TestReply::Error(QQMusicError::Protocol),
+        ])
+        .await;
+
+        let overview = fixture
+            .service
+            .listening_statistics()
+            .await
+            .expect("overview without listening power");
+
+        assert_eq!(overview.profile.rows.len(), 2);
+        assert!(overview.power.is_none());
+        assert_eq!(fixture.transport.call_count(), 3);
+    }
+
+    #[tokio::test]
+    async fn listening_statistics_keeps_power_when_friend_rank_fails() {
+        let fixture = AccountServiceFixture::authenticated([
+            cgi_body(listening_profile_data()),
+            cgi_body(music_gene_data()),
+            cgi_body(sound_power_detail_data()),
+            TestReply::Error(QQMusicError::Protocol),
+        ])
+        .await;
+
+        let overview = fixture
+            .service
+            .listening_statistics()
+            .await
+            .expect("overview without friend rank");
+
+        let power = overview.power.expect("listening power");
+        assert_eq!(power.today_listen_time_seconds, 5400);
+        assert!(power.friend_rank.entries.is_empty());
+        assert_eq!(power.friend_rank.my_rank_no, 0);
+        assert_eq!(fixture.transport.call_count(), 4);
     }
 
     #[tokio::test]
@@ -5004,6 +5287,8 @@ mod tests {
         let fixture = AccountServiceFixture::authenticated([
             cgi_body(listening_profile_data()),
             cgi_body(music_gene_data()),
+            cgi_body(sound_power_detail_data()),
+            cgi_body(friend_rank_data()),
             cgi_body(listening_detail_data()),
         ])
         .await;
@@ -5023,7 +5308,7 @@ mod tests {
             .await
             .expect("listening detail");
 
-        assert_eq!(fixture.transport.call_count(), 3);
+        assert_eq!(fixture.transport.call_count(), 5);
         let requests = fixture.transport.requests.lock().await;
         for (_, raw) in requests.iter() {
             let payload: Value = serde_json::from_slice(raw).expect("request JSON");

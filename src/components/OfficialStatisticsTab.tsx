@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { ChevronRight, LoaderCircle, LogIn, Music2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
+  AccountListeningPower,
+  AccountListeningPowerFriend,
   AccountListeningStatistics,
   AccountListeningStatisticsCard,
   AccountListeningStatisticsGene,
@@ -13,6 +15,9 @@ import type {
   OfficialStatisticsDetailResource,
   OfficialStatisticsOverviewResource,
 } from '../application/official-statistics-runtime';
+import { useAccountAvatarUrl } from '../application/account-identity';
+import { formatTotalDuration } from '../utils/format';
+import { AccountAvatar } from './AccountAvatar';
 import { Artwork } from './ui/Artwork';
 import { EmptyState } from './ui/EmptyState';
 import { LoadingState } from './ui/LoadingState';
@@ -95,9 +100,10 @@ export function OfficialStatisticsTab({
   const statistics = resource.data;
   const selectedCard =
     resource.status === 'ready' && selection?.statistics === statistics ? selection.card : null;
+  const power = statistics.power ?? null;
   const hasProfile = statistics.profile.rows.some((row) => row.cards.length > 0);
   const hasGene = hasMusicGeneContent(statistics.musicGene);
-  if (!hasProfile && !hasGene) {
+  if (!power && !hasProfile && !hasGene) {
     return (
       <EmptyState
         icon={<Music2 size={22} />}
@@ -140,6 +146,7 @@ export function OfficialStatisticsTab({
       )}
 
       <div className="official-statistics">
+        {power && <ListeningPowerSection power={power} />}
         {hasGene && <MusicGeneSection gene={statistics.musicGene} />}
         {hasProfile && <ListeningProfileSection rows={statistics.profile.rows} onOpen={openCard} />}
       </div>
@@ -177,6 +184,147 @@ function detailRequest(
   card: AccountListeningStatisticsCard,
 ): AccountListeningStatisticsDetailRequest {
   return { cmd: card.cmd, tjReport: card.tjReport, ext: card.ext };
+}
+
+function ListeningPowerSection({ power }: { power: AccountListeningPower }) {
+  const { t, i18n } = useTranslation('pages');
+  const number = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const formatSeconds = (seconds: number) =>
+    formatTotalDuration(Math.max(0, seconds) * 1_000, i18n.language);
+  const level = power.level;
+  const levelLabel =
+    level.name || t('statistics.official.soundPowerLevelFallback', { level: level.level });
+  const progress = level.reachMaxLevel
+    ? 100
+    : level.nextValue > 0
+      ? Math.max(0, Math.min(100, (level.value / level.nextValue) * 100))
+      : 0;
+  const hugeVip = power.isHugeVip || level.isHugeVip;
+
+  return (
+    <section
+      className="official-statistics__panel"
+      aria-labelledby="official-listening-power-title"
+    >
+      <header className="official-statistics__panel-head">
+        <div>
+          <h2 id="official-listening-power-title">{t('statistics.official.soundPower')}</h2>
+          <p>{t('statistics.official.soundPowerDescription')}</p>
+        </div>
+      </header>
+
+      <div className="official-statistics__facts">
+        <GeneFact
+          label={t('statistics.official.todayListenTime')}
+          value={formatSeconds(power.todayListenTimeSeconds)}
+          description={t('statistics.official.todayListenTimeHint')}
+        />
+        <GeneFact
+          label={t('statistics.official.soundPowerLevel')}
+          value={levelLabel}
+          meta={hugeVip ? t('statistics.official.hugeVip') : undefined}
+        />
+        <GeneFact
+          label={t('statistics.official.medalCount')}
+          value={number.format(power.medalNum)}
+        />
+      </div>
+
+      <div className="official-statistics__power-level">
+        <div className="official-statistics__status-head">
+          <span>{t('statistics.official.soundPowerLevel')}</span>
+          <strong>
+            {level.reachMaxLevel
+              ? t('statistics.official.soundPowerMaxLevel')
+              : `${number.format(level.value)} / ${number.format(level.nextValue)}`}
+          </strong>
+        </div>
+        <div
+          className="official-statistics__status-track"
+          role="progressbar"
+          aria-label={t('statistics.official.soundPowerLevelProgress', { name: levelLabel })}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+        >
+          <i style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+
+      {power.equities.length > 0 && (
+        <div className="official-statistics__tag-group">
+          <h3>{t('statistics.official.soundPowerEquities')}</h3>
+          <div className="official-statistics__tags">
+            {power.equities.map((equity, index) => (
+              <span
+                className="official-statistics__tag"
+                key={`${equity.eType}-${equity.name}-${index}`}
+                title={equity.scheme || undefined}
+              >
+                {equity.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="official-statistics__friend-rank">
+        <h3>{t('statistics.official.friendRank')}</h3>
+        {power.friendRank.entries.length > 0 ? (
+          <>
+            {power.friendRank.myRankNo > 0 && (
+              <p className="official-statistics__rank-summary">
+                {t('statistics.official.friendRankMine', {
+                  rank: power.friendRank.myRankNo,
+                  duration: formatSeconds(power.friendRank.myPlayTimeSeconds),
+                })}
+              </p>
+            )}
+            <ol className="official-statistics__rank-list">
+              {power.friendRank.entries.map((friend) => (
+                <FriendRankEntry
+                  key={`${friend.uin}-${friend.rankNo}`}
+                  friend={friend}
+                  formatTime={formatSeconds}
+                />
+              ))}
+            </ol>
+          </>
+        ) : (
+          <p className="official-statistics__rank-empty">
+            {t('statistics.official.friendRankEmpty')}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function FriendRankEntry({
+  friend,
+  formatTime,
+}: {
+  friend: AccountListeningPowerFriend;
+  formatTime: (seconds: number) => string;
+}) {
+  const avatarUrl = useAccountAvatarUrl(friend.pic || null, null);
+  const initial = Array.from(friend.nick.trim())[0] ?? '?';
+  return (
+    <li className="official-statistics__rank-item">
+      <span className="official-statistics__rank-no">{friend.rankNo}</span>
+      <AccountAvatar
+        className="official-statistics__rank-avatar"
+        identity={{ avatarUrl, label: friend.nick, initial }}
+      />
+      <span className="official-statistics__rank-name">{friend.nick}</span>
+      {friend.powerName && (
+        <small className="official-statistics__rank-power">{friend.powerName}</small>
+      )}
+      <strong className="official-statistics__rank-time">
+        {formatTime(friend.playTimeSeconds)}
+      </strong>
+    </li>
+  );
 }
 
 function MusicGeneSection({ gene }: { gene: AccountListeningStatisticsGene }) {

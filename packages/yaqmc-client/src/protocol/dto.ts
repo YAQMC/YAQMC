@@ -645,9 +645,63 @@ export interface AccountListeningStatisticsProfile {
   rows: AccountListeningStatisticsRow[];
 }
 
+export interface AccountListeningPowerEquity {
+  eType: number;
+  name: string;
+  icon: string;
+  scheme: string;
+}
+
+export interface AccountListeningPowerLevel {
+  level: number;
+  value: number;
+  name: string;
+  icon: string;
+  currentValue: number;
+  nextValue: number;
+  reachMaxLevel: boolean;
+  isHugeVip: boolean;
+  nextLevelNums: number;
+  nextLevelIcon: string;
+}
+
+export interface AccountListeningPowerFriend {
+  uin: string;
+  nick: string;
+  pic: string;
+  playTimeSeconds: number;
+  rankNo: number;
+  likeNum: number;
+  likeStatus: number;
+  powerName: string;
+  powerIcon: string;
+}
+
+export interface AccountListeningPowerFriendRank {
+  myRankNo: number;
+  myPlayTimeSeconds: number;
+  myLikeNum: number;
+  hasMore: boolean;
+  rankno: number;
+  entries: AccountListeningPowerFriend[];
+}
+
+export interface AccountListeningPower {
+  todayListenTimeSeconds: number;
+  level: AccountListeningPowerLevel;
+  medalNum: number;
+  nick: string;
+  headPic: string;
+  equityText: string;
+  equities: AccountListeningPowerEquity[];
+  isHugeVip: boolean;
+  friendRank: AccountListeningPowerFriendRank;
+}
+
 export interface AccountListeningStatistics {
   profile: AccountListeningStatisticsProfile;
   musicGene: AccountListeningStatisticsGene;
+  power: AccountListeningPower | null;
 }
 
 export interface AccountListeningStatisticsDetailRequest {

@@ -3340,6 +3340,7 @@
 
 .official-statistics__tag-group h3,
 .official-statistics__status-section h3,
+.official-statistics__friend-rank h3,
 .official-statistics__row h3 {
   margin: 0;
   color: var(--text-secondary);
@@ -3411,6 +3412,94 @@
     color-mix(in srgb, var(--accent) 62%, var(--surface-raised)),
     var(--accent)
   );
+}
+
+.official-statistics__power-level {
+  display: grid;
+  gap: 8px;
+}
+
+.official-statistics__friend-rank {
+  display: grid;
+  gap: 10px;
+}
+
+.official-statistics__rank-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.official-statistics__rank-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.official-statistics__rank-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.official-statistics__rank-no {
+  min-width: 1.6em;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.official-statistics__rank-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.official-statistics__rank-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-width: 0;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.official-statistics__rank-power {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: var(--radius-round);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-size: var(--text-xs);
+}
+
+.official-statistics__rank-time {
+  flex: 0 0 auto;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.official-statistics__rank-empty {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
 }
 
 .official-statistics__row {

@@ -79,6 +79,7 @@ const emptyListeningStatistics = (): AccountListeningStatistics => ({
     },
     musicTastes: [],
   },
+  power: null,
 });
 
 const emptyListeningStatisticsDetail = (): AccountListeningStatisticsDetail => ({
