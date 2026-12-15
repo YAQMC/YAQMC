@@ -57,21 +57,39 @@ pub(crate) fn maybe_spawn_platform_watch(
 
 #[cfg(all(windows, feature = "system-media"))]
 pub fn foreground_is_fullscreen() -> Option<bool> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    window_is_fullscreen(unsafe { GetForegroundWindow() })
+}
+
+#[cfg(all(windows, feature = "system-media"))]
+fn window_is_fullscreen(window: windows_sys::Win32::Foundation::HWND) -> Option<bool> {
     use windows_sys::Win32::{
         Foundation::RECT,
         Graphics::Gdi::{
             GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
         },
-        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, IsIconic},
+        UI::WindowsAndMessaging::{
+            GetClassNameW, GetDesktopWindow, GetShellWindow, GetWindowRect, IsIconic,
+        },
     };
 
     // Read-only Win32 geometry checks. Failure deliberately returns None so lyrics stay visible.
     unsafe {
-        let window = GetForegroundWindow();
         if window.is_null() {
             return None;
         }
-        if IsIconic(window) != 0 {
+        // The shell desktop can span several monitors. Explorer may also
+        // host the desktop view in a separate WorkerW window.
+        if window == GetDesktopWindow() || window == GetShellWindow() || IsIconic(window) != 0 {
+            return Some(false);
+        }
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+        if len == 0 {
+            return None;
+        }
+        if is_desktop_class(&class[..len as usize]) {
             return Some(false);
         }
         let mut window_rect = RECT::default();
@@ -97,6 +115,38 @@ pub fn foreground_is_fullscreen() -> Option<bool> {
                 && window_rect.right >= screen.right - tolerance
                 && window_rect.bottom >= screen.bottom - tolerance,
         )
+    }
+}
+
+#[cfg(any(test, all(windows, feature = "system-media")))]
+fn is_desktop_class(class: &[u16]) -> bool {
+    ["Progman", "WorkerW", "SHELLDLL_DefView"]
+        .iter()
+        .any(|name| class.iter().copied().eq(name.encode_utf16()))
+}
+
+#[test]
+fn only_desktop_classes_are_excluded() {
+    let excluded = |name: &str| is_desktop_class(&name.encode_utf16().collect::<Vec<_>>());
+    assert!(excluded("Progman"));
+    assert!(excluded("WorkerW"));
+    assert!(excluded("SHELLDLL_DefView"));
+    assert!(!excluded("Chrome_WidgetWin_1"));
+    assert!(!excluded("WorkerWindow"));
+}
+
+#[cfg(all(test, windows, feature = "system-media"))]
+#[test]
+fn desktop_windows_are_not_fullscreen_apps() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetShellWindow};
+
+    assert_eq!(
+        window_is_fullscreen(unsafe { GetDesktopWindow() }),
+        Some(false)
+    );
+    let shell = unsafe { GetShellWindow() };
+    if !shell.is_null() {
+        assert_eq!(window_is_fullscreen(shell), Some(false));
     }
 }
 

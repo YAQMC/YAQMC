@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { FRAME_HARD_CAP_BYTES } from '@yaqmc/client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  createLyricsSurfaces,
   lyricsSurfaceCreateOptions,
   type LyricsSurfaceKind,
   type LyricsSurfaceWindow,
   type LyricsSurfaces,
 } from '../windows/lyrics-surfaces';
+import { handleSurfaceHostCommand } from '../windows/surface-auto-hide';
 import type {
   LyricsUnlockKind,
   LyricsUnlockOverlays,
@@ -107,6 +109,7 @@ function mockLyrics(): LyricsSurfaces & {
       }
     }),
     hide: vi.fn<(kind: LyricsSurfaceKind) => void>(),
+    setFullscreen: vi.fn(),
     lock: vi.fn<(kind: LyricsSurfaceKind, locked: boolean) => void>(),
     isLocked: vi.fn<(kind: LyricsSurfaceKind) => boolean>(() => false),
     get: vi.fn((kind: LyricsSurfaceKind) => windows.get(kind)),
@@ -403,7 +406,7 @@ describe('IpcRouter host intercepts', () => {
       ok: true,
       result: { desktop: true, island: true, platform: 'win32' },
     });
-    expect(lyrics.show).toHaveBeenCalledWith('desktop');
+    expect(lyrics.show).toHaveBeenCalledWith('desktop', true);
     expect(lyrics.lock).toHaveBeenCalledWith('desktop', true);
     expect(lyrics.hide).toHaveBeenCalledWith('island');
     expect(unlock.show).not.toHaveBeenCalled();
@@ -457,6 +460,49 @@ describe('IpcRouter host intercepts', () => {
       router.invoke(1, { method: 'lyrics_surface_reset_position', params: { kind: 'desktop' } }),
     ).resolves.toEqual({ ok: true, result: undefined });
     expect(lyrics.resetPosition).toHaveBeenCalledWith('desktop');
+  });
+
+  it('uses the current fullscreen preference of each surface across host commands', async () => {
+    const desktop = stubLyricsWindow();
+    const island = stubLyricsWindow();
+    const lyrics = createLyricsSurfaces({
+      createWindow: (options) =>
+        lyricsRoleFromCreateOptions(options) === 'lyrics-desktop' ? desktop : island,
+      preloadPath: '/tmp/preload.cjs',
+    });
+    const handlers = createHostHandlers({
+      openExternal: vi.fn(),
+      lyrics,
+      unlock: mockUnlock(),
+      capabilities: () => lyricsSurfaceCapabilities({ platform: 'win32', nativeWayland: false }),
+      showMainAndOpenSettings: vi.fn(),
+    });
+    const reconcile = (hideDesktop: boolean) =>
+      handlers.lyrics_surfaces_reconcile({
+        surfaces: {
+          desktop: { enabled: true, hideInFullscreen: hideDesktop },
+          island: { enabled: true, hideInFullscreen: true, interaction: 'passive-locked' },
+        },
+      });
+
+    await reconcile(false);
+    handleSurfaceHostCommand(lyrics, { surfaceAutoHide: true });
+    expect(desktop.hide).not.toHaveBeenCalled();
+    expect(lyrics.isVisible('desktop')).toBe(true);
+    expect(lyrics.isVisible('island')).toBe(false);
+
+    await reconcile(true);
+    expect(lyrics.isVisible('desktop')).toBe(false);
+    expect(island.show).toHaveBeenCalledTimes(1);
+    await reconcile(false);
+    expect(lyrics.isVisible('desktop')).toBe(true);
+    expect(lyrics.isVisible('island')).toBe(false);
+
+    await handlers.lyrics_surface_close({ kind: 'desktop' });
+    handleSurfaceHostCommand(lyrics, { surfaceAutoHide: false });
+    expect(lyrics.isVisible('desktop')).toBe(false);
+    expect(lyrics.isVisible('island')).toBe(true);
+    expect(lyrics.isLocked('island')).toBe(true);
   });
 
   it('keeps a host lock through a stale Main reconcile and isolates unlock origins', async () => {

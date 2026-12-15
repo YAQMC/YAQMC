@@ -110,9 +110,11 @@ updating. Its separate unlock control remains directly reachable.
 
 ## Fullscreen, geometry, and displays
 
-The Windows foreground-fullscreen watcher runs at an 800 ms cadence. Hiding does not alter interaction state.
-Before a locked surface is shown again, the passive native policy is reapplied, so fullscreen restoration cannot
-transiently make it focusable. Linux returns an unknown fullscreen state rather than hiding a window permanently.
+Windows checks the foreground window every 800 ms. Clicking the desktop on any monitor leaves lyrics visible.
+Desktop Lyrics and Lyrics Island each have a **Hide in fullscreen** setting. Turning it off while an app is
+fullscreen shows that surface immediately. A surface closed while hidden stays closed when fullscreen ends.
+Temporary hiding preserves the lock, and the host reapplies click-through before showing a locked surface.
+On Linux, fullscreen detection is unavailable and lyrics stay visible.
 
 Position and size are saved in SQLite after a 350 ms debounce. Physical coordinates may be negative. A saved
 window must overlap a current monitor work area by at least 80×40 pixels; otherwise a safe default is calculated.

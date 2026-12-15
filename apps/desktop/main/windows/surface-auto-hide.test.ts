@@ -2,19 +2,16 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { CHANNEL_HOST_COMMAND, FRAME_HARD_CAP_BYTES } from '@yaqmc/client';
 import {
-  applySurfaceAutoHide,
   handleSurfaceHostCommand,
   parseHostCommandPayload,
   subscribeSurfaceAutoHide,
   surfaceAutoHideListener,
-  type SurfaceAutoHideTarget,
 } from './surface-auto-hide';
 import {
   createLyricsSurfaces,
   LYRICS_SURFACE_GEOMETRY,
   LYRICS_SURFACE_GEOMETRY_DEBOUNCE_MS,
   type LyricsSurfaceCreateOptions,
-  type LyricsSurfaceKind,
   type LyricsSurfacePersistedGeometry,
   type LyricsSurfaceWindow,
 } from './lyrics-surfaces';
@@ -45,32 +42,15 @@ function mockWindow(
   return window;
 }
 
-function mockSurfaces(options?: {
-  enabled?: Partial<Record<LyricsSurfaceKind, boolean>>;
-  hideInFullscreen?: Partial<Record<LyricsSurfaceKind, boolean>>;
-}): SurfaceAutoHideTarget & {
-  show: ReturnType<typeof vi.fn>;
-  hide: ReturnType<typeof vi.fn>;
-  windows: Map<LyricsSurfaceKind, object>;
-} {
-  const windows = new Map<LyricsSurfaceKind, object>();
-  const visible = new Set<LyricsSurfaceKind>();
-  return {
-    windows,
-    show: vi.fn((kind: LyricsSurfaceKind) => {
-      windows.set(kind, { kind });
-      visible.add(kind);
-    }),
-    hide: vi.fn((kind: LyricsSurfaceKind) => {
-      visible.delete(kind);
-    }),
-    get: (kind) => windows.get(kind) as never,
-    isVisible: (kind) => visible.has(kind),
-    enabled: options?.enabled ? (kind) => options.enabled?.[kind] !== false : undefined,
-    hideInFullscreen: options?.hideInFullscreen
-      ? (kind) => options.hideInFullscreen?.[kind] !== false
-      : undefined,
-  };
+function setupSurfaces() {
+  const desktop = mockWindow();
+  const island = mockWindow({ x: 0, y: 0, width: 520, height: 156 });
+  const createWindow = vi.fn((options: LyricsSurfaceCreateOptions) =>
+    options.width === LYRICS_SURFACE_GEOMETRY.desktop.width ? desktop : island,
+  );
+  const clock = { setTimeout: vi.fn(), clearTimeout: vi.fn() };
+  const surfaces = createLyricsSurfaces({ createWindow, preloadPath: '/tmp/preload.cjs', clock });
+  return { surfaces, desktop, island, createWindow, clock };
 }
 
 describe('parseHostCommandPayload', () => {
@@ -115,20 +95,15 @@ describe('parseHostCommandPayload', () => {
   });
 });
 
-describe('applySurfaceAutoHide', () => {
+describe('fullscreen visibility', () => {
   it('hides desktop and island without destroying them, then restores visibility', () => {
-    const desktop = mockWindow();
-    const island = mockWindow({ x: 0, y: 0, width: 520, height: 156 });
-    const createWindow = vi.fn((options: LyricsSurfaceCreateOptions) => {
-      return options.width === 940 ? desktop : island;
-    });
-    const surfaces = createLyricsSurfaces({ createWindow, preloadPath: '/tmp/preload.cjs' });
+    const { surfaces, desktop, island, createWindow } = setupSurfaces();
     surfaces.show('desktop');
     surfaces.show('island');
     expect(surfaces.isVisible('desktop')).toBe(true);
     expect(surfaces.isVisible('island')).toBe(true);
 
-    applySurfaceAutoHide(surfaces, true);
+    surfaces.setFullscreen(true);
 
     expect(desktop.hide).toHaveBeenCalledTimes(1);
     expect(island.hide).toHaveBeenCalledTimes(1);
@@ -138,7 +113,7 @@ describe('applySurfaceAutoHide', () => {
     expect(island.isDestroyed?.()).toBe(false);
     expect(createWindow).toHaveBeenCalledTimes(2);
 
-    applySurfaceAutoHide(surfaces, false);
+    surfaces.setFullscreen(false);
 
     expect(desktop.show).toHaveBeenCalledTimes(2);
     expect(island.show).toHaveBeenCalledTimes(2);
@@ -147,47 +122,62 @@ describe('applySurfaceAutoHide', () => {
   });
 
   it('restores only surfaces that were visible before hide', () => {
-    const surfaces = mockSurfaces();
+    const { surfaces, desktop, island } = setupSurfaces();
+    surfaces.show('island');
+    surfaces.hide('island');
     surfaces.show('desktop');
 
-    applySurfaceAutoHide(surfaces, true);
-    expect(surfaces.hide).toHaveBeenCalledWith('desktop');
-    expect(surfaces.hide).toHaveBeenCalledWith('island');
-
-    surfaces.hide.mockClear();
-    surfaces.show.mockClear();
-    applySurfaceAutoHide(surfaces, false);
-
-    expect(surfaces.show).toHaveBeenCalledWith('desktop');
-    expect(surfaces.show).not.toHaveBeenCalledWith('island');
+    surfaces.setFullscreen(true);
+    expect(desktop.hide).toHaveBeenCalledTimes(1);
+    expect(island.hide).toHaveBeenCalledTimes(1);
+    surfaces.setFullscreen(false);
+    expect(desktop.show).toHaveBeenCalledTimes(2);
+    expect(island.show).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the first visibility snapshot across duplicate hide commands', () => {
-    const surfaces = mockSurfaces();
+  it('ignores duplicate hide commands and restores the original window once', () => {
+    const { surfaces, desktop, island } = setupSurfaces();
     surfaces.show('island');
-    applySurfaceAutoHide(surfaces, true);
-    applySurfaceAutoHide(surfaces, true);
-    surfaces.show.mockClear();
-    applySurfaceAutoHide(surfaces, false);
-    expect(surfaces.show).toHaveBeenCalledWith('island');
-    expect(surfaces.show).not.toHaveBeenCalledWith('desktop');
+    surfaces.setFullscreen(true);
+    surfaces.setFullscreen(true);
+    surfaces.setFullscreen(false);
+    expect(island.hide).toHaveBeenCalledTimes(1);
+    expect(island.show).toHaveBeenCalledTimes(2);
+    expect(desktop.show).not.toHaveBeenCalled();
   });
 
-  it('skips a kind when enabled is false or hideInFullscreen is false', () => {
-    const skipped = mockSurfaces({
-      enabled: { desktop: false, island: true },
-      hideInFullscreen: { desktop: true, island: false },
-    });
-    skipped.show('desktop');
-    skipped.show('island');
-    applySurfaceAutoHide(skipped, true);
-    expect(skipped.hide).not.toHaveBeenCalled();
+  it('leaves opted-out surfaces alone and never reopens a surface disabled in fullscreen', () => {
+    const { surfaces, desktop, island } = setupSurfaces();
+    surfaces.show('desktop');
+    surfaces.show('island', false);
+    surfaces.setFullscreen(true);
+    surfaces.hide('desktop');
+    surfaces.setFullscreen(false);
+    expect(desktop.hide).toHaveBeenCalledTimes(1);
+    expect(desktop.show).toHaveBeenCalledTimes(1);
+    expect(island.hide).not.toHaveBeenCalled();
+    expect(island.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers the first show and geometry restore while keeping the lock active', () => {
+    const { surfaces, desktop, clock } = setupSurfaces();
+    surfaces.setFullscreen(true);
+    surfaces.show('desktop');
+    surfaces.lock('desktop', true);
+    expect(surfaces.get('desktop')).toBe(desktop);
+    expect(desktop.show).not.toHaveBeenCalled();
+    expect(clock.setTimeout).not.toHaveBeenCalled();
+    expect(desktop.setIgnoreMouseEvents).toHaveBeenCalledWith(true);
+    surfaces.setFullscreen(false);
+    expect(desktop.setIgnoreMouseEvents).toHaveBeenCalledTimes(2);
+    expect(desktop.show).toHaveBeenCalledTimes(1);
+    expect(clock.setTimeout).toHaveBeenCalledWith(expect.any(Function), 350);
   });
 });
 
 describe('subscribeSurfaceAutoHide', () => {
   it('hides on host://command payloads and on event frames, ignoring raise/quit', () => {
-    const surfaces = mockSurfaces();
+    const { surfaces, desktop, island } = setupSurfaces();
     surfaces.show('desktop');
     surfaces.show('island');
     const client = new EventEmitter();
@@ -195,44 +185,45 @@ describe('subscribeSurfaceAutoHide', () => {
 
     client.emit(CHANNEL_HOST_COMMAND, { command: 'raise' });
     client.emit(CHANNEL_HOST_COMMAND, { command: 'quit' });
-    expect(surfaces.hide).not.toHaveBeenCalled();
+    expect(desktop.hide).not.toHaveBeenCalled();
+    expect(island.hide).not.toHaveBeenCalled();
 
     client.emit(CHANNEL_HOST_COMMAND, { surfaceAutoHide: true });
-    expect(surfaces.hide).toHaveBeenCalledWith('desktop');
-    expect(surfaces.hide).toHaveBeenCalledWith('island');
+    expect(desktop.hide).toHaveBeenCalledTimes(1);
+    expect(island.hide).toHaveBeenCalledTimes(1);
 
-    surfaces.hide.mockClear();
-    surfaces.show.mockClear();
     client.emit('event', {
       kind: 'event',
       seq: 8,
       channel: CHANNEL_HOST_COMMAND,
       payload: { surfaceAutoHide: false },
     });
-    expect(surfaces.show).toHaveBeenCalledWith('desktop');
-    expect(surfaces.show).toHaveBeenCalledWith('island');
+    expect(desktop.show).toHaveBeenCalledTimes(2);
+    expect(island.show).toHaveBeenCalledTimes(2);
 
     unsubscribe();
-    surfaces.hide.mockClear();
     client.emit(CHANNEL_HOST_COMMAND, { surfaceAutoHide: true });
     client.emit('event', {
       channel: CHANNEL_HOST_COMMAND,
       payload: { surfaceAutoHide: true },
     });
-    expect(surfaces.hide).not.toHaveBeenCalled();
+    expect(desktop.hide).toHaveBeenCalledTimes(1);
+    expect(island.hide).toHaveBeenCalledTimes(1);
   });
 
   it('exports a listener that can be attached to host://command', () => {
-    const surfaces = mockSurfaces();
+    const { surfaces, desktop, island } = setupSurfaces();
     surfaces.show('desktop');
+    surfaces.show('island');
     const client = new EventEmitter();
     const listener = surfaceAutoHideListener(surfaces);
     client.on(CHANNEL_HOST_COMMAND, listener);
     handleSurfaceHostCommand(surfaces, { command: 'raise' });
-    expect(surfaces.hide).not.toHaveBeenCalled();
+    expect(desktop.hide).not.toHaveBeenCalled();
+    expect(island.hide).not.toHaveBeenCalled();
     client.emit(CHANNEL_HOST_COMMAND, { surfaceAutoHide: true });
-    expect(surfaces.hide).toHaveBeenCalledWith('desktop');
-    expect(surfaces.hide).toHaveBeenCalledWith('island');
+    expect(desktop.hide).toHaveBeenCalledTimes(1);
+    expect(island.hide).toHaveBeenCalledTimes(1);
   });
 });
 

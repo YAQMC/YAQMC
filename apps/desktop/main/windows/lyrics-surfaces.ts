@@ -350,8 +350,9 @@ export function lyricsSurfaceSettingsFromCore(
 
 export type LyricsSurfaces = {
   create(kind: LyricsSurfaceKind): LyricsSurfaceWindow;
-  show(kind: LyricsSurfaceKind): void;
+  show(kind: LyricsSurfaceKind, hideInFullscreen?: boolean): void;
   hide(kind: LyricsSurfaceKind): void;
+  setFullscreen(fullscreen: boolean): void;
   lock(kind: LyricsSurfaceKind, locked: boolean): void;
   isLocked(kind: LyricsSurfaceKind): boolean;
   get(kind: LyricsSurfaceKind): LyricsSurfaceWindow | undefined;
@@ -364,7 +365,11 @@ export type LyricsSurfaces = {
 
 export function createLyricsSurfaces(deps: LyricsSurfaceDeps): LyricsSurfaces {
   const windows = new Map<LyricsSurfaceKind, LyricsSurfaceWindow>();
-  const visible = new Set<LyricsSurfaceKind>();
+  // Fullscreen temporarily suppresses visibility. A reconcile or close during
+  // fullscreen must still determine which surfaces return afterwards.
+  const enabled = new Map<LyricsSurfaceKind, { hideInFullscreen: boolean }>();
+  let fullscreen = false;
+  const visible = new WeakMap<LyricsSurfaceWindow, boolean>();
   const locked = new Set<LyricsSurfaceKind>();
   const persistGeneration = new Map<LyricsSurfaceKind, number>();
   const persistTimers = new Map<LyricsSurfaceKind, unknown>();
@@ -508,6 +513,7 @@ export function createLyricsSurfaces(deps: LyricsSurfaceDeps): LyricsSurfaces {
       schedulePersist(kind, window);
     });
     window.on('closed', () => {
+      enabled.delete(kind);
       cancelPersist(kind);
       if (!deps.settings || window.isDestroyed?.()) {
         return;
@@ -528,37 +534,49 @@ export function createLyricsSurfaces(deps: LyricsSurfaceDeps): LyricsSurfaces {
     return window;
   }
 
+  function syncVisibility(kind: LyricsSurfaceKind): void {
+    const config = enabled.get(kind);
+    // Even a temporarily hidden window must be available to lock and tray handlers.
+    const window = config ? create(kind) : live(kind);
+    if (!window) return;
+    const wasVisible = visible.get(window);
+    if (!config || (fullscreen && config.hideInFullscreen)) {
+      if (wasVisible) {
+        visible.set(window, false);
+        hideLyricsSurface(window);
+      }
+      return;
+    }
+    if (wasVisible) return;
+    visible.set(window, true);
+    if (locked.has(kind)) {
+      lockLyricsSurface(window, kind, true);
+    }
+    showLyricsSurface(window);
+    if (wasVisible === undefined) {
+      // Let the first compositor mapping settle before the final restore.
+      // An initially hidden transparent window can otherwise retain the
+      // compositor's origin even though its saved size is applied.
+      clock.setTimeout(() => {
+        void restoreOne(kind, window);
+      }, LYRICS_SURFACE_GEOMETRY_DEBOUNCE_MS);
+    }
+  }
+
   return {
     create,
-    show(kind) {
-      const existing = live(kind);
-      if (existing && visible.has(kind)) {
-        return;
-      }
-      visible.add(kind);
-      const window = existing ?? create(kind);
-      showLyricsSurface(window);
-      if (!existing) {
-        // Let the first compositor mapping settle before the final restore.
-        // An initially hidden transparent window can otherwise retain the
-        // compositor's origin even though its saved size is applied.
-        clock.setTimeout(() => {
-          void restoreOne(kind, window);
-        }, LYRICS_SURFACE_GEOMETRY_DEBOUNCE_MS);
-      }
-      if (locked.has(kind)) {
-        lockLyricsSurface(window, kind, true);
-      }
+    show(kind, hideInFullscreen = true) {
+      enabled.set(kind, { hideInFullscreen });
+      syncVisibility(kind);
     },
     hide(kind) {
-      if (!visible.delete(kind)) {
-        return;
-      }
-      const window = live(kind);
-      if (!window) {
-        return;
-      }
-      hideLyricsSurface(window);
+      enabled.delete(kind);
+      syncVisibility(kind);
+    },
+    setFullscreen(active) {
+      if (fullscreen === active) return;
+      fullscreen = active;
+      for (const kind of enabled.keys()) syncVisibility(kind);
     },
     lock(kind, nextLocked) {
       const window = live(kind);
@@ -583,7 +601,8 @@ export function createLyricsSurfaces(deps: LyricsSurfaceDeps): LyricsSurfaces {
       return live(kind);
     },
     isVisible(kind) {
-      return visible.has(kind) && live(kind) !== undefined;
+      const window = live(kind);
+      return window !== undefined && visible.get(window) === true;
     },
     async restoreGeometry(kind) {
       const kinds = kind ? [kind] : SURFACE_KINDS;

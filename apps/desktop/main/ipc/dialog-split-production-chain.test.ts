@@ -54,6 +54,7 @@ function lyricsStubs(): Pick<
     lyrics: {
       show: vi.fn(),
       hide: vi.fn(),
+      setFullscreen: vi.fn(),
       lock: vi.fn(),
       isLocked: vi.fn(),
       get: vi.fn(),
