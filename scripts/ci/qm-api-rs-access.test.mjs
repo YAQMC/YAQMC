@@ -14,7 +14,7 @@ import {
 const repositoryRoot = path.resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 
 test('pins the reviewed dependency revision', () => {
-  assert.equal(QM_API_RS_REV, 'cfd72862fcb96544a8c6420dff11c1694c717883');
+  assert.equal(QM_API_RS_REV, 'dba2b520299b32bf89512a4531921026daf5f500');
   assert.equal(QM_API_RS_GIT, 'https://github.com/YAQMC/qm-api-rs.git');
 });
 
