@@ -231,6 +231,7 @@ const METHODS: &[MethodSpec] = &[
         MethodOwner::Core,
         OriginClass::Main,
     ),
+    spec("provider_play_report", MethodOwner::Core, OriginClass::Main),
     spec(
         "provider_recommendation_next",
         MethodOwner::Core,

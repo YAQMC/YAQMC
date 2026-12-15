@@ -23,6 +23,14 @@ export interface DevicePlaybackSharingStatus {
   lastReportedAtMs: number | null;
 }
 
+export interface PlayReportStatus {
+  enabled: boolean;
+  platform: 'android' | 'desktop';
+  reportStatus: 'reported' | 'not-sent' | 'unconfirmed';
+  lastErrorCode: string | null;
+  lastReportedAtMs: number | null;
+}
+
 export interface DevicePlaybackResult {
   localStarted: boolean;
   reportStatus: 'reported' | 'not-sent' | 'unconfirmed';

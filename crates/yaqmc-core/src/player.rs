@@ -462,6 +462,21 @@ impl PlayerCore {
     }
 }
 
+/// Lightweight player view for background reporting services. Unlike a full
+/// [`PlayerSnapshot`], it clones only the current track instead of the queue.
+#[derive(Clone, Debug)]
+pub(crate) struct PlayReportSample {
+    pub playback_state: PlaybackState,
+    pub is_playing: bool,
+    pub position_ms: u64,
+    pub session_id: u64,
+    pub last_seek_revision: u64,
+    pub current_song: Option<Song>,
+    pub current_queue_entry_id: Option<String>,
+    /// False while no source is resolved or the active source is an official preview.
+    pub reportable_source: bool,
+}
+
 pub struct PlayerService {
     core: Arc<RwLock<PlayerCore>>,
     events: broadcast::Sender<ApiEvent>,
@@ -536,6 +551,24 @@ impl PlayerService {
 
     pub async fn snapshot(&self) -> PlayerSnapshot {
         self.stamped(self.core.read().await.snapshot())
+    }
+
+    pub(crate) async fn play_report_sample(&self) -> PlayReportSample {
+        let core = self.core.read().await;
+        let reportable_source = core
+            .source_selection
+            .as_ref()
+            .is_some_and(|selection| !selection.preview);
+        PlayReportSample {
+            playback_state: core.playback_state,
+            is_playing: core.playback_state == PlaybackState::Playing,
+            position_ms: core.position_ms,
+            session_id: core.session_id,
+            last_seek_revision: self.seek_mailbox.current_revision(),
+            current_song: core.current_song().cloned(),
+            current_queue_entry_id: core.current_entry_id().map(str::to_owned),
+            reportable_source,
+        }
     }
 
     fn stamped(&self, mut snapshot: PlayerSnapshot) -> PlayerSnapshot {

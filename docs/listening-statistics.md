@@ -2,9 +2,14 @@
 
 > [简体中文](zh-CN/listening-statistics.md) | **English**
 
-YAQMC calculates listening statistics locally from the Core playback engine. It does not upload these records or
-call a music-provider analytics endpoint. Open **Statistics** in the application sidebar to choose a rolling 7-day,
-30-day, 365-day, or all-time view.
+YAQMC calculates listening statistics locally from the Core playback engine. These local records are never uploaded.
+Open **Statistics** in the application sidebar to choose a rolling 7-day, 30-day, 365-day, or all-time view.
+
+An independent, off-by-default **Report listening time** switch in Settings → Playback can submit the seconds
+actually played in each track to QQ Music's official `imusic_tj` endpoint (the same aggregation used by the
+Android client for Sound Power). It runs only for real local playback, never for previews, and does not report a
+per-track listening history. Disabling the switch stops and clears pending reports; a failed report never affects
+playback and is not retried automatically.
 
 ## What is counted
 

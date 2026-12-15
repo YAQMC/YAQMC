@@ -77,6 +77,7 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "provider_device_playback_preview",
     "provider_device_playback_takeover",
     "provider_device_playback_sharing",
+    "provider_play_report",
     "provider_recommendation_next",
     "provider_cache_artwork",
     "provider_set_preferred_quality",
@@ -906,6 +907,19 @@ async fn invoke_core(
                 }
             };
             provider(core.device_playback.sharing(core, scope, enabled))
+        }
+        "provider_play_report" => {
+            let scope = provider_scope(core, &params)?;
+            let enabled = match params.get("enabled") {
+                None => None,
+                Some(Value::Bool(value)) => Some(*value),
+                _ => {
+                    return Err(DispatchError::InvalidParams(
+                        "enabled must be a boolean".into(),
+                    ))
+                }
+            };
+            provider(core.play_report.configure(core, scope, enabled))
         }
         "provider_recommendation_next" => {
             let ProviderNamedRequest::<yaqmc_provider_api::RecommendationRequest> {

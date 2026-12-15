@@ -52,6 +52,7 @@ import type {
   OAuthPrepareResult,
   PingResult,
   PlatformDiagnostics,
+  PlayReportStatus,
   PlayTracksRequest,
   PlayerSnapshot,
   Playlist,
@@ -140,6 +141,7 @@ export const MIGRATED_METHOD_NAMES = [
   'provider_device_playback_preview',
   'provider_device_playback_takeover',
   'provider_device_playback_sharing',
+  'provider_play_report',
   'provider_recommendation_next',
   'provider_cache_artwork',
   'provider_set_preferred_quality',
@@ -403,6 +405,7 @@ export type MethodParams = Exhaustive<{
   provider_comments_cancel: { providerId: string; profileId?: string; requestId: string };
   provider_device_playback_preview: { providerId: string; profileId: string };
   provider_device_playback_sharing: { providerId: string; profileId: string; enabled?: boolean };
+  provider_play_report: { providerId: string; profileId: string; enabled?: boolean };
   provider_device_playback_takeover: { providerId: string; profileId: string; token: string };
   provider_recommendation_next: {
     providerId: string;
@@ -743,6 +746,7 @@ export type MethodResult = Exhaustive<{
   provider_device_playback_preview: DevicePlaybackPreview | null;
   provider_device_playback_takeover: DevicePlaybackResult;
   provider_device_playback_sharing: DevicePlaybackSharingStatus;
+  provider_play_report: PlayReportStatus;
   provider_recommendation_next: RecommendationBatch;
   provider_cache_artwork: string;
   provider_set_preferred_quality: ProviderStatus;

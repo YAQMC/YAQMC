@@ -82,6 +82,7 @@ import {
 import { isNativeRuntime } from '../application/native-player-runtime';
 import { hostCapabilities, supportsLyricsSurfaces } from '../application/host-capabilities';
 import { useProviderSettings } from '../application/provider-settings';
+import { usePlayReportSetting } from '../application/play-report-setting';
 import { useStorageSettings } from '../application/storage-settings';
 import { isAndroidRuntime } from '../application/host-capabilities';
 import { usePlatformIntegration } from '../application/platform-integration';
@@ -757,6 +758,7 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
   const host = hostCapabilities();
   const musicProvider = useMusicProvider();
   const provider = useProviderSettings(musicProvider.id, musicProvider.profileId);
+  const playReport = usePlayReportSetting(musicProvider.id, musicProvider.profileId);
   const storage = useStorageSettings();
   const providerSelection = useMusicProviderSelection();
   const accountProvider = isAccountMusicProvider(musicProvider) ? musicProvider : null;
@@ -1949,6 +1951,33 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
               </output>
             }
           />
+          {playReport.supported && (
+            <SettingRow
+              title={t('playback.playReport')}
+              description={
+                playReport.error
+                  ? t('playback.playReportError')
+                  : playReport.status?.enabled
+                    ? `${t('playback.playReportDescription')} ${t(
+                        `playback.playReportStatus.${playReport.status.reportStatus}`,
+                      )}`
+                    : t('playback.playReportDescription')
+              }
+              control={
+                <Toggle
+                  checked={playReport.status?.enabled ?? false}
+                  label={t('playback.playReport')}
+                  disabled={
+                    !provider.available ||
+                    provider.busy ||
+                    !playReport.status ||
+                    playReport.pending
+                  }
+                  onChange={(enabled) => void playReport.configure(enabled)}
+                />
+              }
+            />
+          )}
         </div>
         {provider.error && (
           <p className="settings-error" title={provider.error}>

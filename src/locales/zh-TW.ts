@@ -1335,6 +1335,15 @@ export const zhTW = {
       qualityLossless: '無損',
       qualityHiRes: 'Hi-Res',
       qualityMaster: '臻品母帶',
+      playReport: '上報聽歌時長',
+      playReportDescription:
+        '預設關閉。開啟後，在切歌或播放結束時向 QQ 音樂上報本機實際播放的歌曲時長，用於音響力等官方統計。不上報逐條播放歷史，也不影響本機播放。',
+      playReportError: '無法讀取或修改聽歌時長上報設定。',
+      playReportStatus: {
+        'not-sent': '等待本機播放完成的歌曲。',
+        reported: '聽歌時長上報請求已返回。',
+        unconfirmed: '聽歌時長上報結果無法確認，本機播放不受影響。',
+      },
     },
     shortcuts: {
       title: '鍵盤快捷鍵',

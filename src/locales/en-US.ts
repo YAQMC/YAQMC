@@ -1380,6 +1380,16 @@ export const enUS = {
       qualityLossless: 'Lossless',
       qualityHiRes: 'Hi-Res',
       qualityMaster: 'Master quality',
+      playReport: 'Report listening time',
+      playReportDescription:
+        'Off by default. When enabled, reports the time actually played on this device to QQ Music when a track changes or playback stops, for official statistics such as Sound Power. It does not report per-track listening history and never affects local playback.',
+      playReportError: 'Could not read or change the listening-time report setting.',
+      playReportStatus: {
+        'not-sent': 'Waiting for a locally played track to finish.',
+        reported: 'The listening-time report request completed.',
+        unconfirmed:
+          'The listening-time report result could not be confirmed; local playback is unaffected.',
+      },
     },
     shortcuts: {
       title: 'Keyboard shortcuts',

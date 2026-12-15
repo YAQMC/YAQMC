@@ -1333,6 +1333,15 @@ export const zhCN = {
       qualityLossless: '无损',
       qualityHiRes: 'Hi-Res',
       qualityMaster: '臻品母带',
+      playReport: '上报听歌时长',
+      playReportDescription:
+        '默认关闭。开启后，在切歌或播放结束时向 QQ 音乐上报本机实际播放的歌曲时长，用于音响力等官方统计。不上报逐条播放历史，也不影响本地播放。',
+      playReportError: '无法读取或修改听歌时长上报设置。',
+      playReportStatus: {
+        'not-sent': '等待本机播放完成的歌曲。',
+        reported: '听歌时长上报请求已返回。',
+        unconfirmed: '听歌时长上报结果无法确认，本机播放不受影响。',
+      },
     },
     shortcuts: {
       title: '键盘快捷键',

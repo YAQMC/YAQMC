@@ -18,6 +18,7 @@ pub mod media;
 pub mod mv_proxy;
 pub mod pidfile;
 pub mod platform;
+mod play_report;
 pub mod playback_session;
 pub mod playback_types;
 pub mod player;
@@ -178,6 +179,7 @@ impl Error for HostCommandRequestError {}
 
 pub struct CoreHandle {
     pub(crate) device_playback: device_playback::DevicePlaybackService,
+    pub(crate) play_report: Arc<play_report::PlayReportService>,
     pub(crate) comment_requests: server::comment_requests::CommentRequests,
     config: CoreConfig,
     host_command_publisher: HostCommandPublisher,
@@ -304,6 +306,7 @@ pub fn bootstrap(
     let handle = CoreHandle {
         comment_requests: Default::default(),
         device_playback: Default::default(),
+        play_report: Default::default(),
         config,
         host_command_publisher,
         shutdown_state,
@@ -316,5 +319,10 @@ pub fn bootstrap(
         handle.subscribe_shutdown(),
     );
     handle.device_playback.start_sharing(&handle, &runtime);
+    handle.play_report.clone().start(
+        handle.services.clone(),
+        handle.subscribe_shutdown(),
+        &runtime,
+    );
     Ok(handle)
 }
