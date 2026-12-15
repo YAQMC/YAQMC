@@ -468,6 +468,14 @@ impl api::MusicProvider for QQMusicService {
             .await
             .map_err(provider_error)
     }
+    async fn report_play_duration(
+        &self,
+        report: &api::PlayDurationReport,
+    ) -> api::ProviderResult<()> {
+        self.publish_play_duration_report(report)
+            .await
+            .map_err(provider_error)
+    }
     fn comments_provider(&self) -> Option<&dyn api::CommentsProvider> {
         Some(self)
     }

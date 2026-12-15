@@ -288,6 +288,18 @@ pub trait MusicProvider: PlaybackSourceResolver + ProviderAccount + Send + Sync 
             retryable: false,
         })
     }
+    /// Report one track's listened duration. Hosts gate this behind an opt-in
+    /// setting; the provider must not send anything on its own.
+    async fn report_play_duration(
+        &self,
+        _report: &crate::PlayDurationReport,
+    ) -> ProviderResult<()> {
+        Err(crate::ProviderCommandError {
+            code: "unsupported-operation".into(),
+            message: "listening duration reporting is unsupported".into(),
+            retryable: false,
+        })
+    }
     fn media_http_client(&self) -> reqwest::Client;
     fn capabilities(&self) -> CatalogProviderCapabilities;
     async fn status(&self) -> ProviderStatus;

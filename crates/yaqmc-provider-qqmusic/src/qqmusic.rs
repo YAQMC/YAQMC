@@ -39,6 +39,7 @@ mod device_playback;
 mod discovery;
 mod entitlement;
 mod oauth;
+mod play_report;
 mod quality_inventory;
 mod redaction;
 mod transport;
@@ -2228,6 +2229,8 @@ struct QQMusicClient {
     songlist_catalog: qqmusic_api::Client,
     /// 登录态歌单请求 (Web 档案 + 会话凭证) 复用的 transport, 便于测试注入.
     songlist_transport: Arc<dyn qqmusic_api::ApiTransport>,
+    /// Short-lived playback vkeys for opt-in listening reports, keyed by track id.
+    play_report_vkeys: Arc<std::sync::Mutex<HashMap<String, (String, u64)>>>,
 }
 
 impl QQMusicClient {
@@ -2255,6 +2258,7 @@ impl QQMusicClient {
             catalog,
             songlist_catalog,
             songlist_transport,
+            play_report_vkeys: Arc::new(std::sync::Mutex::new(HashMap::new())),
         })
     }
 
@@ -3090,6 +3094,7 @@ impl QQMusicClient {
         epoch_guard
             .validate()
             .map_err(|_| QQMusicError::Cancelled)?;
+        self.remember_play_report_vkey(&provider.track_id, &url);
         Ok(ResolvedPlaybackSource {
             cache_key: format!(
                 "qqmusic:{}:{}:{}",
@@ -5185,6 +5190,7 @@ mod tests {
             songlist_catalog: catalog.clone(),
             songlist_transport: transport.clone(),
             catalog,
+            play_report_vkeys: Default::default(),
         };
 
         let song = client

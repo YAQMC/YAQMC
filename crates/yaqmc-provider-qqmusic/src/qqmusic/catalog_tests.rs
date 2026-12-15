@@ -75,6 +75,7 @@ fn fixture(pages: Vec<Value>) -> (QQMusicClient, Arc<SonglistTransport>) {
             songlist_catalog: catalog.clone(),
             songlist_transport: transport.clone(),
             catalog,
+            play_report_vkeys: Default::default(),
         },
         transport,
     )
@@ -309,6 +310,7 @@ fn discovery_fixture(fail: bool) -> (QQMusicClient, Arc<DiscoveryTransport>) {
             songlist_catalog: catalog.clone(),
             songlist_transport: transport.clone(),
             catalog,
+            play_report_vkeys: Default::default(),
         },
         transport,
     )
@@ -504,6 +506,7 @@ fn ai_playlist_fixture() -> (QQMusicClient, Arc<AiPlaylistTransport>) {
             catalog,
             songlist_catalog,
             songlist_transport: transport.clone(),
+            play_report_vkeys: Default::default(),
         },
         transport,
     )

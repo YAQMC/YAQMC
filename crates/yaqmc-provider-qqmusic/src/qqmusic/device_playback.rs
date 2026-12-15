@@ -94,7 +94,7 @@ impl qqmusic_api::ApiTransport for DevicePlaybackTransport {
 }
 
 impl QQMusicService {
-    fn prepare_playback_session(&self, generation: u64) {
+    pub(super) fn prepare_playback_session(&self, generation: u64) {
         let mut previous = self
             .device_playback_generation
             .lock()
@@ -107,7 +107,7 @@ impl QQMusicService {
         *previous = Some(generation);
     }
 
-    fn persist_playback_device(&self) -> Result<(), QQMusicError> {
+    pub(super) fn persist_playback_device(&self) -> Result<(), QQMusicError> {
         let json = serde_json::to_string(&self.device_playback_client.context().device())
             .map_err(|_| QQMusicError::Storage)?;
         self.storage

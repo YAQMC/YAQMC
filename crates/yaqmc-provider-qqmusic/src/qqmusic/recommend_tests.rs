@@ -93,6 +93,7 @@ fn fixture(feed_pages: Vec<Value>) -> (QQMusicClient, Arc<FeedTransport>) {
             songlist_catalog: catalog.clone(),
             songlist_transport: transport.clone(),
             catalog,
+            play_report_vkeys: Default::default(),
         },
         transport,
     )
