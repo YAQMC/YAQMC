@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountListeningStatistics, StatisticsSnapshot } from '@yaqmc/client';
+import type { AccountListeningStatistics, Song, StatisticsSnapshot } from '@yaqmc/client';
 import { NavigationProvider } from '../application/navigation-context';
 import i18n from '../i18n';
 
@@ -36,6 +36,7 @@ vi.mock('../application/account-runtime', () => ({
       snapshot: { state: accountMocks.state },
       openDialog: accountMocks.openDialog,
     }),
+  useFavoriteState: () => ({ favorite: false, pending: false }),
 }));
 
 import { StatisticsPage } from './StatisticsPage';
@@ -93,117 +94,6 @@ const officialStatistics: AccountListeningStatistics = {
         ],
       },
     ],
-  },
-  musicGene: {
-    currentMonth: 12,
-    monthlyPlayCounts: [
-      { month: 11, playCount: 145 },
-      { month: 12, playCount: 51 },
-    ],
-    listeningReportShowType: 10,
-    ages: [
-      {
-        label: '15岁',
-        keyword: '音乐年龄',
-        slogan: '耳机放着中学生广播体操',
-        changeAge: 0,
-        changeAgeTag: '岁月静好',
-        pic: '',
-        showType: 30,
-      },
-    ],
-    bpm: {
-      label: 'BPM 3档',
-      keyword: '耳感 BPM',
-      slogan: '',
-      minScore: 88,
-      maxScore: 114,
-      pic: '',
-      showType: 51,
-      cardBpmActExt: [],
-    },
-    mbti: {
-      id: '6000',
-      label: 'INTJ',
-      englishLabel: '',
-      keyword: '我的人格',
-      slogan: '神秘的「理性能力者」',
-      pic: '',
-      showType: 54,
-    },
-    realMbti: null,
-    timePreference: {
-      id: '3',
-      label: '日暮耳机党',
-      englishLabel: '',
-      keyword: '时段口味',
-      slogan: '',
-      pic: '',
-      showType: 70,
-    },
-    characterColor: {
-      id: '6023',
-      label: '水墨蓝',
-      englishLabel: '',
-      keyword: '性格色彩',
-      slogan: '',
-      pic: '',
-      showType: 80,
-    },
-    genres: [
-      {
-        id: '7',
-        label: '流行',
-        englishLabel: 'Pop',
-        keyword: '新鲜发现',
-        slogan: '',
-        pic: '',
-        showType: 41,
-      },
-    ],
-    singers: [
-      {
-        id: '5021',
-        label: '卫兰',
-        englishLabel: '',
-        keyword: '新鲜发现',
-        slogan: '',
-        pic: '',
-        showType: 21,
-      },
-    ],
-    statuses: [
-      {
-        key: 'loneliness',
-        label: '孤独值',
-        value: 63,
-        change: 27,
-        pic: '',
-        showType: 90,
-        statusTimes: '[]',
-      },
-    ],
-    statusIndexShowType: 90,
-    grooving: { label: '1级', keyword: '律动感', slogan: '', level: 0, pic: '', showType: 53 },
-    slowDegree: null,
-    description: '你最近会在音乐中为自己注入满满斗志与能量。',
-    sortArray: [90, 54, 30, 70, 80, 51, 53, 41],
-    userInfoCard: {
-      headUrl: '',
-      nickName: '',
-      signature: '',
-      encryptionAccount: '',
-      preferences: { jumpUrl: '', preferencesJumpUrl: '' },
-    },
-    bootstrapping: { title: '', jumpTitle: '', scheme: '', logoName: '' },
-    deepseekInterpretation: {
-      blockPage: 0,
-      cards: null,
-      ifBlock: false,
-      reportFiled: '',
-      tags: null,
-    },
-    musicTastes: [],
   },
   power: {
     todayListenTimeSeconds: 5400,
@@ -341,8 +231,7 @@ describe('StatisticsPage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Official listening profile' }));
     expect(officialMocks.useRuntime).toHaveBeenLastCalledWith(true);
-    expect(screen.getByRole('heading', { name: 'Music gene' })).toBeVisible();
-    expect(screen.getByText('你最近会在音乐中为自己注入满满斗志与能量。')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Music gene' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '偏爱歌曲排行榜' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Listening time & sound power' })).toBeVisible();
     expect(screen.getByText('S7')).toBeVisible();
@@ -362,6 +251,72 @@ describe('StatisticsPage', () => {
       }),
     );
     expect(screen.getByRole('dialog', { name: '你的听歌周榜' })).toBeVisible();
+  });
+
+  it('renders the listening report summary and opens its track lists', () => {
+    const reportSong: Song = {
+      id: 'qqmusic:track:002bUURG2lNn87',
+      title: 'Cage (NTv)',
+      artists: [{ id: 'qqmusic:artist:004femAh43yIZG', name: 'SawanoHiroyuki[nZk]' }],
+      album: { id: 'qqmusic:album:000aLFiU17t7gH', title: 'narrative / NOISEofRAIN' },
+      artwork: { src: '', alt: '', dominantColor: '' },
+      durationMs: 282_000,
+      trackNumber: 1,
+      isFavorite: false,
+      quality: 'lossless',
+      availability: { status: 'available' },
+    };
+    const reportStatistics: AccountListeningStatistics = {
+      ...officialStatistics,
+      report: {
+        user: { nick: 'Alice', avatar: '', personaCode: '', personaName: 'Night Owl', uin: 'a**' },
+        consecutiveDays: 3,
+        totalDays: 12,
+        reportDate: '20261215',
+        musicAge: { age: 21.6, diff: 0.2, upOrDown: 1, title: '音乐年龄' },
+        listenTime: {
+          listenTimeMin: 30,
+          diffMin: 10,
+          upOrDown: 1,
+          title: '听歌时长',
+          durationChart: [{ date: '12/15', value: 30 }],
+        },
+        overview: {
+          months: [{ month: '202612', count: 66 }],
+          card: {
+            cmd: 8,
+            title: '#12.7循环2次',
+            subtitle: '#循环',
+            cover: { src: '', alt: '', dominantColor: '' },
+            tracks: [reportSong],
+          },
+          modules: [],
+          listenTime: null,
+          dayTracks: [reportSong],
+          weekTracks: [],
+          monthTracks: [],
+          yearTracks: [],
+        },
+      },
+    };
+    officialMocks.useRuntime.mockImplementation(() => ({
+      resource: { status: 'ready', data: reportStatistics, error: null },
+      details: {},
+      refresh: officialMocks.refresh,
+      loadDetail: officialMocks.loadDetail,
+    }));
+
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Official listening profile' }));
+
+    expect(screen.getByRole('heading', { name: 'Listening Report' })).toBeVisible();
+    expect(screen.getByText('Night Owl')).toBeVisible();
+    expect(screen.getByText('3 day streak · 12 days total')).toBeVisible();
+    expect(screen.getByText('21.6 yrs')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'View tracks in “#12.7循环2次”' }));
+    expect(screen.getByRole('dialog', { name: '#12.7循环2次' })).toBeVisible();
+    expect(screen.getByText('Cage (NTv)')).toBeVisible();
   });
 
   it('folds zero-minute friends while keeping the current user visible', () => {

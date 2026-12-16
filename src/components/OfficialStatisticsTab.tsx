@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next';
 import type {
   AccountListeningPower,
   AccountListeningPowerFriend,
+  AccountListeningReport,
+  AccountListeningReportChartPoint,
+  AccountListeningReportModule,
   AccountListeningStatistics,
   AccountListeningStatisticsCard,
-  AccountListeningStatisticsGene,
-  AccountListeningStatisticsTrait,
   AccountListeningStatisticsDetailRequest,
   AccountSnapshot,
+  Artwork as ArtworkModel,
+  Song,
 } from '@yaqmc/client';
 import type {
   OfficialStatisticsDetailResource,
@@ -50,6 +53,7 @@ export function OfficialStatisticsTab({
     card: AccountListeningStatisticsCard;
     statistics: AccountListeningStatistics;
   } | null>(null);
+  const [reportDialog, setReportDialog] = useState<AccountListeningReportTracksDialog | null>(null);
 
   if (accountState === 'restoring-session') {
     return <LoadingState label={t('statistics.official.restoring')} />;
@@ -101,9 +105,10 @@ export function OfficialStatisticsTab({
   const selectedCard =
     resource.status === 'ready' && selection?.statistics === statistics ? selection.card : null;
   const power = statistics.power ?? null;
+  const report = statistics.report ?? null;
   const hasProfile = statistics.profile.rows.some((row) => row.cards.length > 0);
-  const hasGene = hasMusicGeneContent(statistics.musicGene);
-  if (!power && !hasProfile && !hasGene) {
+  const hasReport = report !== null && hasListeningReportContent(report);
+  if (!power && !hasProfile && !hasReport) {
     return (
       <EmptyState
         icon={<Music2 size={22} />}
@@ -147,16 +152,10 @@ export function OfficialStatisticsTab({
 
       <div className="official-statistics">
         {power && <ListeningPowerOverview power={power} />}
-        {(hasGene || power) && (
-          <div
-            className={`official-statistics__layout${
-              hasGene && power ? ' official-statistics__layout--split' : ''
-            }`}
-          >
-            {hasGene && <MusicGeneSection gene={statistics.musicGene} />}
-            {power && <FriendRankSection rank={power.friendRank} />}
-          </div>
+        {report && hasReport && (
+          <ListeningReportSection report={report} onOpenTracks={setReportDialog} />
         )}
+        {power && <FriendRankSection rank={power.friendRank} />}
         {hasProfile && <ListeningProfileSection rows={statistics.profile.rows} onOpen={openCard} />}
       </div>
 
@@ -168,24 +167,14 @@ export function OfficialStatisticsTab({
           onRetry={retryDetail}
         />
       )}
-    </>
-  );
-}
 
-function hasMusicGeneContent(gene: AccountListeningStatisticsGene): boolean {
-  return Boolean(
-    gene.description.trim() ||
-    gene.monthlyPlayCounts.length ||
-    gene.ages.length ||
-    gene.bpm.label.trim() ||
-    gene.mbti.label.trim() ||
-    gene.timePreference.label.trim() ||
-    gene.characterColor.label.trim() ||
-    gene.genres.length ||
-    gene.singers.length ||
-    gene.statuses.length ||
-    gene.grooving.label.trim() ||
-    gene.slowDegree?.label.trim(),
+      {reportDialog && (
+        <AccountListeningReportTracksDialog
+          dialog={reportDialog}
+          onClose={() => setReportDialog(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -371,203 +360,6 @@ function FriendRankEntry({
   );
 }
 
-function MusicGeneSection({ gene }: { gene: AccountListeningStatisticsGene }) {
-  const { t, i18n } = useTranslation('pages');
-  const number = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
-  const maxPlays = Math.max(1, ...gene.monthlyPlayCounts.map((entry) => entry.playCount));
-  const hasChart = gene.monthlyPlayCounts.length > 0;
-
-  return (
-    <section className="official-statistics__panel" aria-labelledby="official-music-gene-title">
-      <header className="official-statistics__panel-head">
-        <div>
-          <h2 id="official-music-gene-title">{t('statistics.official.musicGene')}</h2>
-          {hasChart && (
-            <p>
-              {t('statistics.official.monthlyPlays', {
-                count: gene.monthlyPlayCounts.length,
-              })}
-            </p>
-          )}
-        </div>
-      </header>
-
-      {gene.description && <p className="official-statistics__description">{gene.description}</p>}
-
-      {hasChart && (
-        <div
-          className="official-statistics__months"
-          role="img"
-          aria-label={t('statistics.official.monthlyPlaysDescription')}
-        >
-          {gene.monthlyPlayCounts.map((entry, index) => (
-            <div className="official-statistics__month" key={`${entry.month}-${index}`}>
-              <span>{number.format(entry.playCount)}</span>
-              <div className="official-statistics__month-track">
-                <i
-                  style={{
-                    height: `${Math.max(5, (Math.max(0, entry.playCount) / maxPlays) * 100)}%`,
-                  }}
-                />
-              </div>
-              <small>{t('statistics.official.monthLabel', { month: entry.month })}</small>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="official-statistics__facts official-statistics__facts--gene">
-        {gene.ages.map((age, index) => (
-          <GeneFact
-            key={`age-${age.label}-${index}`}
-            label={t('statistics.official.age')}
-            value={age.label}
-            description={age.slogan || age.keyword}
-            meta={age.changeAgeTag || undefined}
-          />
-        ))}
-        {gene.bpm.label && (
-          <GeneFact
-            label={t('statistics.official.bpm')}
-            value={`${gene.bpm.minScore}–${gene.bpm.maxScore} BPM`}
-            description={gene.bpm.slogan || gene.bpm.keyword}
-            meta={gene.bpm.label}
-          />
-        )}
-        {gene.mbti.label && (
-          <GeneFact
-            label={t('statistics.official.mbti')}
-            value={gene.mbti.label}
-            description={gene.mbti.slogan || gene.mbti.keyword}
-            meta={gene.mbti.englishLabel || undefined}
-          />
-        )}
-        {gene.timePreference.label && (
-          <GeneFact
-            label={t('statistics.official.timePreference')}
-            value={gene.timePreference.label}
-            description={gene.timePreference.slogan || gene.timePreference.keyword}
-          />
-        )}
-        {gene.characterColor.label && (
-          <GeneFact
-            label={t('statistics.official.characterColor')}
-            value={gene.characterColor.label}
-            description={gene.characterColor.slogan || gene.characterColor.keyword}
-          />
-        )}
-        {gene.grooving.label && (
-          <GeneFact
-            label={t('statistics.official.grooving')}
-            value={gene.grooving.label}
-            description={gene.grooving.slogan || gene.grooving.keyword}
-            meta={gene.grooving.level > 0 ? String(gene.grooving.level) : undefined}
-          />
-        )}
-        {gene.slowDegree?.label && (
-          <GeneFact
-            label={t('statistics.official.slowDegree')}
-            value={gene.slowDegree.label}
-            description={gene.slowDegree.slogan || gene.slowDegree.keyword}
-          />
-        )}
-      </div>
-
-      {(gene.genres.length > 0 || gene.singers.length > 0) && (
-        <div className="official-statistics__tag-groups">
-          <TraitGroup title={t('statistics.official.genres')} traits={gene.genres} />
-          <TraitGroup title={t('statistics.official.singers')} traits={gene.singers} />
-        </div>
-      )}
-
-      {gene.statuses.length > 0 && (
-        <div className="official-statistics__status-section">
-          <h3>{t('statistics.official.statusIndex')}</h3>
-          <div className="official-statistics__statuses">
-            {gene.statuses.map((status, index) => {
-              const value = Math.max(0, Math.min(100, status.value));
-              return (
-                <div className="official-statistics__status" key={`${status.key}-${index}`}>
-                  <div className="official-statistics__status-head">
-                    <span>{status.label || status.key}</span>
-                    <strong>
-                      {number.format(status.value)}
-                      <small>
-                        {status.change > 0
-                          ? ` +${status.change}`
-                          : status.change < 0
-                            ? ` ${status.change}`
-                            : ''}
-                      </small>
-                    </strong>
-                  </div>
-                  <div
-                    className="official-statistics__status-track"
-                    role="progressbar"
-                    aria-label={status.label || status.key}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={value}
-                  >
-                    <i style={{ width: `${value}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function GeneFact({
-  label,
-  value,
-  description,
-  meta,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-  meta?: string;
-}) {
-  return (
-    <article className="official-statistics__fact">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {description && <p>{description}</p>}
-      {meta && <small>{meta}</small>}
-    </article>
-  );
-}
-
-function TraitGroup({
-  title,
-  traits,
-}: {
-  title: string;
-  traits: AccountListeningStatisticsTrait[];
-}) {
-  if (traits.length === 0) return null;
-  return (
-    <div className="official-statistics__tag-group">
-      <h3>{title}</h3>
-      <div className="official-statistics__tags">
-        {traits.map((traitValue, index) => (
-          <span
-            className="official-statistics__tag"
-            key={`${traitValue.id}-${traitValue.label}-${index}`}
-            title={traitValue.slogan || traitValue.keyword}
-          >
-            {traitValue.label}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ListeningProfileSection({
   rows,
   onOpen,
@@ -709,6 +501,455 @@ function OfficialStatisticsDetailDialog({
           ) : (
             <EmptyState size="inline" title={t('statistics.official.emptyTracks')} />
           ))}
+      </div>
+    </PluginDialog>
+  );
+}
+
+interface AccountListeningReportTracksDialog {
+  title: string;
+  subtitle?: string;
+  cover?: ArtworkModel;
+  tracks: Song[];
+}
+
+interface ReportTile {
+  key: string;
+  label: string;
+  value: string;
+  meta?: string;
+}
+
+function hasListeningReportContent(report: AccountListeningReport): boolean {
+  return Boolean(
+    report.user.nick.trim() ||
+    report.consecutiveDays > 0 ||
+    report.musicAge ||
+    report.musicMood ||
+    report.listenTime ||
+    report.tasteDiversity ||
+    report.starCloud ||
+    report.monthSong ||
+    report.monthArtist ||
+    report.lyricKeyword ||
+    report.passport ||
+    report.hearingHealth ||
+    report.recentPlay ||
+    (report.todayMoment?.scenes.length ?? 0) > 0 ||
+    report.listenProfile ||
+    report.tasteSimilarity ||
+    report.overview,
+  );
+}
+
+function signedNumber(value: number, number: Intl.NumberFormat): string {
+  const magnitude = number.format(Math.abs(value));
+  if (value === 0) return magnitude;
+  return value > 0 ? `+${magnitude}` : `-${magnitude}`;
+}
+
+function ListeningReportSection({
+  report,
+  onOpenTracks,
+}: {
+  report: AccountListeningReport;
+  onOpenTracks: (dialog: AccountListeningReportTracksDialog) => void;
+}) {
+  const { t, i18n } = useTranslation('pages');
+  const number = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const overview = report.overview ?? null;
+  const scenes = report.todayMoment?.scenes ?? [];
+  const initial = Array.from(report.user.nick.trim())[0] ?? '?';
+
+  const tiles: ReportTile[] = [];
+  if (report.musicAge) {
+    tiles.push({
+      key: 'age',
+      label: t('statistics.official.reportAge'),
+      value: t('statistics.official.reportYears', { value: report.musicAge.age.toFixed(1) }),
+      meta: signedNumber(report.musicAge.diff, number),
+    });
+  }
+  if (report.musicMood) {
+    tiles.push({
+      key: 'mood',
+      label: t('statistics.official.reportMood'),
+      value: report.musicMood.mood,
+      meta: `${number.format(report.musicMood.ratio)}%`,
+    });
+  }
+  if (report.listenTime) {
+    tiles.push({
+      key: 'listen-time',
+      label: t('statistics.official.reportListenTime'),
+      value: formatTotalDuration(report.listenTime.listenTimeMin * 60_000, i18n.language),
+      meta: t('statistics.official.reportDiffMinutes', {
+        value: signedNumber(report.listenTime.diffMin, number),
+      }),
+    });
+  }
+  if (report.tasteDiversity) {
+    const { genre, language } = report.tasteDiversity;
+    tiles.push({
+      key: 'diversity',
+      label: t('statistics.official.reportTasteDiversity'),
+      value: number.format(report.tasteDiversity.score),
+      meta: `${genre.label} ${number.format(genre.value)}/${number.format(genre.totalCount)} · ${language.label} ${number.format(language.value)}/${number.format(language.totalCount)}`,
+    });
+  }
+  if (report.starCloud) {
+    tiles.push({
+      key: 'star',
+      label: t('statistics.official.reportStarCloud'),
+      value: report.starCloud.mainNode.name,
+      meta: t('statistics.official.reportStarCloudMeta', {
+        songs: number.format(report.starCloud.musicCnt),
+        added: number.format(report.starCloud.newCnt),
+      }),
+    });
+  }
+  if (report.lyricKeyword) {
+    tiles.push({
+      key: 'lyric',
+      label: t('statistics.official.reportLyricKeyword'),
+      value: t('statistics.official.reportKeywordCount', {
+        count: report.lyricKeyword.cnt,
+      }),
+    });
+  }
+  if (report.monthSong) {
+    tiles.push({
+      key: 'month-song',
+      label: t('statistics.official.reportMonthSong'),
+      value: t('statistics.official.reportPlayCount', {
+        count: report.monthSong.playCnt,
+      }),
+    });
+  }
+  if (report.monthArtist) {
+    tiles.push({
+      key: 'month-artist',
+      label: t('statistics.official.reportMonthArtist'),
+      value: t('statistics.official.reportMinutes', {
+        minutes: number.format(report.monthArtist.listenTimeMin),
+      }),
+    });
+  }
+  if (report.passport) {
+    tiles.push({
+      key: 'passport',
+      label: t('statistics.official.reportPassport'),
+      value: t('statistics.official.reportPassportValue', {
+        visited: number.format(report.passport.visitedCountryCnt),
+        total: number.format(report.passport.totalCountryCnt),
+      }),
+    });
+  }
+  if (report.hearingHealth) {
+    tiles.push({
+      key: 'health',
+      label: t('statistics.official.reportHearingHealth'),
+      value: number.format(report.hearingHealth.healthScore),
+      meta: report.hearingHealth.healthSeverity,
+    });
+  }
+  if (report.tasteSimilarity) {
+    tiles.push({
+      key: 'similarity',
+      label: t('statistics.official.reportTasteSimilarity'),
+      value: `${number.format(report.tasteSimilarity.similarity)}%`,
+    });
+  }
+  if (report.recentPlay) {
+    tiles.push({
+      key: 'recent',
+      label: t('statistics.official.reportRecentPlay'),
+      value: report.recentPlay.subtitle,
+    });
+  }
+  if (report.listenProfile) {
+    tiles.push({
+      key: 'archive',
+      label: t('statistics.official.reportListenProfile'),
+      value: report.listenProfile.subtitle || report.listenProfile.title,
+    });
+  }
+
+  const trackGroups = overview
+    ? [
+        { key: 'day', label: t('statistics.official.reportDayTracks'), tracks: overview.dayTracks },
+        {
+          key: 'week',
+          label: t('statistics.official.reportWeekTracks'),
+          tracks: overview.weekTracks,
+        },
+        {
+          key: 'month',
+          label: t('statistics.official.reportMonthTracks'),
+          tracks: overview.monthTracks,
+        },
+        {
+          key: 'year',
+          label: t('statistics.official.reportYearTracks'),
+          tracks: overview.yearTracks,
+        },
+      ].filter((group) => group.tracks.length > 0)
+    : [];
+  const reportCard = overview?.card && overview.card.tracks.length > 0 ? overview.card : null;
+
+  return (
+    <section
+      className="official-statistics__panel official-statistics__report"
+      aria-labelledby="official-listening-report-title"
+    >
+      <header className="official-statistics__panel-head">
+        <div>
+          <h2 id="official-listening-report-title">{t('statistics.official.report')}</h2>
+          <p>{t('statistics.official.reportDescription')}</p>
+        </div>
+      </header>
+
+      <div className="official-statistics__report-identity">
+        <AccountAvatar
+          className="official-statistics__report-avatar"
+          identity={{ avatarUrl: report.user.avatar || null, label: report.user.nick, initial }}
+        />
+        <div className="official-statistics__report-identity-copy">
+          <strong>{report.user.nick}</strong>
+          <span>
+            {report.user.personaName && <em>{report.user.personaName}</em>}
+            {t('statistics.official.reportStreak', {
+              consecutive: report.consecutiveDays,
+              total: report.totalDays,
+            })}
+          </span>
+        </div>
+        {report.reportDate && (
+          <small>{t('statistics.official.reportDate', { date: report.reportDate })}</small>
+        )}
+      </div>
+
+      {tiles.length > 0 && (
+        <div className="official-statistics__report-tiles">
+          {tiles.map((tile) => (
+            <article className="official-statistics__report-tile" key={tile.key}>
+              <span>{tile.label}</span>
+              <strong>{tile.value}</strong>
+              {tile.meta && <small>{tile.meta}</small>}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {overview?.listenTime && overview.listenTime.listenCnt > 0 && (
+        <p className="official-statistics__report-summary">
+          {t('statistics.official.reportListenSummary', {
+            count: overview.listenTime.listenCnt,
+            duration: formatTotalDuration(overview.listenTime.listenTimeSec * 1_000, i18n.language),
+          })}
+          {overview.listenTime.activeHour > 0 &&
+            ` · ${t('statistics.official.reportActiveHour', {
+              hour: overview.listenTime.activeHour,
+            })}`}
+        </p>
+      )}
+
+      {(report.listenTime?.durationChart.length ?? 0) > 0 && (
+        <div className="official-statistics__report-block">
+          <h3>{t('statistics.official.reportListenTimeChart')}</h3>
+          <ReportBarChart
+            label={t('statistics.official.reportListenTimeChart')}
+            points={(report.listenTime?.durationChart ?? []).map((point) => ({
+              label: point.date,
+              value: point.value,
+            }))}
+            formatValue={(value) => number.format(value)}
+          />
+        </div>
+      )}
+
+      {overview && overview.months.length > 0 && (
+        <div className="official-statistics__report-block">
+          <h3>{t('statistics.official.reportMonthlyChart')}</h3>
+          <ReportBarChart
+            label={t('statistics.official.reportMonthlyChart')}
+            points={overview.months.map((entry) => ({
+              label: t('statistics.official.monthLabel', {
+                month: Number.parseInt(entry.month.slice(4), 10) || entry.month,
+              }),
+              value: entry.count,
+            }))}
+            formatValue={(value) => number.format(value)}
+          />
+        </div>
+      )}
+
+      {overview && overview.modules.length > 0 && (
+        <div className="official-statistics__report-modules">
+          {overview.modules.map((module, index) => (
+            <ReportModule key={`${module.title}-${index}`} module={module} />
+          ))}
+        </div>
+      )}
+
+      {(reportCard || trackGroups.length > 0) && (
+        <div className="official-statistics__report-tracks">
+          {reportCard && (
+            <button
+              type="button"
+              className="official-statistics__report-card"
+              aria-label={t('statistics.official.reportOpenTracks', { title: reportCard.title })}
+              onClick={() =>
+                onOpenTracks({
+                  title: reportCard.title,
+                  subtitle: reportCard.subtitle,
+                  cover: reportCard.cover,
+                  tracks: reportCard.tracks,
+                })
+              }
+            >
+              <Artwork
+                artwork={reportCard.cover}
+                className="official-statistics__report-card-art"
+                purpose="medium"
+                fallback={<Music2 size={24} />}
+              />
+              <span>
+                <strong>{reportCard.title}</strong>
+                {reportCard.subtitle && <small>{reportCard.subtitle}</small>}
+              </span>
+            </button>
+          )}
+          {trackGroups.map((group) => (
+            <button
+              key={group.key}
+              type="button"
+              className="official-statistics__report-track-group"
+              onClick={() => onOpenTracks({ title: group.label, tracks: group.tracks })}
+            >
+              <span>{group.label}</span>
+              <strong>
+                {t('statistics.official.reportTracksCount', { count: group.tracks.length })}
+              </strong>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {scenes.length > 0 && (
+        <div className="official-statistics__report-block">
+          <h3>{t('statistics.official.reportMoments')}</h3>
+          <div className="official-statistics__report-scenes">
+            {scenes.map((scene, index) => (
+              <article
+                className="official-statistics__report-scene"
+                key={`${scene.date}-${scene.title}-${index}`}
+              >
+                <Artwork
+                  artwork={scene.cover}
+                  className="official-statistics__report-scene-art"
+                  purpose="medium"
+                  fallback={<Music2 size={20} />}
+                />
+                <div>
+                  <strong>{scene.title}</strong>
+                  {(scene.subtitle || scene.timeRange) && (
+                    <small>{[scene.subtitle, scene.timeRange].filter(Boolean).join(' · ')}</small>
+                  )}
+                  {scene.desc && <p>{scene.desc}</p>}
+                  {scene.tag && <em>{scene.tag}</em>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ReportModule({ module }: { module: AccountListeningReportModule }) {
+  const { i18n } = useTranslation('pages');
+  const number = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  return (
+    <article className="official-statistics__report-module">
+      <span>{module.title}</span>
+      <strong>
+        {module.subtitle}
+        {module.words && <small>{module.words}</small>}
+      </strong>
+      {module.chart.length > 0 && (
+        <ReportBarChart
+          label={module.title}
+          points={module.chart}
+          formatValue={(value) => number.format(Math.round(value * 10) / 10)}
+        />
+      )}
+    </article>
+  );
+}
+
+function ReportBarChart({
+  points,
+  formatValue,
+  label,
+}: {
+  points: AccountListeningReportChartPoint[];
+  formatValue: (value: number) => string;
+  label: string;
+}) {
+  const max = Math.max(1, ...points.map((point) => Math.max(0, point.value)));
+  return (
+    <div className="official-statistics__report-chart" role="img" aria-label={label}>
+      {points.map((point, index) => (
+        <div className="official-statistics__report-chart-point" key={`${point.label}-${index}`}>
+          <span>{formatValue(point.value)}</span>
+          <div className="official-statistics__report-chart-track">
+            <i
+              style={{
+                height: `${Math.max(5, (Math.max(0, point.value) / max) * 100)}%`,
+              }}
+            />
+          </div>
+          <small>{point.label}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AccountListeningReportTracksDialog({
+  dialog,
+  onClose,
+}: {
+  dialog: AccountListeningReportTracksDialog;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('pages');
+  const { t: common } = useTranslation('common');
+  return (
+    <PluginDialog label={dialog.title} closeLabel={common('close')} wide onClose={onClose}>
+      <div className="official-statistics-detail">
+        <header className="official-statistics-detail__header">
+          {dialog.cover && (
+            <Artwork
+              artwork={dialog.cover}
+              className="official-statistics-detail__art"
+              purpose="medium"
+              fallback={<Music2 size={24} />}
+            />
+          )}
+          <div>
+            <h2>{dialog.title}</h2>
+            {dialog.subtitle && <p>{dialog.subtitle}</p>}
+            <small>{t('statistics.official.trackCount', { count: dialog.tracks.length })}</small>
+          </div>
+        </header>
+        {dialog.tracks.length > 0 ? (
+          <TrackList tracks={dialog.tracks} showAlbum />
+        ) : (
+          <EmptyState size="inline" title={t('statistics.official.emptyTracks')} />
+        )}
       </div>
     </PluginDialog>
   );

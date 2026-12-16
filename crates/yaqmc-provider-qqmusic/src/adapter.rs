@@ -246,9 +246,24 @@ impl api::ProviderAccount for QQMusicService {
     }
 
     async fn listening_statistics(&self) -> api::ProviderResult<api::AccountListeningStatistics> {
-        QQMusicService::listening_statistics(self)
+        let mut value = QQMusicService::listening_statistics(self)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        if let Some(overview) = value
+            .report
+            .as_mut()
+            .and_then(|report| report.overview.as_mut())
+        {
+            let profile = self.profile_key();
+            if let Some(card) = overview.card.as_mut() {
+                scope_tracks(&mut card.tracks, profile)?;
+            }
+            scope_tracks(&mut overview.day_tracks, profile)?;
+            scope_tracks(&mut overview.week_tracks, profile)?;
+            scope_tracks(&mut overview.month_tracks, profile)?;
+            scope_tracks(&mut overview.year_tracks, profile)?;
+        }
+        Ok(value)
     }
 
     async fn listening_statistics_detail(

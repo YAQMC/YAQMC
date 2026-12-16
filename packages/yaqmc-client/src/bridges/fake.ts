@@ -23,62 +23,8 @@ export interface FakeCatalog {
   getHome(refresh?: boolean): Promise<HomeFeed>;
 }
 
-const emptyTrait = () => ({
-  id: '',
-  label: '',
-  englishLabel: '',
-  keyword: '',
-  slogan: '',
-  pic: '',
-  showType: 0,
-});
-
 const emptyListeningStatistics = (): AccountListeningStatistics => ({
   profile: { rows: [] },
-  musicGene: {
-    currentMonth: 0,
-    monthlyPlayCounts: [],
-    listeningReportShowType: 0,
-    ages: [],
-    bpm: {
-      label: '',
-      keyword: '',
-      slogan: '',
-      minScore: 0,
-      maxScore: 0,
-      pic: '',
-      showType: 0,
-      cardBpmActExt: [],
-    },
-    mbti: emptyTrait(),
-    realMbti: null,
-    timePreference: emptyTrait(),
-    characterColor: emptyTrait(),
-    genres: [],
-    singers: [],
-    statuses: [],
-    statusIndexShowType: 0,
-    grooving: { label: '', keyword: '', slogan: '', level: 0, pic: '', showType: 0 },
-    slowDegree: null,
-    description: '',
-    sortArray: [],
-    userInfoCard: {
-      headUrl: '',
-      nickName: '',
-      signature: '',
-      encryptionAccount: '',
-      preferences: { jumpUrl: '', preferencesJumpUrl: '' },
-    },
-    bootstrapping: { title: '', jumpTitle: '', scheme: '', logoName: '' },
-    deepseekInterpretation: {
-      blockPage: 0,
-      cards: null,
-      ifBlock: false,
-      reportFiled: '',
-      tags: null,
-    },
-    musicTastes: [],
-  },
   power: null,
 });
 

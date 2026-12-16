@@ -512,118 +512,11 @@ export interface RemotePlayHistoryItem {
   source: 'qqmusic-account' | 'local-playback';
 }
 
-export interface AccountListeningStatisticsMonth {
-  month: number;
-  playCount: number;
-}
-
-export interface AccountListeningStatisticsTrait {
-  id: string;
-  label: string;
-  englishLabel: string;
-  keyword: string;
-  slogan: string;
-  pic: string;
-  showType: number;
-}
-
-export interface AccountListeningStatisticsAge {
-  label: string;
-  keyword: string;
-  slogan: string;
-  changeAge: number;
-  changeAgeTag: string;
-  pic: string;
-  showType: number;
-}
-
-export interface AccountListeningStatisticsBpm {
-  label: string;
-  keyword: string;
-  slogan: string;
-  minScore: number;
-  maxScore: number;
-  pic: string;
-  showType: number;
-  cardBpmActExt: unknown[];
-}
-
-export interface AccountListeningStatisticsStatus {
-  key: string;
-  label: string;
-  value: number;
-  change: number;
-  pic: string;
-  showType: number;
-  statusTimes: string;
-}
-
-export interface AccountListeningStatisticsGrooving {
-  label: string;
-  keyword: string;
-  slogan: string;
-  level: number;
-  pic: string;
-  showType: number;
-}
-
-export interface AccountListeningStatisticsPreferences {
-  jumpUrl: string;
-  preferencesJumpUrl: string;
-}
-
-export interface AccountListeningStatisticsUserInfoCard {
-  headUrl: string;
-  nickName: string;
-  signature: string;
-  encryptionAccount: string;
-  preferences: AccountListeningStatisticsPreferences;
-}
-
-export interface AccountListeningStatisticsBootstrapping {
-  title: string;
-  jumpTitle: string;
-  scheme: string;
-  logoName: string;
-}
-
-export interface AccountListeningStatisticsDeepseek {
-  blockPage: number;
-  cards: AccountListeningStatisticsExt;
-  ifBlock: boolean;
-  reportFiled: string;
-  tags: AccountListeningStatisticsExt;
-}
-
 export interface AccountListeningStatisticsStat {
   cacheStatus: number;
   cacheUpdateTime: number;
   now: number;
   sameSingerId: number;
-}
-
-export interface AccountListeningStatisticsGene {
-  currentMonth: number;
-  monthlyPlayCounts: AccountListeningStatisticsMonth[];
-  listeningReportShowType: number;
-  ages: AccountListeningStatisticsAge[];
-  bpm: AccountListeningStatisticsBpm;
-  mbti: AccountListeningStatisticsTrait;
-  realMbti: AccountListeningStatisticsTrait | null;
-  timePreference: AccountListeningStatisticsTrait;
-  characterColor: AccountListeningStatisticsTrait;
-  genres: AccountListeningStatisticsTrait[];
-  singers: AccountListeningStatisticsTrait[];
-  statuses: AccountListeningStatisticsStatus[];
-  statusIndexShowType: number;
-  grooving: AccountListeningStatisticsGrooving;
-  slowDegree: AccountListeningStatisticsTrait | null;
-  description: string;
-  sortArray: number[];
-  userInfoCard: AccountListeningStatisticsUserInfoCard;
-  bootstrapping: AccountListeningStatisticsBootstrapping;
-  deepseekInterpretation: AccountListeningStatisticsDeepseek;
-  musicTastes: unknown[];
 }
 
 export type AccountListeningStatisticsExt = Record<string, unknown> | unknown[] | null;
@@ -708,8 +601,205 @@ export interface AccountListeningPower {
 
 export interface AccountListeningStatistics {
   profile: AccountListeningStatisticsProfile;
-  musicGene: AccountListeningStatisticsGene;
   power: AccountListeningPower | null;
+  report?: AccountListeningReport | null;
+}
+
+export interface AccountListeningReportUser {
+  nick: string;
+  avatar: string;
+  personaCode: string;
+  personaName: string;
+  uin: string;
+}
+
+export interface AccountListeningReportValuePoint {
+  date: string;
+  value: number;
+}
+
+export interface AccountListeningReportMetric {
+  label: string;
+  totalCount: number;
+  value: number;
+}
+
+export interface AccountListeningReportMusicAge {
+  age: number;
+  diff: number;
+  upOrDown: number;
+  title: string;
+}
+
+export interface AccountListeningReportMusicMood {
+  mood: string;
+  ratio: number;
+  title: string;
+}
+
+export interface AccountListeningReportListenTime {
+  listenTimeMin: number;
+  diffMin: number;
+  upOrDown: number;
+  title: string;
+  durationChart: AccountListeningReportValuePoint[];
+}
+
+export interface AccountListeningReportTasteDiversity {
+  score: number;
+  genre: AccountListeningReportMetric;
+  language: AccountListeningReportMetric;
+  title: string;
+}
+
+export interface AccountListeningReportStarNode {
+  name: string;
+  cover: Artwork;
+}
+
+export interface AccountListeningReportStarCloud {
+  title: string;
+  mainNode: AccountListeningReportStarNode;
+  nodes: AccountListeningReportStarNode[];
+  musicCnt: number;
+  newCnt: number;
+}
+
+export interface AccountListeningReportMonthSong {
+  title: string;
+  cover: Artwork;
+  magicColor: string;
+  playCnt: number;
+}
+
+export interface AccountListeningReportMonthArtist {
+  title: string;
+  cover: Artwork;
+  listenTimeMin: number;
+}
+
+export interface AccountListeningReportLyricKeyword {
+  title: string;
+  cover: Artwork;
+  cnt: number;
+}
+
+export interface AccountListeningReportPassport {
+  title: string;
+  cover: Artwork;
+  hasNewUnlock: boolean;
+  totalCountryCnt: number;
+  visitedCountryCnt: number;
+}
+
+export interface AccountListeningReportHearingHealth {
+  title: string;
+  healthScore: number;
+  healthSeverity: string;
+}
+
+export interface AccountListeningReportRecentPlay {
+  title: string;
+  subtitle: string;
+  cover: Artwork;
+}
+
+export interface AccountListeningReportMomentScene {
+  title: string;
+  subtitle: string;
+  desc: string;
+  cover: Artwork;
+  date: string;
+  tag: string;
+  timeRange: string;
+  hasDetail: boolean;
+  type: number;
+}
+
+export interface AccountListeningReportTodayMoment {
+  scenes: AccountListeningReportMomentScene[];
+}
+
+export interface AccountListeningReportListenProfile {
+  title: string;
+  subtitle: string;
+  cover: Artwork;
+  subType: number;
+  scheme: string;
+}
+
+export interface AccountListeningReportTasteSimilarity {
+  title: string;
+  mainCover: Artwork;
+  subCover: Artwork;
+  similarity: number;
+}
+
+export interface AccountListeningReportMonthCount {
+  month: string;
+  count: number;
+}
+
+export interface AccountListeningReportCard {
+  cmd: number;
+  title: string;
+  subtitle: string;
+  cover: Artwork;
+  tracks: Song[];
+}
+
+export interface AccountListeningReportChartPoint {
+  label: string;
+  value: number;
+}
+
+export interface AccountListeningReportModule {
+  title: string;
+  subtitle: string;
+  words: string;
+  moduleType: number;
+  chart: AccountListeningReportChartPoint[];
+}
+
+export interface AccountListeningReportOverviewListenTime {
+  activeHour: number;
+  listenCnt: number;
+  listenTimeSec: number;
+  percent: number;
+  upOrDown: number;
+}
+
+export interface AccountListeningReportOverview {
+  months: AccountListeningReportMonthCount[];
+  card?: AccountListeningReportCard | null;
+  modules: AccountListeningReportModule[];
+  listenTime?: AccountListeningReportOverviewListenTime | null;
+  dayTracks: Song[];
+  weekTracks: Song[];
+  monthTracks: Song[];
+  yearTracks: Song[];
+}
+
+export interface AccountListeningReport {
+  user: AccountListeningReportUser;
+  consecutiveDays: number;
+  totalDays: number;
+  reportDate: string;
+  musicAge?: AccountListeningReportMusicAge | null;
+  musicMood?: AccountListeningReportMusicMood | null;
+  listenTime?: AccountListeningReportListenTime | null;
+  tasteDiversity?: AccountListeningReportTasteDiversity | null;
+  starCloud?: AccountListeningReportStarCloud | null;
+  monthSong?: AccountListeningReportMonthSong | null;
+  monthArtist?: AccountListeningReportMonthArtist | null;
+  lyricKeyword?: AccountListeningReportLyricKeyword | null;
+  passport?: AccountListeningReportPassport | null;
+  hearingHealth?: AccountListeningReportHearingHealth | null;
+  recentPlay?: AccountListeningReportRecentPlay | null;
+  todayMoment?: AccountListeningReportTodayMoment | null;
+  listenProfile?: AccountListeningReportListenProfile | null;
+  tasteSimilarity?: AccountListeningReportTasteSimilarity | null;
+  overview?: AccountListeningReportOverview | null;
 }
 
 export interface AccountListeningStatisticsDetailRequest {

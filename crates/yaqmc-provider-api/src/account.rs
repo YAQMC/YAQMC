@@ -102,149 +102,6 @@ pub struct RemotePlayHistoryItem {
     pub source: RemotePlayHistorySource,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsMonth {
-    pub month: i64,
-    pub play_count: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsTrait {
-    pub id: String,
-    pub label: String,
-    pub english_label: String,
-    pub keyword: String,
-    pub slogan: String,
-    pub pic: String,
-    pub show_type: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsAge {
-    pub label: String,
-    pub keyword: String,
-    pub slogan: String,
-    pub change_age: i64,
-    pub change_age_tag: String,
-    pub pic: String,
-    pub show_type: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsBpm {
-    pub label: String,
-    pub keyword: String,
-    pub slogan: String,
-    pub min_score: i64,
-    pub max_score: i64,
-    pub pic: String,
-    pub show_type: i64,
-    pub card_bpm_act_ext: Vec<serde_json::Value>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsStatus {
-    pub key: String,
-    pub label: String,
-    pub value: i64,
-    pub change: i64,
-    pub pic: String,
-    pub show_type: i64,
-    /// 服务端下发的是 JSON 字符串 (例如 `"[]"`), 保持原样.
-    pub status_times: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsGrooving {
-    pub label: String,
-    pub keyword: String,
-    pub slogan: String,
-    pub level: i64,
-    pub pic: String,
-    pub show_type: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsPreferences {
-    pub jump_url: String,
-    pub preferences_jump_url: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsUserInfoCard {
-    pub head_url: String,
-    pub nick_name: String,
-    pub signature: String,
-    pub encryption_account: String,
-    pub preferences: AccountListeningStatisticsPreferences,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsBootstrapping {
-    pub title: String,
-    pub jump_title: String,
-    pub scheme: String,
-    pub logo_name: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsDeepseek {
-    pub block_page: i64,
-    #[serde(default)]
-    pub cards: Option<serde_json::Value>,
-    pub if_block: bool,
-    pub report_filed: String,
-    #[serde(default)]
-    pub tags: Option<serde_json::Value>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsStat {
-    pub cache_status: i64,
-    pub cache_update_time: i64,
-    pub now: i64,
-    pub same_singer_id: i64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountListeningStatisticsGene {
-    pub current_month: i64,
-    pub monthly_play_counts: Vec<AccountListeningStatisticsMonth>,
-    pub listening_report_show_type: i64,
-    pub ages: Vec<AccountListeningStatisticsAge>,
-    pub bpm: AccountListeningStatisticsBpm,
-    pub mbti: AccountListeningStatisticsTrait,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub real_mbti: Option<AccountListeningStatisticsTrait>,
-    pub time_preference: AccountListeningStatisticsTrait,
-    pub character_color: AccountListeningStatisticsTrait,
-    pub genres: Vec<AccountListeningStatisticsTrait>,
-    pub singers: Vec<AccountListeningStatisticsTrait>,
-    pub statuses: Vec<AccountListeningStatisticsStatus>,
-    pub status_index_show_type: i64,
-    pub grooving: AccountListeningStatisticsGrooving,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slow_degree: Option<AccountListeningStatisticsTrait>,
-    pub description: String,
-    pub sort_array: Vec<i64>,
-    pub user_info_card: AccountListeningStatisticsUserInfoCard,
-    pub bootstrapping: AccountListeningStatisticsBootstrapping,
-    pub deepseek_interpretation: AccountListeningStatisticsDeepseek,
-    pub music_tastes: Vec<serde_json::Value>,
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountListeningStatisticsCard {
@@ -279,11 +136,291 @@ pub struct AccountListeningStatisticsProfile {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AccountListeningStatisticsStat {
+    pub cache_status: i64,
+    pub cache_update_time: i64,
+    pub now: i64,
+    pub same_singer_id: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AccountListeningStatistics {
     pub profile: AccountListeningStatisticsProfile,
-    pub music_gene: AccountListeningStatisticsGene,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power: Option<AccountListeningPower>,
+    /// 官方新版听歌报告 (`ListenReportSvr`), 作为听歌档案的补充.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<AccountListeningReport>,
+}
+
+/// 听歌报告主页的账号头部.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportUser {
+    pub nick: String,
+    pub avatar: String,
+    pub persona_code: String,
+    pub persona_name: String,
+    pub uin: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportValuePoint {
+    pub date: String,
+    pub value: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMetric {
+    pub label: String,
+    pub total_count: i64,
+    pub value: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMusicAge {
+    pub age: f64,
+    pub diff: f64,
+    pub up_or_down: i64,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMusicMood {
+    pub mood: String,
+    pub ratio: i64,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportListenTime {
+    pub listen_time_min: i64,
+    pub diff_min: i64,
+    pub up_or_down: i64,
+    pub title: String,
+    pub duration_chart: Vec<AccountListeningReportValuePoint>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportTasteDiversity {
+    pub score: i64,
+    pub genre: AccountListeningReportMetric,
+    pub language: AccountListeningReportMetric,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportStarNode {
+    pub name: String,
+    pub cover: Artwork,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportStarCloud {
+    pub title: String,
+    pub main_node: AccountListeningReportStarNode,
+    pub nodes: Vec<AccountListeningReportStarNode>,
+    pub music_cnt: i64,
+    pub new_cnt: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMonthSong {
+    pub title: String,
+    pub cover: Artwork,
+    pub magic_color: String,
+    pub play_cnt: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMonthArtist {
+    pub title: String,
+    pub cover: Artwork,
+    pub listen_time_min: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportLyricKeyword {
+    pub title: String,
+    pub cover: Artwork,
+    pub cnt: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportPassport {
+    pub title: String,
+    pub cover: Artwork,
+    pub has_new_unlock: bool,
+    pub total_country_cnt: i64,
+    pub visited_country_cnt: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportHearingHealth {
+    pub title: String,
+    pub health_score: i64,
+    pub health_severity: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportRecentPlay {
+    pub title: String,
+    pub subtitle: String,
+    pub cover: Artwork,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMomentScene {
+    pub title: String,
+    pub subtitle: String,
+    pub desc: String,
+    pub cover: Artwork,
+    pub date: String,
+    pub tag: String,
+    pub time_range: String,
+    pub has_detail: bool,
+    #[serde(rename = "type")]
+    pub scene_type: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportTodayMoment {
+    pub scenes: Vec<AccountListeningReportMomentScene>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportListenProfile {
+    pub title: String,
+    pub subtitle: String,
+    pub cover: Artwork,
+    pub sub_type: i64,
+    pub scheme: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportTasteSimilarity {
+    pub title: String,
+    pub main_cover: Artwork,
+    pub sub_cover: Artwork,
+    pub similarity: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReport {
+    pub user: AccountListeningReportUser,
+    pub consecutive_days: i64,
+    pub total_days: i64,
+    pub report_date: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_age: Option<AccountListeningReportMusicAge>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_mood: Option<AccountListeningReportMusicMood>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen_time: Option<AccountListeningReportListenTime>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taste_diversity: Option<AccountListeningReportTasteDiversity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub star_cloud: Option<AccountListeningReportStarCloud>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_song: Option<AccountListeningReportMonthSong>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_artist: Option<AccountListeningReportMonthArtist>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyric_keyword: Option<AccountListeningReportLyricKeyword>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passport: Option<AccountListeningReportPassport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hearing_health: Option<AccountListeningReportHearingHealth>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_play: Option<AccountListeningReportRecentPlay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub today_moment: Option<AccountListeningReportTodayMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen_profile: Option<AccountListeningReportListenProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taste_similarity: Option<AccountListeningReportTasteSimilarity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<AccountListeningReportOverview>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportMonthCount {
+    pub month: String,
+    pub count: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportCard {
+    pub cmd: i64,
+    pub title: String,
+    pub subtitle: String,
+    pub cover: Artwork,
+    pub tracks: Vec<Song>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportChartPoint {
+    pub label: String,
+    pub value: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportModule {
+    pub title: String,
+    pub subtitle: String,
+    pub words: String,
+    pub module_type: i64,
+    pub chart: Vec<AccountListeningReportChartPoint>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportOverviewListenTime {
+    pub active_hour: i64,
+    pub listen_cnt: i64,
+    pub listen_time_sec: i64,
+    pub percent: i64,
+    pub up_or_down: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountListeningReportOverview {
+    /// 月度听歌次数, 按 `YYYYMM` 升序.
+    pub months: Vec<AccountListeningReportMonthCount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<AccountListeningReportCard>,
+    pub modules: Vec<AccountListeningReportModule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen_time: Option<AccountListeningReportOverviewListenTime>,
+    pub day_tracks: Vec<Song>,
+    pub week_tracks: Vec<Song>,
+    pub month_tracks: Vec<Song>,
+    pub year_tracks: Vec<Song>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

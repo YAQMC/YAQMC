@@ -11,6 +11,19 @@ Android client for Sound Power). It runs only for real local playback, never for
 per-track listening history. Disabling the switch stops and clears pending reports; a failed report never affects
 playback and is not retried automatically.
 
+## Official listening statistics
+
+The separate **Official listening profile** tab is not local data. It reads the signed-in QQ Music
+account's listening profile (`UserMusicProfileSvr`), official Sound Power (`SoundPowerSvr`), and the
+newer listening report (`ListenReportSvr`). The listening report contributes the music age, music mood,
+taste diversity, artist constellation, lyric keywords, listening duration chart, monthly modules, and
+the daily/weekly/monthly/yearly track lists.
+
+Every request reuses the signed-in Web session and is read-only. The listening report is optional: when
+it fails or is disabled for the account, the profile and Sound Power sections are still returned. The
+legacy Web-only music gene endpoint (`music.recommend.UserProfileSettingSvr/GetProfileReport`) is no
+longer used.
+
 ## What is counted
 
 The recorder advances only when the same playback session is in `playing` state and the engine position moves
