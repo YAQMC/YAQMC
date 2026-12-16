@@ -466,6 +466,7 @@ mod tests {
                 cookie_header: "uin=1000000001; qm_keyst=SYNTHETIC_KEY".into(),
                 expires_at_ms: 1_800_000_600_000,
                 account_cache_scope: OpaqueAccountScope::parse("a".repeat(32)).unwrap(),
+                login_credential: None,
             })
             .await
             .unwrap();
