@@ -55,7 +55,11 @@ describe('useCatalog', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
+    expect(provider.getHome).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(provider.getLibrary).toHaveBeenCalledOnce();
     expect(provider.getAccountSnapshot).not.toHaveBeenCalled();
   });
@@ -84,7 +88,24 @@ describe('useCatalog', () => {
       </MusicProviderRoot>,
     );
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
+    act(() => {
+      const current = useAccountStore.getState().snapshot;
+      useAccountStore.setState({
+        snapshot: {
+          ...current,
+          state: 'waiting-for-confirmation',
+          attemptId: 'login-attempt',
+          ownerLeaseId: 'owner',
+          expiresAtMs: 1_800_000_000_000,
+          pollAfterMs: 1_500,
+          profile: null,
+          entitlement: null,
+          revision: current.revision + 1,
+        },
+      });
+    });
     act(() => {
       const current = useAccountStore.getState().snapshot;
       useAccountStore.setState({
@@ -105,8 +126,73 @@ describe('useCatalog', () => {
       });
     });
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
     expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+  });
+
+  it('does not rebuild home when startup session restoration settles', async () => {
+    const provider = {
+      id: 'catalog-startup-restore',
+      profileId: 'default',
+      displayName: 'Catalog fixture',
+      getHome: vi.fn().mockResolvedValue(homeFeed),
+      getDiscover: vi.fn(),
+      getArea: vi.fn(),
+      getSong: vi.fn(),
+      getAlbum: vi.fn(),
+      getArtist: vi.fn(),
+      getArtistCatalog: vi.fn(),
+      getPlaylist: vi.fn(),
+      getLibrary: vi.fn().mockResolvedValue(librarySnapshot),
+      getLyrics: vi.fn(),
+      search: vi.fn(),
+    } satisfies MusicProvider;
+
+    render(
+      <MusicProviderRoot provider={provider}>
+        <CatalogProbe />
+      </MusicProviderRoot>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      const current = useAccountStore.getState().snapshot;
+      useAccountStore.setState({
+        snapshot: {
+          ...current,
+          state: 'restoring-session',
+          profile: null,
+          entitlement: null,
+          revision: current.revision + 1,
+        },
+      });
+    });
+    act(() => {
+      const current = useAccountStore.getState().snapshot;
+      useAccountStore.setState({
+        snapshot: {
+          ...current,
+          state: 'authenticated',
+          profile: { avatarUrl: null, nickname: 'Restored', maskedIdentity: '10******01' },
+          entitlement: {
+            tier: 'green-diamond',
+            membership: 'active',
+            expiresAtMs: 1_800_000_000_000,
+            permittedQualities: ['standard'],
+            observedMaximumQuality: 'standard',
+            restrictions: [],
+          },
+          revision: current.revision + 1,
+        },
+      });
+    });
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
   });
 
   it('exposes a manual refresh that reuses the coalesced forced refresh', async () => {
@@ -120,7 +206,6 @@ describe('useCatalog', () => {
       displayName: 'Catalog fixture',
       getHome: vi
         .fn()
-        .mockResolvedValueOnce(homeFeed)
         .mockResolvedValueOnce(homeFeed)
         .mockImplementationOnce(() => refreshResponse),
       getDiscover: vi.fn(),
@@ -141,13 +226,12 @@ describe('useCatalog', () => {
       </MusicProviderRoot>,
     );
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
-    await waitFor(() =>
-      expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('false'),
-    );
+    await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('false');
 
     act(() => screen.getByRole('button', { name: 'refresh catalog' }).click());
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
     expect(provider.getHome).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
     expect(screen.getByTestId('catalog-refreshing')).toHaveTextContent('true');
 
@@ -185,7 +269,8 @@ describe('useCatalog', () => {
       </MusicProviderRoot>,
     );
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
     // 账号定期校验 (每 5 分钟一次) 只会发布新 revision, 内容并没有变: 首页不该因此重建.
     act(() => {
       useAccountStore.setState((current) => ({
@@ -196,7 +281,7 @@ describe('useCatalog', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(provider.getHome).toHaveBeenCalledTimes(2);
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
   });
 
   it('skips the periodic refresh while the window is hidden and refreshes once it is back', async () => {
@@ -223,7 +308,8 @@ describe('useCatalog', () => {
       </MusicProviderRoot>,
     );
 
-    await waitFor(() => expect(provider.getHome).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('catalog-status')).toHaveTextContent('ready'));
+    expect(provider.getHome).toHaveBeenCalledTimes(1);
     const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     vi.useFakeTimers();
     try {
@@ -237,7 +323,7 @@ describe('useCatalog', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(provider.getHome).toHaveBeenCalledTimes(2);
+      expect(provider.getHome).toHaveBeenCalledTimes(1);
 
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,
@@ -248,8 +334,9 @@ describe('useCatalog', () => {
       });
       await act(async () => {
         await Promise.resolve();
+        await Promise.resolve();
       });
-      expect(provider.getHome).toHaveBeenCalledTimes(3);
+      expect(provider.getHome).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
       if (originalVisibility) {

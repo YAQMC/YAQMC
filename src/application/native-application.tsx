@@ -25,6 +25,14 @@ export function NativeApplication({ initialProviderId }: { initialProviderId?: s
   useEffect(() => {
     const client = getYaqmcClient();
     let generation = 0;
+    const commitSnapshot = (next: NativeProviderSnapshot) => {
+      // Core 就绪/插件变更会再次拉取 provider 列表. 内容没变时保留同一个
+      // snapshot 对象, 这样 provider 实例不会重建, useCatalog/useAccountRuntime
+      // 也不会因依赖身份变化而重跑整套首页加载.
+      setSnapshot((current) =>
+        current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next,
+      );
+    };
     const reload = () => {
       const requestGeneration = ++generation;
       void Promise.allSettled([
@@ -33,7 +41,7 @@ export function NativeApplication({ initialProviderId }: { initialProviderId?: s
       ]).then(([descriptorResult, profileResult]) => {
         if (requestGeneration !== generation) return;
         if (descriptorResult.status === 'rejected') {
-          setSnapshot({ descriptors: [], profiles: [] });
+          commitSnapshot({ descriptors: [], profiles: [] });
           return;
         }
         const descriptors = Array.isArray(descriptorResult.value) ? descriptorResult.value : [];
@@ -41,7 +49,7 @@ export function NativeApplication({ initialProviderId }: { initialProviderId?: s
           profileResult.status === 'fulfilled' && Array.isArray(profileResult.value)
             ? profileResult.value.filter(isValidProviderProfile)
             : legacyProviderProfiles(descriptors);
-        setSnapshot(buildNativeProviderSnapshot(descriptors, profiles));
+        commitSnapshot(buildNativeProviderSnapshot(descriptors, profiles));
       });
     };
     reload();

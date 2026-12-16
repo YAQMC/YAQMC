@@ -24,6 +24,15 @@ export type CatalogState = CatalogDataState & {
 
 const HOME_REFRESH_MS = 15 * 60 * 1_000;
 
+function isTransientAccountState(state: AccountSnapshot['state']): boolean {
+  return (
+    state === 'restoring-session' ||
+    state === 'starting-login' ||
+    state === 'waiting-for-scan' ||
+    state === 'waiting-for-confirmation'
+  );
+}
+
 /**
  * 首页缓存键只看"会改变首页内容"的账号信息.
  *
@@ -52,9 +61,12 @@ export function useCatalog(): CatalogState {
   const { t } = useTranslation('errors');
   const provider = useMusicProvider();
   const accountKey = useAccountStore((current) => accountHomeKey(current.snapshot));
+  const accountState = useAccountStore((current) => current.snapshot.state);
+  const statusRef = useRef<CatalogDataState['status']>('loading');
   const previousAccount = useRef<{
     provider: typeof provider;
     key: string;
+    state: AccountSnapshot['state'];
   } | null>(null);
   // 换 provider / 重试都会换代: 上一代发出的响应不再写回状态.
   const epoch = useRef(0);
@@ -73,6 +85,7 @@ export function useCatalog(): CatalogState {
     message: null,
   });
   const retry = useCallback(() => {
+    statusRef.current = 'loading';
     setState({ status: 'loading', home: null, library: null, message: null });
     setAttempt((current) => current + 1);
   }, []);
@@ -80,8 +93,8 @@ export function useCatalog(): CatalogState {
   /**
    * 后台强制刷新首页.
    *
-   * 首屏补刷、账号变化、定时刷新都会走这里: 同时只允许一份在跑 (账号切换 + 定时器撞在一起
-   * 时不会叠加两次整页重建), 期间再来的请求会在这一份结束后补跑一次.
+   * 账号变化、定时刷新和手动刷新都会走这里: 同时只允许一份在跑 (账号切换 + 定时器撞在
+   * 一起时不会叠加两次整页重建), 期间再来的请求会在这一份结束后补跑一次.
    */
   const refreshHome = useCallback(() => {
     const inFlight = refreshInFlight.current;
@@ -115,6 +128,7 @@ export function useCatalog(): CatalogState {
 
   useEffect(() => {
     epoch.current += 1;
+    statusRef.current = 'loading';
     const controller = new AbortController();
     requestSignal.current = controller;
 
@@ -122,12 +136,12 @@ export function useCatalog(): CatalogState {
       .then(([home, library]) => {
         if (controller.signal.aborted) return;
         refreshedAt.current = Date.now();
+        statusRef.current = 'ready';
         setState({ status: 'ready', home, library, message: null });
-        // 首屏用的是缓存, 落地后立刻补一次强制刷新 (与定时/账号刷新合并, 不叠加).
-        void refreshHome();
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError') return;
+        statusRef.current = 'error';
         const message =
           error instanceof ProviderError
             ? error.code === 'unsupported-operation'
@@ -156,14 +170,21 @@ export function useCatalog(): CatalogState {
 
   useEffect(() => {
     const previous = previousAccount.current;
-    previousAccount.current = { provider, key: accountKey };
+    previousAccount.current = { provider, key: accountKey, state: accountState };
     if (previous === null || previous.provider !== provider || previous.key === accountKey) {
       return;
     }
+    // 恢复/登录过程中的中间态不代表首页内容已经变化, 不触发整页重建.
+    if (isTransientAccountState(accountState)) return;
+    // 启动恢复的落点 (restoring-session -> authenticated, 或界面没来得及展示
+    // restoring-session 时的 guest -> authenticated) 已经由首页构建等待恢复完成
+    // (见 provider `home()`), 首屏就是恢复后的内容, 不再补刷.
+    if (previous.state === 'restoring-session' || previous.state === 'guest') return;
+    if (statusRef.current !== 'ready') return;
 
     // 账号内容真的变了 (登录/登出/昵称/会员): 立刻强制刷新首页.
     void refreshHome();
-  }, [accountKey, provider, refreshHome]);
+  }, [accountKey, accountState, provider, refreshHome]);
 
   useEffect(() => {
     const refreshIfStale = () => {

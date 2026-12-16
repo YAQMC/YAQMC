@@ -30,11 +30,15 @@ vi.mock('./yaqmc-runtime', () => ({
   getYaqmcClient: () => ({ invoke: runtimeMocks.invoke, on: runtimeMocks.on }),
 }));
 
-vi.mock('../providers/native/native-music-provider', () => ({
-  createNativeMusicProvider: (descriptor: { providerId: string; displayName: string }) => ({
+const providerMocks = vi.hoisted(() => ({
+  createNativeMusicProvider: vi.fn((descriptor: { providerId: string; displayName: string }) => ({
     id: descriptor.providerId,
     displayName: descriptor.displayName,
-  }),
+  })),
+}));
+
+vi.mock('../providers/native/native-music-provider', () => ({
+  createNativeMusicProvider: providerMocks.createNativeMusicProvider,
 }));
 
 vi.mock('../providers/qqmusic/qq-music-provider', () => ({
@@ -61,6 +65,7 @@ vi.mock('../App', () => ({ default: () => <div>Application ready</div> }));
 describe('NativeApplication startup', () => {
   beforeEach(async () => {
     runtimeMocks.reset();
+    providerMocks.createNativeMusicProvider.mockClear();
     await i18n.changeLanguage('en-US');
   });
 
@@ -97,6 +102,38 @@ describe('NativeApplication startup', () => {
       expect(screen.getByTestId('provider-options')).toHaveTextContent('provider.test'),
     );
     expect(runtimeMocks.invoke).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps provider instances when a repeated provider refresh returns the same data', async () => {
+    const qqMusic = {
+      providerId: 'qqmusic',
+      displayName: 'QQ Music',
+      isDefault: true,
+      available: true,
+      capabilities: {
+        catalog: true,
+        playback: true,
+        recommendations: true,
+        lyrics: true,
+        share: true,
+        account: true,
+      },
+    };
+    runtimeMocks.invoke.mockImplementation((method: string) =>
+      Promise.resolve(method === 'provider_list' ? [{ ...qqMusic }] : []),
+    );
+    render(<NativeApplication />);
+    await waitFor(() =>
+      expect(screen.getByTestId('provider-options')).toHaveTextContent('qqmusic'),
+    );
+    expect(providerMocks.createNativeMusicProvider).toHaveBeenCalledTimes(1);
+
+    act(() => runtimeMocks.emit('host://core-status', { status: 'ready' }));
+    await waitFor(() => expect(runtimeMocks.invoke).toHaveBeenCalledTimes(4));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(providerMocks.createNativeMusicProvider).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an unprofiled plugin provider on its legacy default profile', () => {
