@@ -23,7 +23,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use thiserror::Error;
 use tokio::sync::{Mutex as AsyncMutex, RwLock};
@@ -322,6 +322,11 @@ impl From<QQMusicError> for ProviderCommandError {
 
 pub type ProviderResult<T> = Result<T, ProviderCommandError>;
 
+struct HomeBuildStamp {
+    cache_key: String,
+    completed_at: Instant,
+}
+
 pub struct QQMusicService {
     profile: ProviderProfileKey,
     client: QQMusicClient,
@@ -336,6 +341,9 @@ pub struct QQMusicService {
     fixture_root: PathBuf,
     fixture_guard: AsyncMutex<()>,
     home_guard: AsyncMutex<()>,
+    home_last_build: std::sync::Mutex<Option<HomeBuildStamp>>,
+    restore_guard: AsyncMutex<()>,
+    restore_completed: AtomicBool,
     session_invalid: AtomicBool,
 }
 
@@ -499,6 +507,9 @@ impl QQMusicService {
             fixture_root,
             fixture_guard: AsyncMutex::new(()),
             home_guard: AsyncMutex::new(()),
+            home_last_build: std::sync::Mutex::new(None),
+            restore_guard: AsyncMutex::new(()),
+            restore_completed: AtomicBool::new(false),
             session_invalid: AtomicBool::new(false),
         })
     }
@@ -597,7 +608,14 @@ impl QQMusicService {
     }
 
     pub async fn account_snapshot(&self) -> AccountSnapshot {
-        self.auth.snapshot().await
+        let snapshot = self.auth.snapshot().await;
+        if snapshot.revision == 0 {
+            // 前端启动后的首次账号快照可能早于 Core 的恢复任务; 等恢复落定,
+            // 避免界面先拿到 guest 再跳成 authenticated.
+            self.ensure_account_restored().await;
+            return self.auth.snapshot().await;
+        }
+        snapshot
     }
 
     pub async fn refresh_account(&self) -> Result<AccountSnapshot, QQMusicError> {
@@ -859,12 +877,43 @@ impl QQMusicService {
     }
 
     pub async fn restore_session(&self) {
+        self.ensure_account_restored().await;
+    }
+
+    /// 会话恢复只跑一次: 启动时 Core 的恢复任务和首页请求可能同时到达,
+    /// 二者共享同一份恢复结果, 避免首页先按游客构建一遍、恢复后再整页重建.
+    async fn ensure_account_restored(&self) {
+        if self.restore_completed.load(Ordering::Acquire) {
+            return;
+        }
+        // 正在进行的登录或已恢复的内存会话不能被冷启动恢复覆盖.
+        if matches!(
+            self.auth.snapshot().await.state_name(),
+            "authenticated" | "starting-login" | "waiting-for-scan" | "waiting-for-confirmation"
+        ) {
+            self.restore_completed.store(true, Ordering::Release);
+            return;
+        }
+        let _guard = self.restore_guard.lock().await;
+        if self.restore_completed.load(Ordering::Acquire) {
+            return;
+        }
+        if matches!(
+            self.auth.snapshot().await.state_name(),
+            "authenticated" | "starting-login" | "waiting-for-scan" | "waiting-for-confirmation"
+        ) {
+            self.restore_completed.store(true, Ordering::Release);
+            return;
+        }
         match self.auth.restore().await {
-            Ok(snapshot) => tracing::info!(
-                target: "qqmusic.auth",
-                state = snapshot.state_name(),
-                "restored account session"
-            ),
+            Ok(snapshot) => {
+                self.restore_completed.store(true, Ordering::Release);
+                tracing::info!(
+                    target: "qqmusic.auth",
+                    state = snapshot.state_name(),
+                    "restored account session"
+                );
+            }
             Err(error) => tracing::warn!(
                 target: "qqmusic.auth",
                 error = %error,
@@ -1340,8 +1389,22 @@ impl QQMusicService {
         }
     }
 
+    fn home_build_finished_since(&self, cache_key: &str, request_started: Instant) -> bool {
+        self.home_last_build
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .is_some_and(|stamp| {
+                stamp.cache_key == cache_key && stamp.completed_at >= request_started
+            })
+    }
+
     pub async fn home(&self, refresh: bool) -> Result<HomeFeed, QQMusicError> {
+        let request_started = Instant::now();
         let _home_lock = self.home_guard.lock().await;
+        // 启动时首页请求可能早于 Core 的账号恢复任务到达. 先等恢复落定,
+        // 否则会先按游客构建一遍, 恢复完成后又整页重建.
+        self.ensure_account_restored().await;
         let session = self.auth.current_session().await;
         let (cache_key, cache_kind) = home_cache_location(session.as_ref());
         if !refresh {
@@ -1358,12 +1421,35 @@ impl QQMusicService {
                 self.remember_home_songs(&feed).await;
                 return Ok(feed);
             }
+        } else if self.home_build_finished_since(&cache_key, request_started) {
+            // 等待构建锁期间另一份请求已经完成了同一账号的新鲜构建:
+            // 直接复用那份结果, 不把排队的刷新再跑一遍完整网络流程.
+            if let Some(feed) = self
+                .storage
+                .get_json::<HomeFeed>(&cache_key, false)
+                .map_err(|_| QQMusicError::Storage)?
+            {
+                tracing::info!(
+                    target: "qqmusic",
+                    songlists = feed.recommended_songlists.len(),
+                    "home refresh reused a build that finished while waiting"
+                );
+                self.remember_home_songs(&feed).await;
+                return Ok(feed);
+            }
         }
         match self.build_home(session).await {
             Ok(feed) => {
                 self.storage
                     .put_json(&cache_key, cache_kind, &feed, METADATA_TTL_MS)
                     .map_err(|_| QQMusicError::Storage)?;
+                *self
+                    .home_last_build
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(HomeBuildStamp {
+                    cache_key,
+                    completed_at: Instant::now(),
+                });
                 self.remember_home_songs(&feed).await;
                 Ok(feed)
             }
@@ -1465,10 +1551,6 @@ impl QQMusicService {
     async fn build_home(&self, session: Option<SessionRecord>) -> Result<HomeFeed, QQMusicError> {
         let chart = self.client.toplist(DEFAULT_TOPLIST_ID, 18).await?;
         let first = chart.tracks.first().ok_or(QQMusicError::NotFound)?;
-        let featured_album = match self.album(first.album.id.clone()).await {
-            Ok(album) => album,
-            Err(_) => album_from_songs(&first.album, &first.artists, vec![first.clone()]),
-        };
         let first_half = chart.tracks.iter().take(9).cloned().collect::<Vec<_>>();
         let second_half = chart.tracks.iter().skip(9).cloned().collect::<Vec<_>>();
         let chart_artwork = chart.artwork.clone();
@@ -1513,19 +1595,81 @@ impl QQMusicService {
 
         let session = session.map(QQSession::from);
         let session_ref = session.as_ref();
-        let guess_tracks = match self.client.guess_recommend(session_ref, 10).await {
-            Ok(tracks) => tracks,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "home guess-you-like failed; falling back to new songs");
-                match self.client.general_newsongs().await {
-                    Ok(tracks) => tracks,
+        // 首页各区段彼此独立: 最多三路并发, 既缩短冷启动/手动刷新等待,
+        // 又避免把所有请求同时打向 QQ 音乐触发限流.
+        let (
+            recommended_songlists,
+            (radar_title_raw, radar_songs, entry_cards),
+            (featured_album, guess_tracks, daily_songlist, new_song_result),
+        ) = tokio::join!(
+            async {
+                match self
+                    .client
+                    .recommend_songlists(session_ref, HOME_RECOMMENDED_SONGLIST_COUNT)
+                    .await
+                {
+                    Ok(songlists) => songlists,
                     Err(error) => {
-                        tracing::warn!(target: "qqmusic", %error, "home guess-you-like fallback failed; leaving the section empty");
+                        tracing::warn!(target: "qqmusic", %error, "home recommended songlists failed; leaving the section empty");
                         Vec::new()
                     }
                 }
+            },
+            // 首页“延伸聆听”改用手机端 minister 推荐 (shelf 207, 36 首), 匿名与登录态均可.
+            // 该推荐为账号级、无种子歌曲; 标题优先用服务端下发文案 (如“大家都在听”).
+            async {
+                match self.client.minister_recommend(session_ref, &[]).await {
+                    Ok(result) => result,
+                    Err(error) => {
+                        tracing::warn!(target: "qqmusic", %error, "home minister recommendations failed; leaving the section empty");
+                        (None, Vec::new(), Vec::new())
+                    }
+                }
+            },
+            async {
+                let featured_album = match self.album(first.album.id.clone()).await {
+                    Ok(album) => album,
+                    Err(_) => album_from_songs(&first.album, &first.artists, vec![first.clone()]),
+                };
+                let guess_tracks = match self.client.guess_recommend(session_ref, 10).await {
+                    Ok(tracks) => tracks,
+                    Err(error) => {
+                        tracing::warn!(target: "qqmusic", %error, "home guess-you-like failed; falling back to new songs");
+                        match self.client.general_newsongs().await {
+                            Ok(tracks) => tracks,
+                            Err(error) => {
+                                tracing::warn!(target: "qqmusic", %error, "home guess-you-like fallback failed; leaving the section empty");
+                                Vec::new()
+                            }
+                        }
+                    }
+                };
+                let daily_songlist = match session_ref {
+                    Some(session) => match self.client.daily_songlist(session).await {
+                        Ok(playlist) if !playlist.tracks.is_empty() => Some(playlist),
+                        Ok(_) => None,
+                        Err(error) => {
+                            tracing::warn!(target: "qqmusic", %error, "home daily recommendation failed; leaving the section empty");
+                            None
+                        }
+                    },
+                    None => None,
+                };
+                let new_song_result = match self.client.new_song_recommend(session_ref, 30).await {
+                    Ok(result) => result,
+                    Err(error) => {
+                        tracing::debug!(target: "qqmusic", %error, "home new-song card failed; leaving the section out");
+                        (None, Vec::new())
+                    }
+                };
+                (
+                    featured_album,
+                    guess_tracks,
+                    daily_songlist,
+                    new_song_result,
+                )
             }
-        };
+        );
         let guess_songlist = (!guess_tracks.is_empty()).then(|| {
             let artwork = guess_tracks
                 .first()
@@ -1546,58 +1690,13 @@ impl QQMusicService {
                 tracks: guess_tracks,
             }
         });
-        let recommended_songlists = match self
-            .client
-            .recommend_songlists(session_ref, HOME_RECOMMENDED_SONGLIST_COUNT)
-            .await
-        {
-            Ok(songlists) => songlists,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "home recommended songlists failed; leaving the section empty");
-                Vec::new()
-            }
-        };
-        let daily_songlist = match session_ref {
-            Some(session) => match self.client.daily_songlist(session).await {
-                Ok(playlist) if !playlist.tracks.is_empty() => Some(playlist),
-                Ok(_) => None,
-                Err(error) => {
-                    tracing::warn!(target: "qqmusic", %error, "home daily recommendation failed; leaving the section empty");
-                    None
-                }
-            },
-            None => None,
-        };
-        // 首页“延伸聆听”改用手机端 minister 推荐 (shelf 207, 36 首), 匿名与登录态均可.
-        // 该推荐为账号级、无种子歌曲; 标题优先用服务端下发文案 (如“大家都在听”).
-        let (radar_title, radar_songs, entry_cards) = match self
-            .client
-            .minister_recommend(session_ref, &[])
-            .await
-        {
-            Ok(result) => result,
-            Err(error) => {
-                tracing::warn!(target: "qqmusic", %error, "home minister recommendations failed; leaving the section empty");
-                (None, Vec::new(), Vec::new())
-            }
-        };
         // 服务端标题里常带账号昵称(问候语), 清洗掉昵称后才适合当栏目标题.
         let account_nickname = self.auth.current_account_nickname().await;
-        let radar_title = radar_title
+        let radar_title = radar_title_raw
             .as_deref()
             .and_then(|title| home_radar_heading(title, account_nickname.as_deref()));
         let radar_based_on_song: Option<String> = None;
-        let (new_song_disstid, new_song_tracks) = match self
-            .client
-            .new_song_recommend(session_ref, 30)
-            .await
-        {
-            Ok(result) => result,
-            Err(error) => {
-                tracing::debug!(target: "qqmusic", %error, "home new-song card failed; leaving the section out");
-                (None, Vec::new())
-            }
-        };
+        let (new_song_disstid, new_song_tracks) = new_song_result;
         let new_song_songlist = (!new_song_tracks.is_empty()).then(|| {
             let artwork = new_song_tracks
                 .first()
@@ -1677,20 +1776,41 @@ impl QQMusicService {
         shortcuts: &mut [Playlist],
         credential: Option<qqmusic_api::Credential>,
     ) {
-        for playlist in shortcuts.iter_mut() {
-            let diss_id = playlist
-                .id
-                .strip_prefix("qqmusic:playlist:")
-                .map(str::to_owned);
-            let Some(diss_id) = diss_id else { continue };
-            if let Ok(tracks) = self
-                .client
-                .playlist_preview(&diss_id, 1, credential.clone())
-                .await
-            {
-                playlist.tracks = tracks;
+        // 入口卡最多 4 张, 两张一组并发补预览, 控制瞬时请求数.
+        for chunk in shortcuts.chunks_mut(2) {
+            match chunk {
+                [first, second] => {
+                    let (first_tracks, second_tracks) = tokio::join!(
+                        self.shortcut_preview(first, credential.as_ref()),
+                        self.shortcut_preview(second, credential.as_ref()),
+                    );
+                    if let Some(tracks) = first_tracks {
+                        first.tracks = tracks;
+                    }
+                    if let Some(tracks) = second_tracks {
+                        second.tracks = tracks;
+                    }
+                }
+                [single] => {
+                    if let Some(tracks) = self.shortcut_preview(single, credential.as_ref()).await {
+                        single.tracks = tracks;
+                    }
+                }
+                _ => {}
             }
         }
+    }
+
+    async fn shortcut_preview(
+        &self,
+        playlist: &Playlist,
+        credential: Option<&qqmusic_api::Credential>,
+    ) -> Option<Vec<Song>> {
+        let diss_id = playlist.id.strip_prefix("qqmusic:playlist:")?;
+        self.client
+            .playlist_preview(diss_id, 1, credential.cloned())
+            .await
+            .ok()
     }
 
     async fn build_discover(&self) -> Result<DiscoverFeed, QQMusicError> {
@@ -5922,6 +6042,92 @@ mod tests {
         assert_eq!(home.featured.album.id, "qqmusic:album:fixture");
         assert_eq!(calls.load(Ordering::Acquire), 0);
         assert_eq!(service.clock.now_ms(), 4_200);
+    }
+
+    #[tokio::test]
+    async fn home_restores_the_session_once_and_reuses_a_concurrent_refresh() {
+        let root = tempfile::tempdir().expect("temp root");
+        let storage = Arc::new(
+            StorageService::open(root.path().join("data"), root.path().join("cache"))
+                .expect("storage"),
+        );
+        let album = Album {
+            id: "qqmusic:album:fixture".to_owned(),
+            title: "Fixture album".to_owned(),
+            artist: ArtistSummary {
+                id: "qqmusic:artist:fixture".to_owned(),
+                name: "Fixture artist".to_owned(),
+            },
+            artwork: Artwork {
+                src: "/cover.svg".to_owned(),
+                alt: "Fixture cover".to_owned(),
+                dominant_color: "#000000".to_owned(),
+                variants: Vec::new(),
+            },
+            release_year: 2026,
+            genre: "Fixture".to_owned(),
+            description: "Cached public catalog fixture".to_owned(),
+            tracks: Vec::new(),
+        };
+        storage
+            .put_json(
+                GUEST_HOME_CACHE_KEY,
+                "metadata",
+                &HomeFeed {
+                    featured: FeaturedRelease {
+                        eyebrow: "FIXTURE".to_owned(),
+                        album,
+                    },
+                    recently_played: Vec::new(),
+                    made_for_you: Vec::new(),
+                    new_releases: Vec::new(),
+                    guess_songlist: None,
+                    recommended_songlists: Vec::new(),
+                    daily_songlist: None,
+                    new_song_songlist: None,
+                    home_shortcuts: Vec::new(),
+                    radar_based_on_song: None,
+                    radar_title: None,
+                    radar_songs: Vec::new(),
+                },
+                METADATA_TTL_MS,
+            )
+            .expect("cache fixture");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let account_transport: Arc<dyn QqTransport> = Arc::new(RecordingAccountTransport {
+            calls: Arc::clone(&calls),
+        });
+        let clock: Arc<dyn Clock> = Arc::new(clock::ManualClock::new(4_200));
+        let service = QQMusicService::new_with_runtime(
+            Arc::clone(&storage),
+            Arc::new(MemoryCredentialStore::default()),
+            root.path().join("fixtures"),
+            account_transport,
+            clock,
+        )
+        .expect("service");
+
+        // 首页请求自己补齐启动恢复; Core 之后的 restore_session 不应重复恢复/发布状态.
+        let home = service.home(false).await.expect("cached public home");
+        assert_eq!(home.featured.album.id, "qqmusic:album:fixture");
+        assert_eq!(service.account_snapshot().await.revision, 2);
+        service.restore_session().await;
+        assert_eq!(service.account_snapshot().await.revision, 2);
+
+        // 一次刷新等待构建锁期间另一份构建已经完成: 应直接复用刚写好的缓存.
+        *service
+            .home_last_build
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(HomeBuildStamp {
+            cache_key: GUEST_HOME_CACHE_KEY.to_owned(),
+            completed_at: Instant::now() + Duration::from_secs(5),
+        });
+        let refreshed = service
+            .home(true)
+            .await
+            .expect("concurrent refresh reuses the completed build");
+        assert_eq!(refreshed.featured.album.id, "qqmusic:album:fixture");
+        assert_eq!(calls.load(Ordering::Acquire), 0);
     }
 
     #[test]
