@@ -2,11 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderDescriptor } from '@yaqmc/client';
 
 const invoke = vi.hoisted(() => vi.fn());
-const host = vi.hoisted(() => ({ kind: 'android' }));
-
 vi.mock('../../application/yaqmc-runtime', () => ({
   getYaqmcClient: () => ({ invoke }),
-  getHostBridge: () => host,
 }));
 
 import { isAccountMusicProvider, isShareMusicProvider } from '../music-provider';
@@ -143,7 +140,6 @@ describe('NativeMusicProvider', () => {
     expect(createNativeMusicProvider(descriptor()).getComments).toBeUndefined();
   });
   beforeEach(() => {
-    host.kind = 'android';
     invoke.mockReset();
     invoke.mockResolvedValue({ ok: true });
   });
@@ -214,34 +210,6 @@ describe('NativeMusicProvider', () => {
     invoke.mockClear();
     await expect(provider.getSong('track-2', controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
-    });
-    expect(invoke).not.toHaveBeenCalled();
-  });
-
-  it('binds a reopen request to the existing attempt without invoking QR generation', async () => {
-    const provider = createNativeMusicProvider({
-      ...descriptor({ account: true }),
-      providerId: 'qqmusic',
-    });
-    if (!isAccountMusicProvider(provider)) throw new Error('missing account provider');
-    await provider.reopenLogin!('synthetic-attempt');
-    expect(invoke).toHaveBeenCalledExactlyOnceWith('provider_auth_oauth_start', {
-      providerId: 'qqmusic',
-      profileId: 'default',
-      methodId: 'qq',
-      attemptId: 'synthetic-attempt',
-    });
-  });
-
-  it('does not turn a reopen request into a new OAuth attempt on non-Android hosts', async () => {
-    host.kind = 'electron';
-    const provider = createNativeMusicProvider({
-      ...descriptor({ account: true }),
-      providerId: 'qqmusic',
-    });
-    if (!isAccountMusicProvider(provider)) throw new Error('missing account provider');
-    await expect(provider.reopenLogin!('synthetic-attempt')).rejects.toMatchObject({
-      code: 'unsupported-operation',
     });
     expect(invoke).not.toHaveBeenCalled();
   });

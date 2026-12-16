@@ -5,8 +5,7 @@
    Frosted artwork look on Windows comes from a one-time canvas pre-blur, not live
    filter:blur. Do not disable Chromium hardware acceleration to mask this. */
 :root[data-platform='linux'] .topbar,
-:root[data-platform='windows'] .topbar,
-:root[data-platform='android'] .topbar {
+:root[data-platform='windows'] .topbar {
   background: color-mix(in srgb, var(--bg-opaque) 96%, var(--surface));
   -webkit-backdrop-filter: none;
   /* Keep the standard property last: production minification merges these aliases. */
@@ -21,14 +20,6 @@
 
 :root[data-platform='windows'] .app-background[data-mode='artwork'] .app-background__image {
   filter: saturate(0.84);
-}
-
-:root[data-platform='android'] .app-background[data-mode='artwork'] .app-background__image {
-  filter: saturate(0.8);
-}
-
-:root[data-platform='android'] .action-menu__surface button {
-  min-height: 44px;
 }
 
 :root[data-platform='linux'] .lyrics-stage[data-background-mode='image'] .lyrics-stage__backdrop,
@@ -65,21 +56,13 @@
   .lyrics-stage__viewport::before,
 :root[data-platform='windows'] .lyrics-surface--desktop::before,
 :root[data-platform='windows'] .lyrics-surface--desktop::after,
-:root[data-platform='windows'] .island-card,
-:root[data-platform='android'] .lyrics-fullscreen-transport__bar,
-:root[data-platform='android']
-  .lyrics-stage[data-cover-layout='full']
-  .lyrics-stage__viewport::before,
-:root[data-platform='android'] .lyrics-surface--desktop::before,
-:root[data-platform='android'] .lyrics-surface--desktop::after,
-:root[data-platform='android'] .island-card {
+:root[data-platform='windows'] .island-card {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 :root[data-platform='linux'] .lyrics-fullscreen-transport__bar,
-:root[data-platform='windows'] .lyrics-fullscreen-transport__bar,
-:root[data-platform='android'] .lyrics-fullscreen-transport__bar {
+:root[data-platform='windows'] .lyrics-fullscreen-transport__bar {
   background: color-mix(in srgb, var(--transport-surface, var(--bg-opaque)) 94%, transparent);
 }
 
@@ -152,11 +135,11 @@
 
 /* macOS: the native traffic lights sit over the top-left of the sidebar (hiddenInset title bar).
  * Reserve that strip and keep it draggable like a title bar. */
-:root[data-platform='macos'] .app-shell:not([data-host-kind='android']) > .sidebar {
+:root[data-platform='macos'] .app-shell > .sidebar {
   padding-top: 52px;
 }
 
-:root[data-platform='macos'] .app-shell:not([data-host-kind='android']) > .sidebar::before {
+:root[data-platform='macos'] .app-shell > .sidebar::before {
   position: absolute;
   inset: 0 0 auto;
   height: 44px;
@@ -165,7 +148,7 @@
 }
 
 @media (max-width: 959px), (max-height: 599px) {
-  :root[data-platform='macos'] .app-shell:not([data-host-kind='android']) .topbar {
+  :root[data-platform='macos'] .app-shell .topbar {
     padding-left: max(12px, calc(96px - var(--shell-sidebar-width)));
   }
 

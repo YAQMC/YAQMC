@@ -124,19 +124,4 @@ describe('selectHostBridge', () => {
   it('fails closed instead of showing fixture data when a release preload is missing', () => {
     expect(() => selectHostBridge('', 'release')).toThrow(/preload bridge is unavailable/);
   });
-
-  it('selects the Android bridge and never fabricates it when release injection is absent', async () => {
-    const invoke = vi.fn().mockResolvedValue(undefined);
-    Reflect.set(window, 'yaqmc', {
-      invoke,
-      on: vi.fn(() => () => undefined),
-      platform: 'android',
-    });
-    const bridge = selectHostBridge('?platform=android', 'release');
-    expect(bridge.kind).toBe('android');
-    expect(bridge.window).toBeUndefined();
-    expect(bridge.capabilities?.localApi).toBe(false);
-    Reflect.deleteProperty(window, 'yaqmc');
-    expect(() => selectHostBridge('?platform=android', 'release')).toThrow(/Android native bridge/);
-  });
 });

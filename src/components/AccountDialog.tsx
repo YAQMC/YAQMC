@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountStore, type AccountRuntimeError } from '../application/account-runtime';
-import { isAndroidPhoneRuntime } from '../application/host-capabilities';
 import { useMusicProvider } from '../application/provider-context';
 import type { AccountLoginMethodDescriptor, AccountSnapshot } from '../domain/music';
 import { isAccountMusicProvider } from '../providers/music-provider';
@@ -114,14 +113,12 @@ export function AccountDialog() {
   const closeDialog = useAccountStore((state) => state.closeDialog);
   const startLogin = useAccountStore((state) => state.startLogin);
   const startQrLogin = useAccountStore((state) => state.startQrLogin);
-  const reopenLogin = useAccountStore((state) => state.reopenLogin);
   const refreshQr = useAccountStore((state) => state.refreshQr);
   const cancelLogin = useAccountStore((state) => state.cancelLogin);
   const signOut = useAccountStore((state) => state.signOut);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const accountProvider = isAccountMusicProvider(provider) ? provider : null;
-  const usesQqMusicPhoneLogin = provider.id === 'qqmusic' && isAndroidPhoneRuntime();
   const providerLabel = provider.id === 'qqmusic' ? 'QQ 音乐' : provider.displayName;
   const [loadedLoginMethods, setLoadedLoginMethods] = useState<{
     provider: NonNullable<typeof accountProvider>;
@@ -137,9 +134,6 @@ export function AccountDialog() {
         : fallbackLoginMethods
       : fallbackLoginMethods
     : FALLBACK_LOGIN_METHODS;
-  const visibleLoginMethods = usesQqMusicPhoneLogin
-    ? loginMethods.filter((method) => method.id !== 'wechat')
-    : loginMethods;
 
   useEffect(() => {
     if (!dialogOpen || !accountProvider?.getLoginMethods) return;
@@ -170,14 +164,6 @@ export function AccountDialog() {
       ? 'protocol'
       : error;
   const waiting = isOwnedState(snapshot);
-  // The active contract, not the current orientation, determines the authorization route.
-  const canReopen = Boolean(
-    accountProvider.id === 'qqmusic' &&
-    qrImage &&
-    snapshot.state === 'waiting-for-scan' &&
-    snapshot.launchUrl &&
-    accountProvider.reopenLogin,
-  );
   const canStart =
     snapshot.state === 'guest' ||
     snapshot.state === 'cancelled' ||
@@ -196,8 +182,8 @@ export function AccountDialog() {
   const canStartQrLogin =
     canStart &&
     (snapshot.capabilities.qrLogin || hasQrLoginFallback(accountProvider)) &&
-    visibleLoginMethods.length === 0;
-  const hasLoginAction = visibleLoginMethods.length > 0 || canStartQrLogin;
+    loginMethods.length === 0;
+  const hasLoginAction = loginMethods.length > 0 || canStartQrLogin;
 
   const close = () => void closeDialog(accountProvider);
   const trapFocus = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -262,21 +248,11 @@ export function AccountDialog() {
               <img src={qrImage} alt={t('scanAlt', { provider: providerLabel })} />
             </div>
           )}
-          {canReopen && (
-            <small className="account-dialog__notice">{t('mobileCurrentQrNotice')}</small>
-          )}
           {canStart && hasLoginAction && (
             <small className="account-dialog__notice">
-              {t(
-                canStartQrLogin || visibleLoginMethods[0]?.flow === 'qr'
-                  ? 'qrNotice'
-                  : usesQqMusicPhoneLogin
-                    ? 'mobileQqNotice'
-                    : 'oauthNotice',
-                {
-                  provider: providerLabel,
-                },
-              )}
+              {t(canStartQrLogin || loginMethods[0]?.flow === 'qr' ? 'qrNotice' : 'oauthNotice', {
+                provider: providerLabel,
+              })}
             </small>
           )}
           {canStart && !hasLoginAction && (
@@ -286,16 +262,6 @@ export function AccountDialog() {
         </div>
 
         <footer className="account-dialog__actions">
-          {canReopen && (
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={busy}
-              onClick={() => void reopenLogin(accountProvider)}
-            >
-              {t('reopenQqMusicApp')}
-            </button>
-          )}
           {canStartQrLogin && (
             <button
               type="button"
@@ -307,7 +273,7 @@ export function AccountDialog() {
             </button>
           )}
           {canStart &&
-            visibleLoginMethods.map((method, index) => (
+            loginMethods.map((method, index) => (
               <button
                 key={method.id}
                 type="button"
@@ -322,7 +288,7 @@ export function AccountDialog() {
                 {method.id === 'qq'
                   ? terminal
                     ? t('retry')
-                    : t(usesQqMusicPhoneLogin ? 'signInQqMusicApp' : 'signInQq')
+                    : t('signInQq')
                   : method.id === 'wechat'
                     ? t('signInWechat')
                     : method.flow === 'qr'
@@ -330,18 +296,16 @@ export function AccountDialog() {
                       : method.label}
               </button>
             ))}
-          {snapshot.state === 'expired' &&
-            snapshot.capabilities.qrLogin &&
-            !usesQqMusicPhoneLogin && (
-              <button
-                type="button"
-                className="button button--secondary"
-                disabled={busy}
-                onClick={() => void refreshQr(accountProvider)}
-              >
-                {t('refresh')}
-              </button>
-            )}
+          {snapshot.state === 'expired' && snapshot.capabilities.qrLogin && (
+            <button
+              type="button"
+              className="button button--secondary"
+              disabled={busy}
+              onClick={() => void refreshQr(accountProvider)}
+            >
+              {t('refresh')}
+            </button>
+          )}
           {waiting && (
             <button
               type="button"

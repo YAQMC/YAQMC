@@ -27,7 +27,7 @@ import {
 const coreStatusMocks = vi.hoisted(() => {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   return {
-    kind: 'fake' as 'electron' | 'fake' | 'android',
+    kind: 'fake' as 'electron' | 'fake',
     listeners,
     emit(status: string) {
       for (const listener of listeners.get('host://core-status') ?? []) {
@@ -84,29 +84,6 @@ function restoringSnapshot(revision = 1): AccountSnapshot {
   return {
     state: 'restoring-session',
     profileId: 'default',
-    profile: null,
-    entitlement: null,
-    revision,
-    capabilities,
-  };
-}
-
-function secureStoreUnavailableSnapshot(revision = 1): AccountSnapshot {
-  return {
-    state: 'secure-store-unavailable',
-    profileId: 'default',
-    profile: null,
-    entitlement: null,
-    revision,
-    capabilities,
-  };
-}
-
-function networkErrorSnapshot(revision = 1, attemptId: string | null = null): AccountSnapshot {
-  return {
-    state: 'network-error',
-    profileId: 'default',
-    attemptId,
     profile: null,
     entitlement: null,
     revision,
@@ -500,88 +477,6 @@ describe('account runtime', () => {
     unmount();
   });
 
-  it('retries an Android secure-store restore immediately without waiting for the normal gap', async () => {
-    coreStatusMocks.kind = 'android';
-    const getAccountSnapshot = vi.fn().mockResolvedValue(secureStoreUnavailableSnapshot());
-    const refreshAccount = vi.fn().mockResolvedValue(authenticatedSnapshot(2));
-    const provider = accountProvider({ getAccountSnapshot, refreshAccount });
-    const { unmount } = renderHook(() => useAccountRuntime(provider));
-
-    await waitFor(() => expect(useAccountStore.getState().snapshot.state).toBe('authenticated'));
-    expect(refreshAccount).toHaveBeenCalledOnce();
-    unmount();
-  });
-
-  it('retries an Android network-interrupted restore when connectivity returns', async () => {
-    vi.useFakeTimers();
-    coreStatusMocks.kind = 'android';
-    const getAccountSnapshot = vi.fn().mockResolvedValue(networkErrorSnapshot());
-    const refreshAccount = vi
-      .fn()
-      .mockRejectedValueOnce(new ProviderError('offline', 'offline', true))
-      .mockResolvedValueOnce(authenticatedSnapshot(2));
-    const provider = accountProvider({ getAccountSnapshot, refreshAccount });
-    const { unmount } = renderHook(() => useAccountRuntime(provider));
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(refreshAccount).toHaveBeenCalledOnce();
-    expect(useAccountStore.getState().snapshot.state).toBe('network-error');
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-      window.dispatchEvent(new Event('online'));
-      await Promise.resolve();
-    });
-    expect(refreshAccount).toHaveBeenCalledTimes(2);
-    expect(useAccountStore.getState().snapshot.state).toBe('authenticated');
-    unmount();
-  });
-
-  it('retries an Android network-interrupted restore after five seconds without an online event', async () => {
-    vi.useFakeTimers();
-    coreStatusMocks.kind = 'android';
-    const getAccountSnapshot = vi.fn().mockResolvedValue(networkErrorSnapshot());
-    const refreshAccount = vi
-      .fn()
-      .mockRejectedValueOnce(new ProviderError('offline', 'offline', true))
-      .mockResolvedValueOnce(authenticatedSnapshot(2));
-    const provider = accountProvider({ getAccountSnapshot, refreshAccount });
-    const { unmount } = renderHook(() => useAccountRuntime(provider));
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(refreshAccount).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_999);
-    });
-    expect(refreshAccount).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(refreshAccount).toHaveBeenCalledTimes(2);
-    expect(useAccountStore.getState().snapshot.state).toBe('authenticated');
-    unmount();
-  });
-
-  it('does not mistake an Android login-attempt network error for a restore failure', async () => {
-    coreStatusMocks.kind = 'android';
-    const getAccountSnapshot = vi.fn().mockResolvedValue(networkErrorSnapshot(1, 'login-attempt'));
-    const refreshAccount = vi.fn();
-    const provider = accountProvider({ getAccountSnapshot, refreshAccount });
-    const { unmount } = renderHook(() => useAccountRuntime(provider));
-
-    await waitFor(() => expect(useAccountStore.getState().snapshot.state).toBe('network-error'));
-    expect(refreshAccount).not.toHaveBeenCalled();
-    unmount();
-  });
-
   it('hydrates favorite authority immediately after an authenticated session restore', async () => {
     const track = allSongs[0]!;
     const getFavoriteSongs = vi.fn().mockResolvedValue(page([track], 3));
@@ -863,28 +758,7 @@ describe('account runtime', () => {
     unmount();
   });
 
-  it('keeps native Android ownership across runtime remount and rotation', async () => {
-    coreStatusMocks.kind = 'android';
-    const snapshot = waitingSnapshot();
-    const getAccountSnapshot = vi.fn().mockResolvedValue(snapshot);
-    const cancelQrLogin = vi.fn().mockResolvedValue(cancelledSnapshot());
-    const provider = accountProvider({ getAccountSnapshot, cancelQrLogin });
-    const first = renderHook(() => useAccountRuntime(provider));
-    await act(async () => Promise.resolve());
-    act(() => useAccountStore.getState().openDialog());
-    act(() => window.dispatchEvent(new Event('orientationchange')));
-    first.unmount();
-    expect(cancelQrLogin).not.toHaveBeenCalled();
-    const second = renderHook(() => useAccountRuntime(provider));
-    await act(async () => Promise.resolve());
-    expect(useAccountStore.getState().snapshot).toMatchObject({ attemptId: 'attempt-a' });
-    expect(provider.startWebLogin).not.toHaveBeenCalled();
-    second.unmount();
-    expect(cancelQrLogin).not.toHaveBeenCalled();
-  });
-
-  it('keeps the authenticated projection when Android replaces the same logical provider', async () => {
-    coreStatusMocks.kind = 'android';
+  it('keeps the authenticated projection when the same logical provider is replaced', async () => {
     const replacementSnapshot = deferred<AccountSnapshot>();
     const original = accountProvider({
       getAccountSnapshot: vi.fn().mockResolvedValue(authenticatedSnapshot()),
@@ -933,23 +807,6 @@ describe('account runtime', () => {
 
     expect(startQrLogin).toHaveBeenCalledWith(undefined);
     expect(useAccountStore.getState().snapshot.state).toBe('waiting-for-scan');
-  });
-
-  it('delegates Android heartbeat ownership to native while refreshing the same visible attempt', async () => {
-    vi.useFakeTimers();
-    coreStatusMocks.kind = 'android';
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
-    const provider = accountProvider({
-      getAccountSnapshot: vi.fn().mockResolvedValue(waitingSnapshot()),
-    });
-    const view = renderHook(() => useAccountRuntime(provider));
-    await act(async () => Promise.resolve());
-    act(() => useAccountStore.getState().openDialog());
-    await act(async () => vi.advanceTimersByTimeAsync(6_000));
-    expect(provider.heartbeatQrLogin).not.toHaveBeenCalled();
-    expect(provider.getAccountSnapshot).toHaveBeenCalledTimes(4);
-    expect(provider.startWebLogin).not.toHaveBeenCalled();
-    view.unmount();
   });
 
   it('marks a guest resource account-required without invoking a private read', async () => {

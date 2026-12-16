@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFakeHome, playerBar, waitForHydratedPlayer } from './fake-ui';
-import { loadLongPlayerContent, openAndroidFixture } from './android-fixture';
+import { loadLongPlayerContent } from './player-fixture';
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -128,33 +128,6 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press('Escape');
       await expect(bar).toHaveAttribute('data-surface', 'window');
       expect(await lyrics.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    });
-  }
-}
-
-for (const preset of STYLES) {
-  for (const viewport of VIEWPORTS.slice(0, 6)) {
-    test(`Android ${preset} at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      await page.setViewportSize(viewport);
-      await page.addInitScript((preset) => {
-        localStorage.setItem(
-          'yaqmc.preferences.v2',
-          JSON.stringify({
-            transport: { schemaVersion: 1, window: preset, fullscreen: preset },
-          }),
-        );
-      }, preset);
-      await openAndroidFixture(page);
-      await waitForHydratedPlayer(page);
-      await loadLongPlayerContent(page);
-      await playerBar(page).getByRole('button', { name: 'Open lyrics page' }).click();
-      const lyrics = page.getByRole('region', { name: 'Synchronized lyrics' });
-      await expect(lyrics).toHaveAttribute('data-stage', 'open');
-      await expect(lyrics.locator('.lyrics-transport')).toHaveAttribute(
-        'data-transport-preset',
-        preset,
-      );
-      await assertControls(lyrics.locator('.lyrics-transport'), page);
     });
   }
 }

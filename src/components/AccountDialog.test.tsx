@@ -6,12 +6,6 @@ import type { AccountSnapshot } from '../domain/music';
 import type { AccountMusicProvider, MusicProvider } from '../providers/music-provider';
 import { AccountDialog } from './AccountDialog';
 
-const runtime = vi.hoisted(() => ({ androidPhone: false }));
-
-vi.mock('../application/host-capabilities', () => ({
-  isAndroidPhoneRuntime: () => runtime.androidPhone,
-}));
-
 const capabilities = {
   qrLogin: true,
   favoriteRead: false,
@@ -152,7 +146,6 @@ function renderDialog(snapshot: AccountSnapshot, displayedQrImageDataUri: string
 
 describe('AccountDialog', () => {
   beforeEach(() => {
-    runtime.androidPhone = false;
     resetAccountRuntimeForTest();
   });
 
@@ -349,7 +342,7 @@ describe('AccountDialog', () => {
     ['org.yaqmc.providers.kugou', 'KuGou Music'],
   ])('does not treat %s QR launch metadata as QQ mobile authorization', (id, name) => {
     const account = provider();
-    Object.assign(account.value, { id, displayName: name, reopenLogin: vi.fn() });
+    Object.assign(account.value, { id, displayName: name });
     const snapshot = {
       ...stateSnapshot('waiting-for-scan'),
       launchUrl: 'https://example.com/login',
@@ -394,44 +387,6 @@ describe('AccountDialog', () => {
     view.unmount();
   });
 
-  it('uses QQ Music app login and hides the broken same-device WeChat route on phones', () => {
-    runtime.androidPhone = true;
-    const account = provider();
-    Object.assign(account.value, { id: 'qqmusic' });
-    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
-    const view = render(
-      <ProviderContext.Provider value={account.value}>
-        <AccountDialog />
-      </ProviderContext.Provider>,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open QQ Music to sign in' }));
-    expect(account.startWebLogin).toHaveBeenCalledWith('qq', undefined);
-    expect(screen.queryByRole('button', { name: 'Continue with WeChat' })).not.toBeInTheDocument();
-    expect(screen.getByText(/opens the QQ Music app/i)).toBeVisible();
-    view.unmount();
-  });
-
-  it('uses an explicit retry action for a terminal mobile attempt', () => {
-    runtime.androidPhone = true;
-    const account = provider();
-    Object.assign(account.value, { id: 'qqmusic' });
-    useAccountStore.setState({ snapshot: stateSnapshot('rejected'), dialogOpen: true });
-    const view = render(
-      <ProviderContext.Provider value={account.value}>
-        <AccountDialog />
-      </ProviderContext.Provider>,
-    );
-
-    expect(screen.getByRole('button', { name: 'Start again' })).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: 'Open QQ Music to sign in' }),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
-    expect(account.startWebLogin).toHaveBeenCalledWith('qq', undefined);
-    view.unmount();
-  });
-
   it('does not cancel an active attempt when the dialog component remounts', () => {
     const waiting = stateSnapshot('waiting-for-scan');
     const first = renderDialog(
@@ -440,43 +395,6 @@ describe('AccountDialog', () => {
     );
     first.unmount();
     expect(first.cancelQrLogin).not.toHaveBeenCalled();
-  });
-
-  it('reopens only the displayed mobile attempt without restarting or hiding its QR', async () => {
-    runtime.androidPhone = true;
-    const account = provider();
-    const waiting = {
-      ...stateSnapshot('waiting-for-scan'),
-      launchUrl: 'https://y.qq.com/synthetic',
-    };
-    const reopenLogin = vi.fn().mockResolvedValue(waiting);
-    Object.assign(account.value, { id: 'qqmusic', reopenLogin });
-    useAccountStore.setState({
-      snapshot: waiting,
-      displayedQrImageDataUri: 'data:image/png;base64,AA==',
-      dialogOpen: true,
-    });
-    const view = render(
-      <ProviderContext.Provider value={account.value}>
-        <AccountDialog />
-      </ProviderContext.Provider>,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Open QQ Music again' }));
-      expect(screen.getByRole('img')).toHaveAttribute('src', 'data:image/png;base64,AA==');
-    });
-    expect(reopenLogin).toHaveBeenCalledWith('attempt-a', undefined);
-    expect(account.startWebLogin).not.toHaveBeenCalled();
-    expect(account.startQrLogin).not.toHaveBeenCalled();
-    runtime.androidPhone = false;
-    view.rerender(
-      <ProviderContext.Provider value={account.value}>
-        <AccountDialog />
-      </ProviderContext.Provider>,
-    );
-    expect(screen.getByRole('button', { name: 'Open QQ Music again' })).toBeVisible();
-    expect(reopenLogin).toHaveBeenCalledOnce();
-    view.unmount();
   });
 
   it.each(['expired', 'network-error', 'protocol-error', 'rejected'] as const)(

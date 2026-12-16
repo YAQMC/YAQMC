@@ -41,7 +41,7 @@ test('desktop navigation, settings and playback survive live resizing below the 
         .toBeLessThanOrEqual(1);
     }
     const sidebar = page.locator('.sidebar');
-    const navigation = (await sidebar.isVisible()) ? sidebar : page.locator('.android-bottom-nav');
+    const navigation = (await sidebar.isVisible()) ? sidebar : page.locator('.compact-bottom-nav');
     await navigation.getByRole('button', { name: 'Plugins', exact: true }).click();
     await expect(page.locator('.plugins-page')).toBeVisible();
     if (await sidebar.isVisible()) {

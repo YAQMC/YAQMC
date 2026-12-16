@@ -5,7 +5,6 @@ import { useTheme } from './application/use-theme';
 import { NavigationProvider } from './application/navigation-context';
 import { useNavigationHistory } from './application/use-navigation-history';
 import { useGlobalShortcuts } from './application/use-global-shortcuts';
-import { useAndroidBackButton } from './application/use-android-back-button';
 import { usePlayerStore } from './application/player-store';
 import { isNativeRuntime, useNativePlayerRuntime } from './application/native-player-runtime';
 import { useLyricsCoordinator } from './application/use-lyrics-coordinator';
@@ -67,7 +66,7 @@ export default function App() {
   const fullscreenError = useLyricsPresentationStore((state) => state.error);
   const syncFullscreen = useLyricsPresentationStore((state) => state.sync);
   const previousLyricsOpen = useRef(lyricsOpen);
-  const { route, canGoBack, canGoForward, direction, historyRef, navigate, goBack, goForward } =
+  const { route, canGoBack, canGoForward, direction, navigate, goBack, goForward } =
     useNavigationHistory(provider.id);
 
   // Stable style hooks (Plugin Style API): the current route page, how it was reached, and whether
@@ -95,7 +94,6 @@ export default function App() {
   }, []);
 
   useGlobalShortcuts({ navigate, closeLyrics, toggleLyricsFullscreen });
-  useAndroidBackButton(accountProvider, historyRef, goBack);
 
   useEffect(() => {
     if (!isNativeRuntime) return;

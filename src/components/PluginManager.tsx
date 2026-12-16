@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasHostCapability, isAndroidRuntime } from '../application/host-capabilities';
+import { hasHostCapability } from '../application/host-capabilities';
 import {
   choosePluginDirectory,
   choosePluginFile,
@@ -125,7 +125,6 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
   const [enableGrants, setEnableGrants] = useState<string[]>([]);
   const actionPending = useRef(false);
   const available = hasHostCapability('plugins');
-  const android = isAndroidRuntime();
   const details = plugins.find((plugin) => plugin.id === detailsId) ?? null;
   const fields = details ? settingsFields(details) : [];
   const enableReview = plugins.find((plugin) => plugin.id === enableReviewId) ?? null;
@@ -562,9 +561,7 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
         <div className="settings-row">
           <div>
             <strong>{t('developerMode')}</strong>
-            <span>
-              {android ? t('center.developerModeAndroid') : t('developerModeDescription')}
-            </span>
+            <span>{t('developerModeDescription')}</span>
           </div>
           <button
             type="button"
@@ -581,7 +578,7 @@ export function PluginManager({ focusPluginId = null, onFocusHandled }: PluginMa
             {developerMode ? t('leaveDeveloperMode') : t('enterDeveloperMode')}
           </button>
         </div>
-        {developerMode && !android && (
+        {developerMode && (
           <div className="settings-row">
             <div>
               <strong>{t('installUnpacked')}</strong>

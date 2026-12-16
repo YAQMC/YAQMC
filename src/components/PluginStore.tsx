@@ -25,7 +25,7 @@ import {
   type StoreError,
 } from '../application/plugin-store';
 import { openExternalUrl } from '../application/external-links';
-import { getHostBridge, getYaqmcClient } from '../application/yaqmc-runtime';
+import { getYaqmcClient } from '../application/yaqmc-runtime';
 import { PluginDialog } from './PluginDialog';
 import { PluginUpdatePanel } from './PluginUpdatePanel';
 import { Select } from './ui/Select';
@@ -432,7 +432,7 @@ function StoreDetails({
   errorText: (error: StoreError) => string;
 }) {
   const { t, i18n } = useTranslation('settings', { keyPrefix: 'plugins.store' });
-  const platform = useMemo(() => currentStorePlatform(getHostBridge().kind), []);
+  const platform = useMemo(() => currentStorePlatform(), []);
   const [prereleases, setPrereleases] = useState(false);
   const [releases, setReleases] = useState<PluginStoreRelease[]>([]);
   const [page, setPage] = useState(0);

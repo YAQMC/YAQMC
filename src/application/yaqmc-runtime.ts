@@ -52,7 +52,7 @@ export function getYaqmcClient(): YaqmcClient {
     const bridge = getHostBridge();
     yaqmcClient = new YaqmcClient(bridge);
     // Fake is local. Electron waits for core-status.
-    if (bridge.kind === 'electron' || bridge.kind === 'android') {
+    if (bridge.kind === 'electron') {
       attachNativeCoreReady(yaqmcClient);
     } else {
       yaqmcClient.markReady();

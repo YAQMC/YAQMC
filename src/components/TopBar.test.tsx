@@ -11,11 +11,8 @@ const windowMocks = vi.hoisted(() => ({
 }));
 
 const nativeRuntime = vi.hoisted(() => ({ value: false }));
-const hostKind = vi.hoisted(() => ({ value: undefined as 'android' | undefined }));
-
 vi.mock('../application/yaqmc-runtime', () => ({
   getYaqmcClient: () => ({
-    bridge: hostKind.value ? { kind: hostKind.value } : undefined,
     host: {
       window: windowMocks,
       shell: { openExternal: async () => undefined },
@@ -48,7 +45,6 @@ describe('TopBar', () => {
   beforeEach(() => {
     resetAccountRuntimeForTest();
     nativeRuntime.value = false;
-    hostKind.value = undefined;
     windowMocks.minimize.mockClear();
     windowMocks.toggleMaximize.mockClear();
     windowMocks.close.mockClear();
@@ -58,14 +54,6 @@ describe('TopBar', () => {
     const { container } = renderTopBar(false);
     expect(screen.queryByLabelText('Minimize')).toBeNull();
     expect(container.querySelector('.yaqmc-drag')).toBeNull();
-  });
-
-  it('does not advertise a desktop keyboard shortcut in the Android shell', () => {
-    hostKind.value = 'android';
-    renderTopBar(true);
-    expect(screen.queryByText('Ctrl K')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Minimize')).not.toBeInTheDocument();
   });
 
   it('retains the desktop search shortcut without adding it to the button name', () => {
@@ -95,9 +83,8 @@ describe('TopBar', () => {
     expect(windowMocks.close).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes the Android account and settings entry without desktop window controls', () => {
+  it('exposes the account and settings entry without desktop window controls', () => {
     const onAccount = vi.fn();
-    hostKind.value = 'android';
     render(
       <TopBar
         canGoBack={false}
@@ -118,8 +105,7 @@ describe('TopBar', () => {
     expect(screen.getByLabelText('Open application settings')).toHaveTextContent('L');
   });
 
-  it('uses the authenticated account avatar for the Android settings entry', () => {
-    hostKind.value = 'android';
+  it('uses the authenticated account avatar for the settings entry', () => {
     useAccountStore.setState({
       snapshot: {
         state: 'authenticated',

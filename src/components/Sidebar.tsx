@@ -13,7 +13,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { isLibraryRoute, isPrimaryRoute, type AppRoute } from '../application/navigation';
-import { isAndroidRuntime } from '../application/host-capabilities';
 import { dispatchPluginUiAction } from '../application/plugin-runtime';
 import { usePluginUiSnapshot } from '../application/plugin-ui';
 import { usePluginNavigation } from '../application/plugin-pages';
@@ -109,9 +108,6 @@ export function Sidebar({ route, onNavigate, inert }: SidebarProps) {
   const pluginSidebar = usePluginUiSnapshot().sidebar;
   const pluginNavigation = usePluginNavigation();
   const identity = useAccountIdentity();
-  const sections: typeof desktopSections = isAndroidRuntime()
-    ? [{ items: compactItems }]
-    : desktopSections;
   return (
     <aside className="sidebar" data-yaqmc="sidebar" inert={inert}>
       <div className="sidebar__brand" aria-label="YAQMC">
@@ -120,7 +116,7 @@ export function Sidebar({ route, onNavigate, inert }: SidebarProps) {
       </div>
 
       <nav className="sidebar__nav" aria-label={t('primary')}>
-        {sections.flatMap(({ labelKey, items }) => [
+        {desktopSections.flatMap(({ labelKey, items }) => [
           ...(labelKey
             ? [
                 <p key={labelKey} className="sidebar__section-label">
@@ -204,16 +200,16 @@ export function Sidebar({ route, onNavigate, inert }: SidebarProps) {
   );
 }
 
-/** Bottom navigation for phone-sized viewports on any host; hidden by CSS elsewhere. */
+/** Bottom navigation for narrow viewports; hidden by CSS elsewhere. */
 export function BottomNav({ route, onNavigate, inert }: SidebarProps) {
   const { t } = useTranslation('navigation');
   return (
-    <nav className="android-bottom-nav" aria-label={t('primary')} inert={inert}>
+    <nav className="compact-bottom-nav" aria-label={t('primary')} inert={inert}>
       {compactItems.map(({ page, labelKey, icon: Icon }) => (
         <button
           key={page}
           type="button"
-          className="android-bottom-nav__item"
+          className="compact-bottom-nav__item"
           aria-current={isItemActive(route, page) ? 'page' : undefined}
           data-active={isItemActive(route, page) || undefined}
           onClick={() => onNavigate({ page })}

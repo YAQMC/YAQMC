@@ -12,7 +12,6 @@ import { isNativeRuntime } from '../application/native-player-runtime';
 import { getYaqmcClient } from '../application/yaqmc-runtime';
 import { IconButton } from './ui/IconButton';
 import { PluginDialog } from './PluginDialog';
-import { ANDROID_MODAL_BACK_EVENT } from '../application/android-back-navigation';
 
 export function DevicePlaybackControl() {
   const provider = useContext(ProviderContext);
@@ -100,15 +99,6 @@ function DevicePlaybackSession({ profileId }: { profileId: string }) {
       setSharingPending(false);
     }
   };
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: Event) => {
-      event.preventDefault();
-      setOpen(false);
-    };
-    window.addEventListener(ANDROID_MODAL_BACK_EVENT, close);
-    return () => window.removeEventListener(ANDROID_MODAL_BACK_EVENT, close);
-  }, [open]);
   useEffect(
     () => () => {
       request.current++;

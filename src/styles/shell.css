@@ -95,37 +95,10 @@
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
-.app-shell:where([data-host-kind='android']) {
-  height: 100dvh;
-  max-height: 100dvh;
-  grid-template-rows: minmax(0, 1fr) calc(92px + var(--safe-bottom));
-  overflow: hidden;
-}
-
-.app-shell:where([data-host-kind='android']) > .sidebar {
-  padding-top: max(20px, calc(12px + var(--safe-top)));
-  padding-bottom: max(14px, calc(8px + var(--safe-bottom)));
-  padding-left: max(12px, var(--safe-left));
-}
-
-.app-shell:where([data-host-kind='android']) > .content-shell {
-  grid-template-rows: calc(54px + var(--safe-top)) minmax(0, 1fr);
-}
-
-.app-shell:where([data-host-kind='android']) .topbar {
-  padding-top: var(--safe-top);
-  padding-right: max(28px, var(--safe-right));
-}
-
 /* The page owns search while it is mounted; the topbar is a shortcut from
  * other pages, not a second search surface. This applies across orientations. */
 .app-shell:has(.search-page) .search-trigger {
   display: none;
-}
-
-.app-shell[data-host-kind='android'] .main-content {
-  overscroll-behavior-y: contain;
-  scroll-padding-block: 12px;
 }
 
 .app-shell .search-page__field {
@@ -154,11 +127,6 @@
   overflow-wrap: anywhere;
 }
 
-.app-shell:where([data-host-kind='android']) > .player-bar {
-  padding-right: max(18px, var(--safe-right));
-  padding-bottom: calc(10px + var(--safe-bottom));
-}
-
 .app-shell[data-lyrics-stage='open'][data-lyrics-focus],
 .app-shell[data-lyrics-stage='open'][data-lyrics-fullscreen] {
   grid-template-columns: minmax(0, 1fr);
@@ -169,7 +137,7 @@
 .app-shell[data-lyrics-stage='open'] > .sidebar,
 .app-shell[data-lyrics-stage='open'] > .content-shell,
 .app-shell[data-lyrics-stage='open'] > .player-bar,
-.app-shell[data-lyrics-stage='open'] > .android-bottom-nav {
+.app-shell[data-lyrics-stage='open'] > .compact-bottom-nav {
   visibility: hidden;
   pointer-events: none;
 }
@@ -759,7 +727,7 @@
   min-width: 0;
 }
 
-.android-bottom-nav {
+.compact-bottom-nav {
   display: none;
 }
 
@@ -832,32 +800,32 @@
 }
 
 @media (max-width: 1420px) {
-  .app-shell:where(:not([data-host-kind='android'])) .player-bar__tools .player-quality-select {
+  .app-shell .player-bar__tools .player-quality-select {
     width: 92px;
     min-width: 92px;
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) .volume-control {
+  .app-shell .volume-control {
     width: 88px;
   }
 }
 
 @media (max-width: 1120px) {
-  .app-shell:where(:not([data-host-kind='android'])) {
+  .app-shell {
     --shell-sidebar-width: 196px;
     grid-template-columns: 196px minmax(0, 1fr);
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) > .player-bar {
+  .app-shell > .player-bar {
     grid-template-columns: minmax(180px, 0.8fr) minmax(320px, 1.3fr) minmax(178px, 0.75fr);
     padding-inline: 12px;
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) .player-bar__center {
+  .app-shell .player-bar__center {
     padding-inline: 12px;
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) .player-bar__tools .player-quality-select {
+  .app-shell .player-bar__tools .player-quality-select {
     width: 34px;
     min-width: 34px;
     grid-template-columns: 1fr;
@@ -865,30 +833,24 @@
     padding: 0;
   }
 
-  .app-shell:where(:not([data-host-kind='android']))
-    .player-bar__tools
-    .player-quality-select
-    > span,
-  .app-shell:where(:not([data-host-kind='android']))
-    .player-bar__tools
-    .player-quality-select
-    > svg:last-child {
+  .app-shell .player-bar__tools .player-quality-select > span,
+  .app-shell .player-bar__tools .player-quality-select > svg:last-child {
     display: none;
   }
 }
 
 /* Keep room for playback controls before the compact rail takes over. */
 @media (max-width: 999px) {
-  .app-shell:where(:not([data-host-kind='android'])) {
+  .app-shell {
     --shell-sidebar-width: 176px;
     grid-template-columns: 176px minmax(0, 1fr);
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) > .player-bar {
+  .app-shell > .player-bar {
     grid-template-columns: minmax(150px, 0.8fr) minmax(260px, 1.3fr) auto;
   }
 
-  .app-shell:where(:not([data-host-kind='android'])) .volume-control {
+  .app-shell .volume-control {
     display: none;
   }
 }
@@ -921,7 +883,7 @@
     padding: 8px max(8px, var(--safe-right)) 8px max(8px, var(--safe-left));
   }
 
-  .app-shell > .android-bottom-nav {
+  .app-shell > .compact-bottom-nav {
     position: relative;
     z-index: 25;
     display: flex;
@@ -933,7 +895,7 @@
     background: var(--player);
   }
 
-  .android-bottom-nav__item {
+  .compact-bottom-nav__item {
     display: grid;
     flex: 1;
     min-width: 44px;
@@ -947,7 +909,7 @@
     font-size: var(--text-2xs);
   }
 
-  .android-bottom-nav__item[data-active] {
+  .compact-bottom-nav__item[data-active] {
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
@@ -1128,7 +1090,7 @@
     margin-inline: 2px;
   }
 
-  .app-shell > .android-bottom-nav {
+  .app-shell > .compact-bottom-nav {
     display: none;
   }
 }
@@ -1284,7 +1246,7 @@
     flex-basis: 44px;
   }
 
-  .app-shell > .android-bottom-nav {
+  .app-shell > .compact-bottom-nav {
     display: none;
   }
 }
@@ -1350,69 +1312,5 @@
     input[type='range']:focus-visible::-webkit-slider-thumb {
     margin-top: -3.5px;
     transform: scale(1);
-  }
-}
-
-@media (min-width: 840px) {
-  .app-shell[data-host-kind='android'] .android-bottom-nav {
-    display: none;
-  }
-}
-
-/* Android tablet landscape reuses desktop structure with compact dimensions. */
-@media (orientation: landscape) and (min-width: 840px) and (max-width: 1199px) and (min-height: 600px) {
-  .app-shell[data-host-kind='android'] {
-    --shell-sidebar-width: 184px;
-    --shell-player-height: calc(82px + var(--safe-bottom));
-    grid-template-columns: 184px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) calc(82px + var(--safe-bottom));
-  }
-
-  .app-shell[data-host-kind='android'] > .content-shell {
-    grid-template-rows: calc(54px + var(--safe-top)) minmax(0, 1fr);
-  }
-
-  .app-shell[data-host-kind='android'] > .player-bar {
-    grid-template-columns: minmax(170px, 0.8fr) minmax(300px, 1.25fr) minmax(150px, 0.7fr);
-    padding-block: 6px calc(6px + var(--safe-bottom));
-  }
-
-  .app-shell[data-host-kind='android'] .sidebar__item,
-  .app-shell[data-host-kind='android'] .sidebar__profile,
-  .app-shell[data-host-kind='android'] .topbar .icon-button,
-  .app-shell[data-host-kind='android'] .player-bar .icon-button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .app-shell[data-host-kind='android'] .player-controls__play {
-    width: 46px;
-    height: 46px;
-  }
-
-  .app-shell[data-host-kind='android'] .player-bar__tools .player-quality-select {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-  }
-
-  .app-shell[data-host-kind='android'] .search-trigger {
-    min-height: 44px;
-  }
-}
-
-@media (orientation: landscape) and (min-width: 840px) and (max-width: 1199px) and (min-height: 600px) {
-  .app-shell[data-host-kind='android'] .player-bar__tools .player-quality-select {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    grid-template-columns: 1fr;
-    justify-items: center;
-    padding: 0;
-  }
-
-  .app-shell[data-host-kind='android'] .player-bar__tools .player-quality-select > span,
-  .app-shell[data-host-kind='android'] .player-bar__tools .player-quality-select > svg:last-child {
-    display: none;
   }
 }

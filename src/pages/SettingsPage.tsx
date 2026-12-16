@@ -84,7 +84,6 @@ import { hostCapabilities, supportsLyricsSurfaces } from '../application/host-ca
 import { useProviderSettings } from '../application/provider-settings';
 import { usePlayReportSetting } from '../application/play-report-setting';
 import { useStorageSettings } from '../application/storage-settings';
-import { isAndroidRuntime } from '../application/host-capabilities';
 import { usePlatformIntegration } from '../application/platform-integration';
 import { openProductLink } from '../application/external-links';
 import { buildMetadata, productMetadata, type ProductLink } from '../application/product-metadata';
@@ -405,22 +404,8 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
   const [interactionPending, setInteractionPending] = useState(false);
   const [interactionError, setInteractionError] = useState(false);
   const update = (patch: Partial<LyricSurfaceSettings>) => updateSurface(kind, patch);
-  // Android floating lyrics and system Fluid Cloud are separate capabilities.
-  const android = isAndroidRuntime();
-  const name = android
-    ? kind === 'desktop'
-      ? t('androidFloating')
-      : t('androidIsland')
-    : kind === 'desktop'
-      ? t('desktop')
-      : t('island');
-  const description = android
-    ? kind === 'desktop'
-      ? t('androidFloatingDescription')
-      : t('androidIslandDescription')
-    : kind === 'desktop'
-      ? t('desktopDescription')
-      : t('islandDescription');
+  const name = kind === 'desktop' ? t('desktop') : t('island');
+  const description = kind === 'desktop' ? t('desktopDescription') : t('islandDescription');
   const locked = settings.interaction === 'passive-locked';
   const changeInteraction = async (nextLocked: boolean) => {
     setInteractionPending(true);
@@ -433,45 +418,6 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
       setInteractionPending(false);
     }
   };
-  if (android && kind === 'island') {
-    const openLink = (link: ProductLink) => {
-      setInteractionError(false);
-      void openProductLink(link).catch(() => setInteractionError(true));
-    };
-    return (
-      <div className="settings-surface">
-        <div className="settings-surface__header">
-          <div>
-            <strong>{name}</strong>
-            <span>{supported ? t('androidIslandReadyDescription') : description}</span>
-          </div>
-          <Toggle
-            label={t('enable', { name })}
-            checked={supported && settings.enabled}
-            disabled={!supported}
-            onChange={(enabled) => update({ enabled })}
-          />
-        </div>
-        <div className="settings-about__links">
-          <button
-            type="button"
-            className="button button--quiet"
-            onClick={() => openLink('androidLyricsPlugins')}
-          >
-            {t('androidPluginGuide')} <ExternalLink size={13} />
-          </button>
-          <button
-            type="button"
-            className="button button--quiet"
-            onClick={() => openLink('androidLyricsContribution')}
-          >
-            {t('androidPluginContribute')} <ExternalLink size={13} />
-          </button>
-        </div>
-        {interactionError && <p role="alert">{t('androidLinkError')}</p>}
-      </div>
-    );
-  }
   const lineOptions: readonly SelectOption<LyricSurfaceSettings['lineMode']>[] = [
     { value: 'single', label: t('lineModeSingle') },
     { value: 'double', label: t('lineModeDouble') },
@@ -512,7 +458,7 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
           <LockKeyhole size={18} />
           <span>
             <strong>{t('lockedState', { name })}</strong>
-            <small>{t(android ? 'androidUnlockHint' : 'unlockHint')}</small>
+            <small>{t('unlockHint')}</small>
           </span>
           <button
             type="button"
@@ -539,19 +485,17 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
               />
             }
           />
-          {!android && (
-            <SettingRow
-              title={t('alwaysOnTop')}
-              description={t('alwaysOnTopDescription')}
-              control={
-                <Toggle
-                  checked={settings.alwaysOnTop}
-                  label={t('alwaysOnTop')}
-                  onChange={(alwaysOnTop) => update({ alwaysOnTop })}
-                />
-              }
-            />
-          )}
+          <SettingRow
+            title={t('alwaysOnTop')}
+            description={t('alwaysOnTopDescription')}
+            control={
+              <Toggle
+                checked={settings.alwaysOnTop}
+                label={t('alwaysOnTop')}
+                onChange={(alwaysOnTop) => update({ alwaysOnTop })}
+              />
+            }
+          />
           <SettingRow
             title={t('locked')}
             description={t('lockedDescription')}
@@ -569,19 +513,17 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
               {t('interactionError', { name })}
             </p>
           )}
-          {!android && (
-            <SettingRow
-              title={t('hideFullscreen')}
-              description={t('hideFullscreenDescription')}
-              control={
-                <Toggle
-                  checked={settings.hideInFullscreen}
-                  label={t('hideFullscreen')}
-                  onChange={(hideInFullscreen) => update({ hideInFullscreen })}
-                />
-              }
-            />
-          )}
+          <SettingRow
+            title={t('hideFullscreen')}
+            description={t('hideFullscreenDescription')}
+            control={
+              <Toggle
+                checked={settings.hideInFullscreen}
+                label={t('hideFullscreen')}
+                onChange={(hideInFullscreen) => update({ hideInFullscreen })}
+              />
+            }
+          />
           <SettingRow
             title={t('fontSize')}
             description={t('fontFamily')}
@@ -610,32 +552,30 @@ function SurfaceSettingsPanel({ kind, supported }: { kind: SurfaceKind; supporte
               />
             }
           />
-          {!android && (
-            <SettingRow
-              title={t('fontFamily')}
-              description={t('systemFont')}
-              control={
-                <div className="settings-inline-control">
-                  <Select
-                    value={settings.fontMode}
-                    options={fontOptions}
-                    onChange={(fontMode) => update({ fontMode })}
-                    ariaLabel={t('fontFamily')}
-                    icon={Type}
+          <SettingRow
+            title={t('fontFamily')}
+            description={t('systemFont')}
+            control={
+              <div className="settings-inline-control">
+                <Select
+                  value={settings.fontMode}
+                  options={fontOptions}
+                  onChange={(fontMode) => update({ fontMode })}
+                  ariaLabel={t('fontFamily')}
+                  icon={Type}
+                />
+                {settings.fontMode === 'custom' && (
+                  <input
+                    className="settings-text-input"
+                    value={settings.customFontFamily}
+                    placeholder={t('customFontPlaceholder')}
+                    aria-label={t('customFont')}
+                    onChange={(event) => update({ customFontFamily: event.target.value })}
                   />
-                  {settings.fontMode === 'custom' && (
-                    <input
-                      className="settings-text-input"
-                      value={settings.customFontFamily}
-                      placeholder={t('customFontPlaceholder')}
-                      aria-label={t('customFont')}
-                      onChange={(event) => update({ customFontFamily: event.target.value })}
-                    />
-                  )}
-                </div>
-              }
-            />
-          )}
+                )}
+              </div>
+            }
+          />
           <SettingRow
             title={t('alignment')}
             description={t('alignment')}
@@ -1164,7 +1104,6 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
   };
   const lockedSurfaceKinds = (['desktop', 'island'] as const).filter(
     (kind) =>
-      (!isAndroidRuntime() || kind === 'desktop') &&
       preferences.surfaces[kind].enabled &&
       preferences.surfaces[kind].interaction === 'passive-locked',
   );
@@ -1344,12 +1283,7 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
   const accountNeedsReauthentication =
     accountSnapshot.state === 'session-expired' ||
     accountSnapshot.state === 'reauthentication-required';
-  const android = isAndroidRuntime();
-  const rendererLabel = platform.diagnostics
-    ? platform.diagnostics.os === 'android'
-      ? t('about.androidWebView')
-      : 'Electron / Chromium'
-    : t('about.browserPreview');
+  const rendererLabel = platform.diagnostics ? 'Electron / Chromium' : t('about.browserPreview');
   const aboutLinks: Array<{ id: ProductLink; label: string }> = [
     { id: 'repository', label: t('about.repository') },
     { id: 'releases', label: t('about.releases') },
@@ -1876,24 +1810,9 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
             />
             <SurfaceSettingsPanel
               kind="island"
-              supported={host.lyricsSurfaces && (capabilities?.island ?? !android)}
+              supported={host.lyricsSurfaces && (capabilities?.island ?? true)}
             />
           </div>
-          {android && (
-            <SettingRow
-              title={t('surfaces.carBluetooth')}
-              description={t('surfaces.carBluetoothDescription')}
-              control={
-                <Toggle
-                  checked={preferences.lyrics.carBluetoothLyrics}
-                  label={t('surfaces.carBluetooth')}
-                  onChange={(carBluetoothLyrics) =>
-                    preferences.updateLyrics({ carBluetoothLyrics })
-                  }
-                />
-              }
-            />
-          )}
         </SettingsSection>
       )}
 
@@ -1904,30 +1823,28 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
             description={details('timerHint')}
             control={<SleepTimerControl />}
           />
-          {!android && (
-            <SettingRow
-              title={t('playback.audioOutput')}
-              description={
-                resolvedOutput
-                  ? `${t('playback.audioOutputDescription')} ${t('playback.resolvedOutput', {
-                      device: resolvedOutput.name,
-                      rate: resolvedOutput.sampleRate,
-                      channels: resolvedOutput.channels,
-                    })}`
-                  : t('playback.audioOutputDescription')
-              }
-              control={
-                <Select
-                  value={selectedOutput}
-                  options={outputOptions}
-                  onChange={(deviceId) => void provider.setOutputDevice(deviceId)}
-                  ariaLabel={t('playback.outputLabel')}
-                  icon={Headphones}
-                  disabled={!provider.available || provider.busy || provider.devices.length === 0}
-                />
-              }
-            />
-          )}
+          <SettingRow
+            title={t('playback.audioOutput')}
+            description={
+              resolvedOutput
+                ? `${t('playback.audioOutputDescription')} ${t('playback.resolvedOutput', {
+                    device: resolvedOutput.name,
+                    rate: resolvedOutput.sampleRate,
+                    channels: resolvedOutput.channels,
+                  })}`
+                : t('playback.audioOutputDescription')
+            }
+            control={
+              <Select
+                value={selectedOutput}
+                options={outputOptions}
+                onChange={(deviceId) => void provider.setOutputDevice(deviceId)}
+                ariaLabel={t('playback.outputLabel')}
+                icon={Headphones}
+                disabled={!provider.available || provider.busy || provider.devices.length === 0}
+              />
+            }
+          />
           <SettingRow
             {...shortcutRow('playback.quality')}
             description={t('playback.qualityDescription')}
@@ -1968,10 +1885,7 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
                   checked={playReport.status?.enabled ?? false}
                   label={t('playback.playReport')}
                   disabled={
-                    !provider.available ||
-                    provider.busy ||
-                    !playReport.status ||
-                    playReport.pending
+                    !provider.available || provider.busy || !playReport.status || playReport.pending
                   }
                   onChange={(enabled) => void playReport.configure(enabled)}
                 />

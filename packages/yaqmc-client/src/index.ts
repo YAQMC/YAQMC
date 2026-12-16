@@ -1,5 +1,4 @@
 export {
-  ANDROID_HOST_CAPABILITIES,
   DESKTOP_HOST_CAPABILITIES,
   FAKE_HOST_CAPABILITIES,
   defaultHostCapabilities,
@@ -27,11 +26,6 @@ export {
   type PlayerCommandAdapter,
 } from './player-command-adapter';
 export { createElectronBridge, type ElectronRendererApi } from './bridges/electron';
-export {
-  createAndroidBridge,
-  readCapacitorAndroidApi,
-  type AndroidRendererApi,
-} from './bridges/android';
 export { createFakeBridge, type FakeCatalog } from './bridges/fake';
 export {
   CHANNEL_ACCOUNT_CHANGED,

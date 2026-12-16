@@ -38,7 +38,6 @@ export interface LyricsSceneBindings {
   getPositionMs: () => number;
   seek: (positionMs: number) => void;
   selectLyricLine?: (index: number) => void;
-  suspendNativeLyrics?: boolean;
   beginScrub?: () => void;
   previewScrub?: (positionMs: number) => void;
   commitScrub?: (positionMs: number) => void;

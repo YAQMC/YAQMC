@@ -37,7 +37,6 @@ vi.mock('../application/yaqmc-runtime', () => ({
 
 vi.mock('../application/host-capabilities', () => ({
   hasHostCapability: (capability: string) => capability === 'plugins',
-  isAndroidRuntime: () => false,
 }));
 
 vi.mock('../application/plugin-runtime', () => ({

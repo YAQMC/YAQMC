@@ -27,16 +27,18 @@ const storageSettings = vi.hoisted(() => ({
   refresh: vi.fn(),
   clearCache: vi.fn(),
 }));
-const runtime = vi.hoisted(() => ({ android: false }));
+const runtime = vi.hoisted(() => ({ limited: false }));
 vi.mock('../application/storage-settings', () => ({ useStorageSettings: () => storageSettings }));
 
 vi.mock('../application/host-capabilities', () => {
-  const hostCapabilities = () => defaultHostCapabilities(runtime.android ? 'android' : 'electron');
+  const hostCapabilities = () => ({
+    ...defaultHostCapabilities('electron'),
+    fileExport: !runtime.limited,
+  });
   return {
     hostCapabilities,
     hasHostCapability: (capability: keyof HostCapabilities) =>
       Boolean(hostCapabilities()[capability]),
-    isAndroidRuntime: () => runtime.android,
     supportsLyricsSurfaces: () => hostCapabilities().lyricsSurfaces,
     supportsWindowControls: () => hostCapabilities().windowControls,
   };
@@ -191,7 +193,7 @@ function mockProfileInvoke(result: unknown) {
 
 describe('SettingsPage account section', () => {
   beforeEach(async () => {
-    runtime.android = false;
+    runtime.limited = false;
     Object.assign(storageSettings, { cache: null, loading: false, clearing: false, error: null });
     resetAccountRuntimeForTest();
     usePreferencesStore.setState({
@@ -210,20 +212,20 @@ describe('SettingsPage account section', () => {
     expect(screen.getByRole('slider', { name: i18n.t('settings:lyrics.timing') })).toHaveFocus();
   });
 
-  it.each(['android', 'electron'] as const)(
-    'renders a destination for every %s setting shortcut',
-    (host) => {
-      runtime.android = host === 'android';
+  it.each([false, true])(
+    'renders a destination for every setting shortcut with limited host support %s',
+    (limited) => {
+      runtime.limited = limited;
       renderSettings(accountProvider().value);
       const shortcuts = settingShortcuts(
         i18n.getFixedT(null, 'settings'),
         i18n.getFixedT(null, 'details'),
-        defaultHostCapabilities(host),
+        { ...defaultHostCapabilities('electron'), fileExport: !limited },
       );
       for (const { key, title } of shortcuts) {
         expect(document.getElementById(`setting-${key}`)).toHaveTextContent(title);
       }
-      if (host === 'android')
+      if (limited)
         expect(
           screen.queryByText(i18n.t('settings:diagnostics.exportBundle')),
         ).not.toBeInTheDocument();
@@ -248,35 +250,6 @@ describe('SettingsPage account section', () => {
       i18n.addResource('en-US', 'settings', 'diagnostics.openFolder', original);
       native.mockRestore();
     }
-  });
-
-  it('disables system Fluid Cloud on Android even with an old enabled island preference', async () => {
-    runtime.android = true;
-    usePreferencesStore.setState({
-      surfaces: {
-        ...defaultPreferences.surfaces,
-        desktop: {
-          ...defaultPreferences.surfaces.desktop,
-          enabled: true,
-          interaction: 'passive-locked',
-        },
-        island: { ...defaultPreferences.surfaces.island, enabled: true },
-      },
-    });
-    mockProfileInvoke(null);
-    renderSettings(accountProvider().value);
-    const island = screen.getByRole('switch', {
-      name: 'Enable System island / Fluid Cloud',
-    });
-    expect(island).toBeDisabled();
-    expect(island).not.toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Enable Floating lyrics' })).toBeChecked();
-    expect(
-      screen.getByText(/Touches pass through locked lyrics and the toolbar is hidden/),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Unlock' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Plugin development' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Contribute an adapter' })).toBeEnabled();
   });
 
   it('renders host cache files including component entries and calls host maintenance actions', async () => {

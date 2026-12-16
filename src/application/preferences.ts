@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
-import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import {
   DEFAULT_SHORTCUTS,
   DEFAULT_GLOBAL_SHORTCUTS,
@@ -36,9 +35,7 @@ import { logger } from './logger';
 import { applyScriptFonts, normalizeScriptFonts, type ScriptFonts } from './script-fonts';
 import { isNativeRuntime } from './native-player-runtime';
 import { getYaqmcClient } from './yaqmc-runtime';
-import { supportsLyricsSurfaces } from './host-capabilities';
-import { hasHostCapability, isAndroidRuntime } from './host-capabilities';
-import { setNativeCarBluetoothLyrics } from './native-lyrics-bridge';
+import { hasHostCapability, supportsLyricsSurfaces } from './host-capabilities';
 
 const PREFERENCES_CACHE_KEY = 'yaqmc.preferences.v2';
 const LEGACY_PREFERENCES_CACHE_KEY = 'music-client.preferences.v1';
@@ -899,10 +896,8 @@ export function applyAppearance(
 ): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  // Android starts in true grayscale; desktop keeps its tinted default. Chosen palettes win.
-  const neutral = appearance.palette === 'default' && isAndroidRuntime();
   root.dataset.theme = resolvedMode;
-  root.dataset.palette = neutral ? 'neutral' : appearance.palette;
+  root.dataset.palette = appearance.palette;
   root.dataset.material = appearance.material;
   root.dataset.background = appearance.backgroundMode;
   for (const [name, value] of Object.entries(
@@ -912,7 +907,6 @@ export function applyAppearance(
       secondary: appearance.secondaryColor,
       surfaceOpacity: appearance.surfaceOpacity,
       material: appearance.material,
-      neutral,
     }),
   )) {
     root.style.setProperty(name, value);
@@ -1071,13 +1065,6 @@ export function usePreferencesRuntime(reconcileSurfaces: boolean): ResolvedColor
   useEffect(() => applyAppearance(appearance, resolvedMode), [appearance, resolvedMode]);
 
   useEffect(() => {
-    if (!isAndroidRuntime()) return;
-    void SystemBars.setStyle({
-      style: resolvedMode === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
-    }).catch(() => logger.warn('android.system-bars', 'Could not update system bar appearance'));
-  }, [resolvedMode]);
-
-  useEffect(() => {
     if (
       !isNativeRuntime ||
       appearance.backgroundMode !== 'image' ||
@@ -1101,14 +1088,6 @@ export function usePreferencesRuntime(reconcileSurfaces: boolean): ResolvedColor
       active = false;
     };
   }, [appearance.backgroundImageReference, appearance.backgroundMode, setBackgroundImageState]);
-
-  const carBluetoothLyrics = usePreferencesStore((state) => state.lyrics.carBluetoothLyrics);
-  useEffect(() => {
-    if (!hydrated || !isAndroidRuntime()) return;
-    void setNativeCarBluetoothLyrics(carBluetoothLyrics).catch((error: unknown) => {
-      console.warn('Car Bluetooth lyric mode could not be applied', error);
-    });
-  }, [carBluetoothLyrics, hydrated]);
 
   useEffect(() => {
     if (!isNativeRuntime || !supportsLyricsSurfaces() || !reconcileSurfaces || !hydrated) return;

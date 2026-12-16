@@ -25,7 +25,6 @@ import {
 } from '../providers/music-provider';
 import { CHANNEL_ACCOUNT_CHANGED, CHANNEL_HOST_CORE_STATUS } from '@yaqmc/client';
 import { getHostBridge, getYaqmcClient } from './yaqmc-runtime';
-import { isAndroidRuntime } from './host-capabilities';
 
 export type AccountRuntimeError =
   | 'mobile-login-required'
@@ -76,8 +75,6 @@ export const FAVORITE_OUTCOME_UNKNOWN_MESSAGE =
   'The server could not confirm the library change. Refreshing Favorites.';
 const ACCOUNT_REVALIDATE_INTERVAL_MS = 5 * 60 * 1_000;
 const ACCOUNT_REVALIDATE_MIN_GAP_MS = 60 * 1_000;
-const SESSION_RESTORE_RETRY_MIN_GAP_MS = 5_000;
-const SESSION_RESTORE_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000] as const;
 
 export type PlaylistMutationOperation =
   'create' | 'rename' | 'add' | 'remove' | 'delete' | 'collect' | 'uncollect';
@@ -114,7 +111,6 @@ interface AccountStoreState {
   refreshAccount: (provider: AccountMusicProvider) => Promise<void>;
   startLogin: (provider: AccountMusicProvider, method: AccountLoginMethod) => Promise<void>;
   startQrLogin: (provider: AccountMusicProvider) => Promise<void>;
-  reopenLogin: (provider: AccountMusicProvider) => Promise<void>;
   heartbeatLogin: (provider: AccountMusicProvider) => Promise<void>;
   refreshQr: (provider: AccountMusicProvider) => Promise<void>;
   cancelLogin: (provider: AccountMusicProvider) => Promise<void>;
@@ -673,12 +669,6 @@ function reconcileOwnershipTimers(provider: AccountMusicProvider): void {
   const scope = ensureAccountScope(provider);
   const { dialogOpen, snapshot } = stateForAccountScope(scope);
   const timers = ownershipTimersForScope(scope);
-  // The native owner lease is process-scoped; renderer timers must not keep
-  // polling or heartbeating while the Activity/WebView is backgrounded.
-  if (isAndroidRuntime() && document.visibilityState === 'hidden') {
-    clearOwnershipTimersForScope(scope);
-    return;
-  }
   if (snapshot.state === 'restoring-session') {
     if (
       timers.snapshotTimer !== null &&
@@ -704,10 +694,9 @@ function reconcileOwnershipTimers(provider: AccountMusicProvider): void {
 
   const pollAfterMs = Math.min(2_000, Math.max(1_500, owner.pollAfterMs));
   const ownerKey = `${owner.attemptId}\u0000${owner.ownerLeaseId}`;
-  const rendererOwnsLease = !isAndroidRuntime();
   if (
     timers.snapshotTimer !== null &&
-    (rendererOwnsLease ? timers.heartbeatTimer !== null : timers.heartbeatTimer === null) &&
+    timers.heartbeatTimer !== null &&
     timers.ownerKey === ownerKey &&
     timers.pollAfterMs === pollAfterMs
   ) {
@@ -719,14 +708,12 @@ function reconcileOwnershipTimers(provider: AccountMusicProvider): void {
   timers.snapshotTimer = window.setInterval(() => {
     void refreshSnapshotForScope(provider);
   }, pollAfterMs);
-  if (rendererOwnsLease) {
-    timers.heartbeatTimer = window.setInterval(() => {
-      // The public action activates its scope; background timers must not.
-      if (isActiveAccountScope(accountScopeKey(provider))) {
-        void useAccountStore.getState().heartbeatLogin(provider);
-      }
-    }, 2_000);
-  }
+  timers.heartbeatTimer = window.setInterval(() => {
+    // The public action activates its scope; background timers must not.
+    if (isActiveAccountScope(accountScopeKey(provider))) {
+      void useAccountStore.getState().heartbeatLogin(provider);
+    }
+  }, 2_000);
 }
 
 function hydrateAuthenticatedFavoriteAuthority(provider: AccountMusicProvider): void {
@@ -818,14 +805,14 @@ async function cancelOwnedAttempt(
   }
 }
 
-function disposeOwnership(provider: AccountMusicProvider, cancelNative = true): void {
+function disposeOwnership(provider: AccountMusicProvider): void {
   const scope = accountScopeKey(provider);
   if (!accountProjections.has(scope)) return;
   const snapshot = stateForAccountScope(scope).snapshot;
   const id = ownedSnapshot(snapshot)?.attemptId ?? null;
   nextRequestGeneration(scope);
   clearOwnershipTimersForScope(scope);
-  if (id && cancelNative) {
+  if (id) {
     blockedAttempts.add(attemptKey(provider, id));
     void cancellationRequest(provider, id, undefined).catch(() => undefined);
   }
@@ -1365,19 +1352,6 @@ export const useAccountStore = create<AccountStoreState>((set, get) => ({
       true,
       (snapshot) => releaseUncommittedOwnership(provider, snapshot),
     );
-  },
-  reopenLogin: async (provider) => {
-    activateAccountScope(provider);
-    const { snapshot, busy } = get();
-    if (
-      busy ||
-      snapshot.state !== 'waiting-for-scan' ||
-      !snapshot.launchUrl ||
-      !provider.reopenLogin
-    )
-      return;
-    const attemptId = snapshot.attemptId;
-    await runSnapshotRequest(provider, (signal) => provider.reopenLogin!(attemptId, signal), true);
   },
   heartbeatLogin: async (provider) => {
     const scope = activateAccountScope(provider);
@@ -2362,104 +2336,38 @@ export function useAccountRuntime(provider: MusicProvider): void {
     });
     let lastRevalidationAt = Date.now();
     let revalidating = false;
-    let restoreRetryTimer: number | null = null;
-    let restoreRetryAttempt = 0;
     const refreshSnapshot = () => refreshSnapshotForScope(provider);
     const stopAccountChanged = getYaqmcClient().on(CHANNEL_ACCOUNT_CHANGED, () => {
       lastRevalidationAt = Date.now();
       void refreshSnapshot();
     });
-    let lastRestoreRetryAt = 0;
-    const isRetryableAndroidRestore = () => {
-      const snapshot = stateForAccountScope(scope).snapshot;
-      return (
-        isAndroidRuntime() &&
-        (snapshot.state === 'secure-store-unavailable' ||
-          (snapshot.state === 'network-error' && snapshot.attemptId === null))
-      );
-    };
-    const clearRestoreRetry = () => {
-      if (restoreRetryTimer !== null) window.clearTimeout(restoreRetryTimer);
-      restoreRetryTimer = null;
-    };
-    const scheduleRestoreRetry = (delayMs?: number) => {
-      if (
-        restoreRetryTimer !== null ||
-        document.visibilityState === 'hidden' ||
-        !isRetryableAndroidRestore()
-      ) {
-        return;
-      }
-      const retryDelay =
-        delayMs ??
-        SESSION_RESTORE_RETRY_DELAYS_MS[
-          Math.min(restoreRetryAttempt, SESSION_RESTORE_RETRY_DELAYS_MS.length - 1)
-        ] ??
-        SESSION_RESTORE_RETRY_MIN_GAP_MS;
-      restoreRetryTimer = window.setTimeout(
-        () => {
-          restoreRetryTimer = null;
-          revalidate();
-        },
-        Math.max(0, retryDelay),
-      );
-    };
     const revalidate = () => {
       const now = Date.now();
       const snapshot = stateForAccountScope(scope).snapshot;
-      const snapshotState = snapshot.state;
-      const retrySessionRestore = isRetryableAndroidRestore();
-      const restoreRetryGapMs = now - lastRestoreRetryAt;
       if (
         revalidating ||
         document.visibilityState === 'hidden' ||
-        (snapshotState !== 'authenticated' && !retrySessionRestore) ||
-        (!retrySessionRestore && now - lastRevalidationAt < ACCOUNT_REVALIDATE_MIN_GAP_MS)
+        snapshot.state !== 'authenticated' ||
+        now - lastRevalidationAt < ACCOUNT_REVALIDATE_MIN_GAP_MS
       ) {
         return;
       }
-      if (retrySessionRestore && restoreRetryGapMs < SESSION_RESTORE_RETRY_MIN_GAP_MS) {
-        scheduleRestoreRetry(SESSION_RESTORE_RETRY_MIN_GAP_MS - restoreRetryGapMs);
-        return;
-      }
-      clearRestoreRetry();
       revalidating = true;
       lastRevalidationAt = now;
-      if (retrySessionRestore) lastRestoreRetryAt = now;
       void refreshAccountForScope(provider).finally(() => {
         revalidating = false;
-        if (isRetryableAndroidRestore()) {
-          scheduleRestoreRetry();
-          restoreRetryAttempt += 1;
-        } else {
-          restoreRetryAttempt = 0;
-          clearRestoreRetry();
-        }
       });
     };
     const revalidateOnVisible = () => {
-      if (isAndroidRuntime() && document.visibilityState !== 'visible') {
-        clearOwnershipTimersForScope(scope);
-        clearRestoreRetry();
-        return;
-      }
-      // Reconcile the active attempt first. This prevents a stale renderer
-      // snapshot from restarting or overriding the native-owned task.
+      // Reconcile the active attempt first so a stale renderer snapshot cannot
+      // override the provider's current ownership state.
       void refreshSnapshotForScope(provider).finally(() => {
         reconcileOwnershipTimers(provider);
         revalidate();
       });
     };
-    const revalidateOnOnline = () => {
-      if (isRetryableAndroidRestore()) {
-        lastRestoreRetryAt = 0;
-        restoreRetryAttempt = 0;
-        clearRestoreRetry();
-      }
-      revalidate();
-    };
     window.addEventListener('focus', revalidate);
-    window.addEventListener('online', revalidateOnOnline);
+    window.addEventListener('online', revalidate);
     document.addEventListener('visibilitychange', revalidateOnVisible);
     const revalidationTimer = window.setInterval(revalidate, ACCOUNT_REVALIDATE_INTERVAL_MS);
     void refreshSnapshot().finally(revalidate);
@@ -2478,9 +2386,8 @@ export function useAccountRuntime(provider: MusicProvider): void {
       stopCoreStatus?.();
       stopAccountChanged();
       window.clearInterval(revalidationTimer);
-      clearRestoreRetry();
       window.removeEventListener('focus', revalidate);
-      window.removeEventListener('online', revalidateOnOnline);
+      window.removeEventListener('online', revalidate);
       document.removeEventListener('visibilitychange', revalidateOnVisible);
       unsubscribe();
       owners.delete(owner);
@@ -2491,8 +2398,7 @@ export function useAccountRuntime(provider: MusicProvider): void {
         if (owners.size === 0 && runtimeOwnersByScope.get(scope) === owners) {
           runtimeOwnersByScope.delete(scope);
           const currentProvider = runtimeProvidersByScope.get(scope);
-          // Android owns a bounded, process-scoped task. A renderer remount is not user cancellation.
-          if (currentProvider) disposeOwnership(currentProvider, !isAndroidRuntime());
+          if (currentProvider) disposeOwnership(currentProvider);
           controller.abort();
           if (runtimeAbortControllers.get(scope) === controller) {
             runtimeAbortControllers.delete(scope);

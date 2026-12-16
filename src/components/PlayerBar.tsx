@@ -37,7 +37,7 @@ import { PlaybackModeControl } from './PlaybackModeControl';
 import { useTranslation } from 'react-i18next';
 import { dispatchPluginUiAction } from '../application/plugin-runtime';
 import { usePluginUiSnapshot } from '../application/plugin-ui';
-import { isAndroidRuntime, supportsLyricsSurfaces } from '../application/host-capabilities';
+import { supportsLyricsSurfaces } from '../application/host-capabilities';
 import { isNativeRuntime } from '../application/native-player-runtime';
 import { usePreferencesStore } from '../application/preferences';
 import { useLyricsStore } from '../application/lyrics-store';
@@ -530,7 +530,7 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
           className="player-quality-select"
           disabled={!qualityAvailable}
         />
-        {!isAndroidRuntime() && supportsLyricsSurfaces() && (
+        {supportsLyricsSurfaces() && (
           <IconButton
             label={desktopEnabled ? t('disableDesktopLyrics') : t('enableDesktopLyrics')}
             size="small"

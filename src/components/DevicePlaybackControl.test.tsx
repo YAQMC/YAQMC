@@ -7,15 +7,14 @@ import { qqMusicProvider } from '../providers/qqmusic/qq-music-provider';
 import { allSongs } from '../providers/fake/fixtures';
 import i18n from '../i18n';
 import { DevicePlaybackControl } from './DevicePlaybackControl';
-import { ANDROID_MODAL_BACK_EVENT } from '../application/android-back-navigation';
 
 const api = vi.hoisted(() => ({ invoke: vi.fn(), sharing: vi.fn() }));
 vi.mock('../application/yaqmc-runtime', () => ({
+  getHostBridge: () => ({ kind: 'fake' }),
   getYaqmcClient: () => ({
     invoke: (method: string, params: unknown) =>
       method.endsWith('_sharing') ? api.sharing(method, params) : api.invoke(method, params),
   }),
-  getHostBridge: () => ({ kind: 'android' }),
 }));
 vi.mock('../application/native-player-runtime', () => ({ isNativeRuntime: true }));
 
@@ -139,20 +138,6 @@ describe('remote playback control', () => {
       'Only an official preview is available here. No listening report was sent.',
     );
     expect(screen.queryByText(/listening report request returned/)).not.toBeInTheDocument();
-  });
-  it('consumes Android Back while the preview dialog is open', async () => {
-    render(view());
-    await open();
-    const event = new Event(ANDROID_MODAL_BACK_EVENT, { cancelable: true });
-    act(() => {
-      window.dispatchEvent(event);
-    });
-    expect(event.defaultPrevented).toBe(true);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const next = new Event(ANDROID_MODAL_BACK_EVENT, { cancelable: true });
-    window.dispatchEvent(next);
-    expect(next.defaultPrevented).toBe(false);
-    expect(api.invoke).toHaveBeenCalledTimes(1);
   });
   it('reads a profile-scoped preview without writing until explicit confirmation', async () => {
     signedIn('work');

@@ -37,10 +37,10 @@ const plugin = (source: string) => ({ id: 'p', source }) as PluginRecord;
 describe('plugin store selection rules', () => {
   it('preselects only unambiguous, platform-appropriate packages', () => {
     const single = asset(1, 'music.yaqmc-plugin');
-    expect(defaultStoreAsset([single], 'android')).toBe(single);
-    expect(defaultStoreAsset([asset(2, 'music-windows.yaqmc-plugin')], 'android')).toBeNull();
-    const both = [asset(3, 'music-android.yaqmc-plugin'), asset(4, 'music-linux.yaqmc-plugin')];
-    expect(defaultStoreAsset(both, 'android')?.id).toBe(3);
+    expect(defaultStoreAsset([single], 'windows')).toBe(single);
+    expect(defaultStoreAsset([asset(2, 'music-windows.yaqmc-plugin')], 'linux')).toBeNull();
+    const both = [asset(3, 'music-linux.yaqmc-plugin'), asset(4, 'music-macos.yaqmc-plugin')];
+    expect(defaultStoreAsset(both, 'linux')?.id).toBe(3);
     expect(defaultStoreAsset(both, 'windows')).toBeNull();
     expect(defaultStoreAsset(both, null)).toBeNull();
     // Two packages for different plugins never auto-select the first one.
@@ -98,8 +98,8 @@ describe('plugin store selection rules', () => {
   });
 
   it('identifies the host platform for asset hints', () => {
-    expect(currentStorePlatform('android', 'Linux; Android')).toBe('android');
-    expect(currentStorePlatform('electron', 'Windows NT 10.0')).toBe('windows');
-    expect(currentStorePlatform('electron', 'X11; Linux x86_64')).toBe('linux');
+    expect(currentStorePlatform('Windows NT 10.0')).toBe('windows');
+    expect(currentStorePlatform('X11; Linux x86_64')).toBe('linux');
+    expect(currentStorePlatform('Macintosh; Intel Mac OS X 14_0')).toBe('macos');
   });
 });

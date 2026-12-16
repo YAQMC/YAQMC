@@ -1,13 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const testRuntime = vi.hoisted(() => ({ android: false }));
 const invoke = vi.hoisted(() => vi.fn());
 
 vi.mock('./native-player-runtime', () => ({ isNativeRuntime: true }));
-vi.mock('./host-capabilities', () => ({
-  isAndroidRuntime: () => testRuntime.android,
-}));
 vi.mock('./yaqmc-runtime', () => ({
   getYaqmcClient: () => ({ invoke }),
 }));
@@ -42,7 +38,6 @@ function response(method: string, params?: { providerId?: string; profileId?: st
 
 describe('useProviderSettings', () => {
   beforeEach(() => {
-    testRuntime.android = false;
     invoke.mockReset();
     invoke.mockImplementation(
       async (method: string, params?: { providerId?: string; profileId?: string }) =>
@@ -76,13 +71,15 @@ describe('useProviderSettings', () => {
     expect(invoke).not.toHaveBeenCalledWith('qqmusic_status');
   });
 
-  it('does not delegate app cache management to the active provider', async () => {
-    testRuntime.android = true;
+  it('reports the active provider status', async () => {
     const hook = renderHook(() => useProviderSettings('provider.android', 'default'));
     await waitFor(() => expect(hook.result.current.status?.providerId).toBe('provider.android'));
     expect(hook.result.current.error).toBeNull();
-    expect(invoke).not.toHaveBeenCalledWith('provider_cache_stats', expect.anything());
-    expect(invoke).not.toHaveBeenCalledWith('audio_output_devices');
+    expect(invoke).toHaveBeenCalledWith('provider_status', {
+      providerId: 'provider.android',
+      profileId: 'default',
+    });
+    expect(invoke).toHaveBeenCalledWith('audio_output_devices');
   });
 
   it('binds all provider settings requests to an alternate profile', async () => {

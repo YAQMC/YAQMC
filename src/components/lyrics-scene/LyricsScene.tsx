@@ -41,7 +41,6 @@ import { useLyricsTransportDefinition } from '../../application/use-lyrics-trans
 import type { LyricsTransportSurface } from '../../application/lyrics-transport';
 import { widgetBoxStyle } from '../../application/lyrics-scene-geometry';
 import { sceneForOrientation } from '../../application/lyrics-scene-layout';
-import { isAndroidRuntime } from '../../application/host-capabilities';
 import { usePlayerStore } from '../../application/player-store';
 import { coverInk } from './coverInk';
 import { LyricsTransportControls } from '../LyricsTransportControls';
@@ -229,7 +228,7 @@ export function LyricsScene({
     [editor, preset, portrait],
   );
   const customLayout = portrait && Boolean(preset.portraitScene);
-  const adaptivePortrait = portrait && !isAndroidRuntime() && !compact;
+  const adaptivePortrait = portrait && !compact;
   const compactLayout = compact && !customLayout;
   // The editor and desktop retain preset geometry. A compact runtime reuses the
   // same widgets in normal grid flow, so metadata cannot cover the transport.
@@ -791,7 +790,6 @@ export function LyricsScene({
             getPositionMs={bindings.getPositionMs}
             seek={bindings.seek}
             selectLyricLine={editor ? undefined : bindings.selectLyricLine}
-            suspendNative={bindings.suspendNativeLyrics}
             translation={bindings.translation}
             romanization={bindings.romanization}
             wordEffect={bindings.wordEffect}
@@ -804,13 +802,6 @@ export function LyricsScene({
             allowSeek={!editor}
             onFollowStateChange={onFollowStateChange}
             layoutKey={layoutKey}
-            styleKey={[
-              style['--lyrics-foreground'],
-              style['--lyrics-font-scale'],
-              style['--lyrics-font-size'],
-              style['--lyrics-line-height'],
-              style['--lyrics-font-weight'],
-            ].join('|')}
           />
         </SceneWidget>
       )}

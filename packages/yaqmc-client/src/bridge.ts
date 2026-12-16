@@ -1,7 +1,7 @@
 import type { ChannelName, ChannelPayload } from './protocol/events';
 import type { MethodName, MethodParams, MethodResult } from './protocol/methods';
 
-export type HostKind = 'electron' | 'android' | 'fake';
+export type HostKind = 'electron' | 'fake';
 
 /** Host-owned features. A renderer must use these gates instead of inferring
  * desktop support from the fact that a native bridge exists. */
@@ -29,19 +29,6 @@ export const DESKTOP_HOST_CAPABILITIES: Readonly<HostCapabilities> = {
   updateMode: 'install',
 };
 
-export const ANDROID_HOST_CAPABILITIES: Readonly<HostCapabilities> = {
-  windowControls: false,
-  // Native overlay windows: floating lyrics and an app-drawn island-style pill.
-  lyricsSurfaces: true,
-  plugins: false,
-  localApi: false,
-  fileExport: false,
-  fileImport: true,
-  nativeShare: true,
-  deepLinks: true,
-  updateMode: 'notify',
-};
-
 export const FAKE_HOST_CAPABILITIES: Readonly<HostCapabilities> = {
   windowControls: false,
   lyricsSurfaces: true,
@@ -58,8 +45,6 @@ export function defaultHostCapabilities(kind: HostKind): Readonly<HostCapabiliti
   switch (kind) {
     case 'electron':
       return DESKTOP_HOST_CAPABILITIES;
-    case 'android':
-      return ANDROID_HOST_CAPABILITIES;
     case 'fake':
       return FAKE_HOST_CAPABILITIES;
   }
@@ -120,7 +105,6 @@ export interface HostBridge {
   readonly kind: HostKind;
   readonly windowRole: WindowRole;
   readonly capabilities?: HostCapabilities;
-  /** Android bridges intentionally omit this at runtime. */
   readonly window?: HostWindowBridge;
   readonly shell: HostShellBridge;
   readonly clipboard?: HostClipboardBridge;

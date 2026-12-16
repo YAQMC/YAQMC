@@ -4,7 +4,6 @@ import {
   type AudioQualityPreference,
   type CatalogProviderCapabilities,
 } from '../domain/music';
-import { isAndroidRuntime } from './host-capabilities';
 import { isNativeRuntime } from './native-player-runtime';
 import { getYaqmcClient } from './yaqmc-runtime';
 
@@ -75,7 +74,7 @@ export function useProviderSettings(providerId: string, profileId = DEFAULT_PROF
     const client = getYaqmcClient();
     const [statusResult, devicesResult] = await Promise.allSettled([
       client.invoke('provider_status', { providerId, profileId }),
-      isAndroidRuntime() ? Promise.resolve([]) : client.invoke('audio_output_devices'),
+      client.invoke('audio_output_devices'),
     ]);
     if (generation !== refreshGenerationRef.current) return;
     if (statusResult.status === 'fulfilled') {

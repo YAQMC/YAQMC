@@ -306,14 +306,14 @@
 
 @media (min-width: 900px) {
   /* “为你推荐”首排: 一整排 spotlight 海报卡, 和手机端/官方客户端一致地铺满一行. */
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero {
+  .app-shell .home-page .media-grid--hero {
     display: flex;
     flex-wrap: nowrap;
     align-items: stretch;
     gap: clamp(14px, 1.4vw, 22px);
   }
 
-  .app-shell:not([data-host-kind='android']) .home-page .media-grid--hero > .media-card {
+  .app-shell .home-page .media-grid--hero > .media-card {
     flex: 1 1 0;
     min-width: 0;
   }
@@ -778,25 +778,6 @@
     min-height: 96px;
     padding: 16px;
   }
-}
-
-.app-shell[data-host-kind='android'] .settings-page {
-  display: flex;
-  flex-direction: column;
-  gap: 34px;
-}
-
-.app-shell[data-host-kind='android'] .settings-page > .page-heading {
-  order: -2;
-  margin-bottom: 0;
-}
-
-.app-shell[data-host-kind='android'] .settings-page > .settings-section {
-  margin-top: 0;
-}
-
-.app-shell[data-host-kind='android'] .settings-page > .settings-section--account {
-  order: -1;
 }
 
 .page-heading {
@@ -4009,17 +3990,6 @@ button.official-statistics-card:focus-visible {
 
   .app-shell .home-page .media-grid--hero {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (orientation: landscape) and (min-width: 840px) and (max-width: 1199px) and (min-height: 600px) {
-  .app-shell[data-host-kind='android'] .page {
-    max-width: none;
-    padding: 24px 30px 52px;
-  }
-
-  .app-shell[data-host-kind='android'] .content-section {
-    margin-top: 30px;
   }
 }
 

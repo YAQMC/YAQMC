@@ -38,7 +38,7 @@ import { FavoriteButton } from './FavoriteButton';
 import { SongActionsMenu } from './SongActionsMenu';
 import { useTranslation } from 'react-i18next';
 import { usePreferencesStore } from '../application/preferences';
-import { isAndroidRuntime, supportsWindowControls } from '../application/host-capabilities';
+import { supportsWindowControls } from '../application/host-capabilities';
 import { useCompactPlayerLayout } from '../application/use-compact-player-layout';
 import { useLyricsTransportDefinition } from '../application/use-lyrics-transport';
 import { BUILTIN_TRANSPORT_WINDOW_ID } from '../application/lyrics-transport';
@@ -196,10 +196,8 @@ function LyricsPanelStage({
   const wordEffect = usePreferencesStore((state) => state.lyrics.wordEffect);
   const fontWeight = usePreferencesStore((state) => state.lyrics.fontWeight);
   const amll = usePreferencesStore((state) => state.amll);
-  // DOM blur/scale are costly on phone WebViews; the Android native renderer honours the settings.
   const webCompactAmll = useMemo(
-    () =>
-      compact && !isAndroidRuntime() ? { ...amll, enableBlur: false, enableScale: false } : amll,
+    () => (compact ? { ...amll, enableBlur: false, enableScale: false } : amll),
     [amll, compact],
   );
   const presentationOffsetMs = usePreferencesStore((state) => state.lyrics.timingOffsetMs);
@@ -442,7 +440,6 @@ function LyricsPanelStage({
           : 'ready';
 
   const bindings: LyricsSceneBindings = {
-    suspendNativeLyrics: excerpt?.songId === currentTrackId,
     selectLyricLine: (index) => {
       if (currentTrackId) setExcerpt({ songId: currentTrackId, index });
     },

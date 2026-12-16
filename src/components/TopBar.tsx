@@ -44,11 +44,10 @@ export function TopBar({
   const [maximized, setMaximized] = useState(false);
   const windowHost = () => getYaqmcClient().host.window;
   const bridge = getYaqmcClient().bridge;
-  const android = bridge?.kind === 'android';
   // Electron windows have no OS title bar (frameless, or hidden-inset on macOS), so the top bar
   // is the drag handle even when the native traffic lights replace YAQMC's window controls.
   const electron = bridge?.kind === 'electron';
-  const windowControls = bridge?.capabilities?.windowControls ?? (isNativeRuntime && !android);
+  const windowControls = bridge?.capabilities?.windowControls ?? isNativeRuntime;
 
   const minimize = () => void windowHost()?.minimize();
   const toggleMaximize = () => {
@@ -85,7 +84,7 @@ export function TopBar({
         >
           <Search size={15} />
           <span>{t('searchShortcut')}</span>
-          {!android && <kbd aria-hidden="true">Ctrl K</kbd>}
+          <kbd aria-hidden="true">Ctrl K</kbd>
         </button>
         <IconButton
           label={theme === 'dark' ? t('useLightTheme') : t('useDarkTheme')}

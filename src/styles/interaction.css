@@ -23,7 +23,7 @@
 :is(
   .sidebar__item,
   .sidebar__profile,
-  .android-bottom-nav__item,
+  .compact-bottom-nav__item,
   .search-trigger,
   .tabs__tab,
   .player-controls__play,
@@ -45,7 +45,7 @@
 :is(
     .sidebar__item,
     .sidebar__profile,
-    .android-bottom-nav__item,
+    .compact-bottom-nav__item,
     .search-trigger,
     .tabs__tab,
     .media-library-card,
@@ -73,11 +73,11 @@
   animation: nav-indicator-in var(--motion-slow) var(--ease-emphasized);
 }
 
-.android-bottom-nav__item {
+.compact-bottom-nav__item {
   transition-duration: var(--motion-base);
 }
 
-.android-bottom-nav__item[data-active] svg {
+.compact-bottom-nav__item[data-active] svg {
   animation: nav-icon-pop var(--motion-slow) var(--ease-spring);
 }
 

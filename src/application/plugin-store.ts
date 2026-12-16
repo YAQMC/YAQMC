@@ -6,7 +6,7 @@ import type {
 } from '@yaqmc/client';
 import type { PluginRecord } from './plugin-runtime';
 
-export type StorePlatform = 'android' | 'windows' | 'linux' | 'macos';
+export type StorePlatform = 'windows' | 'linux' | 'macos';
 
 export const STORE_CATEGORIES: readonly PluginStoreCategory[] = [
   'all',
@@ -27,7 +27,6 @@ export function storeCategories(topics: readonly string[]): Exclude<PluginStoreC
 }
 
 const PLATFORM_TOKENS: Record<StorePlatform, readonly string[]> = {
-  android: ['android'],
   windows: ['windows', 'win64', 'win32'],
   linux: ['linux'],
   macos: ['macos', 'darwin', 'osx'],
@@ -159,10 +158,8 @@ export function parseStoreError(error: unknown): StoreError {
 }
 
 export function currentStorePlatform(
-  hostKind: string,
   userAgent = globalThis.navigator?.userAgent ?? '',
 ): StorePlatform | null {
-  if (hostKind === 'android') return 'android';
   if (/Windows/i.test(userAgent)) return 'windows';
   if (/Mac OS X|Macintosh/i.test(userAgent)) return 'macos';
   if (/Linux/i.test(userAgent)) return 'linux';

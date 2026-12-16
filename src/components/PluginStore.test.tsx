@@ -15,7 +15,7 @@ const plugins = vi.hoisted(() => ({
 }));
 
 vi.mock('../application/yaqmc-runtime', () => ({
-  getHostBridge: () => ({ kind: 'android' }),
+  getHostBridge: () => ({ kind: 'fake' }),
   getYaqmcClient: () => ({ plugins, on: vi.fn(() => () => undefined) }),
 }));
 vi.mock('../application/host-capabilities', () => ({

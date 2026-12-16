@@ -56,17 +56,6 @@ function releasePublicAssetsPlugin(command: string): Plugin {
 }
 
 export default defineConfig(({ command }) => ({
-  resolve: {
-    alias:
-      process.env.YAQMC_TARGET_PLATFORM === 'android'
-        ? [
-            {
-              find: /^\.\/(?:application\/)?android-app$/,
-              replacement: path.join(repositoryRoot, 'src/application/android-app.native.ts'),
-            },
-          ]
-        : undefined,
-  },
   plugins: [developmentEntryPlugin(command), releasePublicAssetsPlugin(command), react()],
   publicDir: command === 'serve' ? 'public' : false,
   // Serve from `/` in development; package relative assets for the app:// protocol.
@@ -76,9 +65,6 @@ export default defineConfig(({ command }) => ({
     __YAQMC_RELEASE_CHANNEL__: JSON.stringify(process.env.YAQMC_RELEASE_CHANNEL ?? 'development'),
     __YAQMC_BUILD_TYPE__: JSON.stringify(command === 'serve' ? 'development' : 'release'),
     __YAQMC_QA_BUILD__: JSON.stringify(command === 'serve' || process.env.YAQMC_QA_BUILD === '1'),
-    __YAQMC_TARGET_PLATFORM__: JSON.stringify(
-      process.env.YAQMC_TARGET_PLATFORM === 'android' ? 'android' : 'desktop',
-    ),
   },
   clearScreen: false,
   server: {
@@ -86,11 +72,8 @@ export default defineConfig(({ command }) => ({
     port: 1420,
     strictPort: true,
     watch: {
-      // Native build outputs can be locked while Cargo/Gradle replaces them on Windows.
-      ignored: [
-        /(?:^|[/\\])(?:target|\.gradle)(?:[/\\]|$)/,
-        /[/\\]apps[/\\]android[/\\]android[/\\](?:app[/\\])?build(?:[/\\]|$)/,
-      ],
+      // Native build outputs can be locked while Cargo replaces them on Windows.
+      ignored: [/(?:^|[/\\])(?:target|\.gradle)(?:[/\\]|$)/],
     },
   },
   test: {

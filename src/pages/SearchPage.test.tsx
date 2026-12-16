@@ -17,11 +17,13 @@ import { FakeMusicProvider } from '../providers/fake/fake-music-provider';
 import { allSongs, homeFeed } from '../providers/fake/fixtures';
 import { SearchPage } from './SearchPage';
 
-const hostRuntime = vi.hoisted(() => ({ android: false }));
+const hostRuntime = vi.hoisted(() => ({ limited: false }));
 
 vi.mock('../application/host-capabilities', () => ({
-  isAndroidRuntime: () => hostRuntime.android,
-  hostCapabilities: () => defaultHostCapabilities(hostRuntime.android ? 'android' : 'electron'),
+  hostCapabilities: () => ({
+    ...defaultHostCapabilities('electron'),
+    fileExport: !hostRuntime.limited,
+  }),
 }));
 
 function pagedSong(index: number): Song {
@@ -113,7 +115,7 @@ describe('SearchPage', () => {
   const intersectionCallbacks: IntersectionObserverCallback[] = [];
 
   beforeEach(() => {
-    hostRuntime.android = false;
+    hostRuntime.limited = false;
     usePlayerStore.setState(initialPlayerState);
     intersectionCallbacks.length = 0;
     vi.stubGlobal(
@@ -157,8 +159,8 @@ describe('SearchPage', () => {
     }
   });
 
-  it.each(['android', 'electron'] as const)('respects file export capability on %s', (host) => {
-    hostRuntime.android = host === 'android';
+  it('respects file export capability', () => {
+    hostRuntime.limited = true;
     const provider = new FakeMusicProvider();
     const navigate = vi.fn();
     const title = i18n.t('settings:diagnostics.exportBundle');
@@ -167,16 +169,24 @@ describe('SearchPage', () => {
         <SearchPage initialQuery={`/${title}`} onNavigate={navigate} />
       </ProviderContext.Provider>,
     );
-    if (host === 'android') {
-      expect(screen.queryByRole('button', { name: title })).not.toBeInTheDocument();
-      expect(screen.getByText(i18n.t('details:empty'))).toBeVisible();
-    } else {
-      fireEvent.click(screen.getByRole('button', { name: title }));
-      expect(navigate).toHaveBeenCalledWith({
-        page: 'settings',
-        setting: 'diagnostics.exportBundle',
-      });
-    }
+    expect(screen.queryByRole('button', { name: title })).not.toBeInTheDocument();
+    expect(screen.getByText(i18n.t('details:empty'))).toBeVisible();
+  });
+
+  it('routes file export shortcuts when the host supports export', () => {
+    const provider = new FakeMusicProvider();
+    const navigate = vi.fn();
+    const title = i18n.t('settings:diagnostics.exportBundle');
+    render(
+      <ProviderContext.Provider value={provider}>
+        <SearchPage initialQuery={`/${title}`} onNavigate={navigate} />
+      </ProviderContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: title }));
+    expect(navigate).toHaveBeenCalledWith({
+      page: 'settings',
+      setting: 'diagnostics.exportBundle',
+    });
   });
 
   it('finds a setting without sending command text to a music provider', async () => {
@@ -193,8 +203,7 @@ describe('SearchPage', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
-  it('buffers Android IME composition and lets the keyboard search action submit once', async () => {
-    hostRuntime.android = true;
+  it('buffers IME composition and lets the keyboard search action submit once', async () => {
     const provider = new FakeMusicProvider();
     vi.spyOn(provider, 'search').mockImplementation(async (query) => resultFor(query));
     render(
