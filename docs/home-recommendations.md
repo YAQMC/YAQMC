@@ -114,14 +114,22 @@ credentials, cursors, and raw response shapes do not cross into React or Electro
 The home feed is cached for 15 minutes under `qqmusic:home:v17:guest` for guests or an account-scoped opaque key for an
 authenticated session. Account cache keys contain no QQ identifier and are cleared on account revalidation or
 sign-out, so one account's personalized feed cannot be served to another account. The home build is serialized under
-an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`). On startup the
-frontend loads the applicable cached feed first for a fast first paint, then issues one forced refresh
-(`qqmusic_home` with `refresh=true`).
+an async mutex so concurrent first loads cannot trip QQ Music rate limiting (`req_code 700000`); inside a build the
+independent sections run in up to three concurrent streams and entry-card previews run two at a time, cutting
+cold-start and manual-refresh latency while bounding instantaneous request concurrency.
 
-The renderer keys that refresh on the account's _content_ — signed-in state, masked identity, nickname, membership —
+On startup the provider waits for the account session restore to settle (sharing one restore with Core's startup
+task) before choosing the cache key by the real session, so it no longer builds a guest feed first and rebuilds the
+authenticated one afterwards. The renderer issues a single `getHome(false)` for the first paint, served from cache
+or built once as needed, and no longer fires a forced refresh immediately after the first paint lands. Intermediate
+restore states and the restore result do not trigger a second build.
+
+The renderer keys refreshes on the account's _content_ — signed-in state, masked identity, nickname, membership —
 and never on the snapshot `revision`, which is a monotonic publish counter that a heartbeat or the five-minute
 credential revalidation also increments; keying on it rebuilt the whole feed every few minutes. Rebuilds are also
-coalesced: only one forced refresh runs at a time, and a request that arrives meanwhile is queued once. The periodic
-refresh every 15 minutes is skipped while the window is hidden and caught up when it becomes visible again (only if
-the feed really is older than 15 minutes), so switching windows does not rebuild the page. The hero heading also
-carries a manual refresh chip that runs the same coalesced refresh and spins while it is in flight.
+coalesced: the renderer runs only one forced refresh at a time and queues an overlapping request once; on the
+provider side, a forced refresh that waited on the build lock while another build completed reuses that freshly
+written cache. The periodic refresh every 15 minutes is skipped while the window is hidden and caught up when it
+becomes visible again (only if the feed really is older than 15 minutes), so switching windows does not rebuild the
+page. The hero heading also carries a manual refresh chip that runs the same coalesced refresh and spins while it is
+in flight.
