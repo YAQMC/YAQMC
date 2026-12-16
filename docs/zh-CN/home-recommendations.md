@@ -76,8 +76,8 @@ hero 卡片对齐官方客户端而不是直接印 feed 文案：`.media-card--s
 | 根据你的收听 | 手机端 feed `music.recommend.RecommendFeed/get_recommend_feed`，shelf `207` 及其 `extra_info.moduleID`（36 首，标题由服务端下发） | 同一匿名公共池                                   |
 | 官方入口卡   | 手机端 feed `music.recommend.RecommendFeed/get_recommend_feed`，shelf `301` 的 `type=500` 歌单卡（`type=900` 游戏/活动位丢弃）    | 同一匿名公共池                                   |
 
-feed 可能返回一页没有任何歌单卡片的内容；加载器会继续翻页，并且若个性化 feed 没有结果，则回退到通用歌单
-读取，保证区段永不为空。
+feed 可能返回一页没有任何歌单卡片的内容；加载器会继续翻页，并在个性化结果不足 12 张时用通用歌单补齐，
+保证推荐歌单区保持两行。
 
 ## 连续推荐
 
@@ -95,7 +95,7 @@ QQ 推荐分页只通过固定版本的 `qm-api-rs` 类型化接口进入 YAQMC�
 
 ## 缓存与刷新
 
-首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v16:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
+首页 feed 缓存 15 分钟：访客使用 `qqmusic:home:v17:guest`，已登录会话使用按账号隔离的不透明 key。账号缓存
 key 不包含 QQ 标识，并在账号重新校验或退出时清除，因此不会把一个账号的个性化首页提供给另一个账号。
 首页构建在异步互斥锁下串行执行，避免并发首次加载触发 QQ 音乐限流（`req_code 700000`）。启动时前端先读取
 适用于当前会话的缓存以便快速首屏，然后主动发一次强制刷新（`qqmusic_home` 带 `refresh=true`）。

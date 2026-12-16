@@ -100,7 +100,7 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
-const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v16:guest";
+const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v17:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
 /// 首页 web feed 里“推荐歌单”所在的 shelf id.
@@ -151,7 +151,7 @@ fn home_cache_location(session: Option<&SessionRecord>) -> (String, &'static str
     match session {
         Some(session) => (
             format!(
-                "qqmusic:account:{}:home-v16",
+                "qqmusic:account:{}:home-v17",
                 session.account_cache_scope.as_str()
             ),
             cache::ACCOUNT_CACHE_KIND,
@@ -2544,17 +2544,10 @@ impl QQMusicClient {
                     break;
                 }
             };
-            tracing::debug!(
-                target: "qqmusic",
-                page,
-                shelves = shelves.len(),
-                collected = playlists.len(),
-                "recommend.songlists feed page scanned"
-            );
             if shelves.is_empty() {
                 break;
             }
-            let mut fresh = false;
+            let before_playlists = playlists.len();
             for shelf in &shelves {
                 if let Some(shelf_id) = shelf.id.map(|id| id.to_string()) {
                     if !v_cache.contains(&shelf_id) {
@@ -2585,22 +2578,27 @@ impl QQMusicClient {
                             continue;
                         }
                         playlists.push(playlist);
-                        fresh = true;
                         if playlists.len() as u32 >= limit {
                             return Ok(playlists);
                         }
                     }
                 }
             }
+            tracing::debug!(
+                target: "qqmusic",
+                page,
+                shelves = shelves.len(),
+                added = playlists.len().saturating_sub(before_playlists),
+                collected = playlists.len(),
+                "recommend.songlists feed page scanned"
+            );
             let before = seen_shelves;
             seen_shelves = seen_shelves.saturating_add(shelves.len() as u32);
             if seen_shelves == before {
                 break;
             }
-            // 这一页没有任何新的推荐歌单时, 继续翻页只会拿到重复的 shelf.
-            if !fresh {
-                break;
-            }
+            // 服务端偶尔会在中间页只返回 201/202 等账号楼层而漏掉 203 推荐歌单;
+            // 单页没有新歌单并不表示后续页也是空的, 继续翻到页数上限或拿满为止.
         }
         if playlists.is_empty() {
             tracing::info!(
@@ -2609,6 +2607,34 @@ impl QQMusicClient {
                 "personalized songlists empty; falling back to general recommendations"
             );
             return self.general_songlists(limit).await;
+        }
+        if playlists.len() < limit as usize {
+            tracing::info!(
+                target: "qqmusic",
+                personalized = playlists.len(),
+                limit,
+                "personalized songlist feed incomplete; filling from general recommendations"
+            );
+            match self.general_songlists(limit).await {
+                Ok(rows) => {
+                    for playlist in rows {
+                        if playlists.len() >= limit as usize {
+                            break;
+                        }
+                        if seen_playlist_ids.insert(playlist.id.clone()) {
+                            playlists.push(playlist);
+                        }
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        target: "qqmusic",
+                        %error,
+                        collected = playlists.len(),
+                        "general songlist fallback failed; keeping partial personalized songlists"
+                    );
+                }
+            }
         }
         Ok(playlists)
     }

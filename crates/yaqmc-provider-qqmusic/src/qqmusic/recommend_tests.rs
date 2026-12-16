@@ -143,34 +143,31 @@ fn session() -> QQSession {
 async fn recommended_songlists_ignore_account_owned_shelves() {
     // 真实页序: 201 为你打造(功能入口) -> 202 最近常听(账号自己的歌单) ->
     // 204 更多为你推荐(入口卡) -> 203 推荐歌单.
-    let (client, transport) = fixture(vec![
-        page(vec![
-            shelf(
-                201,
-                playlists(&[("5505165762", "每日30首"), ("7437394226", "新歌推荐")]),
-            ),
-            shelf(
-                202,
-                playlists(&[
-                    ("9785237382", "baka"),
-                    ("9785237525", "besong"),
-                    ("9391634211", "纯音乐"),
-                ]),
-            ),
-            shelf(204, vec![card("", -1, "更多为你推荐")]),
-            shelf(
-                203,
-                playlists(&[
-                    ("7541483289", "学生时代，你是否有很多遗憾"),
-                    ("7662289690", "欧美小清新，藏不住的轻松快乐"),
-                ]),
-            ),
-        ]),
-        page(Vec::new()),
-    ]);
+    let (client, transport) = fixture(vec![page(vec![
+        shelf(
+            201,
+            playlists(&[("5505165762", "每日30首"), ("7437394226", "新歌推荐")]),
+        ),
+        shelf(
+            202,
+            playlists(&[
+                ("9785237382", "baka"),
+                ("9785237525", "besong"),
+                ("9391634211", "纯音乐"),
+            ]),
+        ),
+        shelf(204, vec![card("", -1, "更多为你推荐")]),
+        shelf(
+            203,
+            playlists(&[
+                ("7541483289", "学生时代，你是否有很多遗憾"),
+                ("7662289690", "欧美小清新，藏不住的轻松快乐"),
+            ]),
+        ),
+    ])]);
 
     let playlists = client
-        .personalized_songlists(&session(), 6)
+        .personalized_songlists(&session(), 2)
         .await
         .expect("personalized songlists");
 
@@ -196,7 +193,7 @@ async fn recommended_songlists_ignore_account_owned_shelves() {
         "推荐卡片用服务端下发的播放量当副标题, 而不是伪造的作者名"
     );
     assert_eq!(transport.square_requests.lock().unwrap().len(), 0);
-    assert_eq!(transport.feed_requests.lock().unwrap().len(), 2);
+    assert_eq!(transport.feed_requests.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -208,11 +205,39 @@ async fn recommended_songlists_dedupe_repeated_pages() {
             203,
             playlists(&[("1001", "First pick"), ("1002", "Second pick")]),
         )]),
-        page(Vec::new()),
     ]);
 
     let playlists = client
-        .personalized_songlists(&session(), 6)
+        .personalized_songlists(&session(), 2)
+        .await
+        .expect("personalized songlists");
+
+    assert_eq!(
+        playlists
+            .iter()
+            .map(|playlist| playlist.id.as_str())
+            .collect::<Vec<_>>(),
+        ["qqmusic:playlist:1001", "qqmusic:playlist:1002"]
+    );
+    assert_eq!(
+        transport.feed_requests.lock().unwrap().len(),
+        2,
+        "第二页还有新歌单, 应该继续翻页直到拿满"
+    );
+}
+
+#[tokio::test]
+async fn recommended_songlists_continue_when_a_page_omits_recommend_shelves() {
+    // 真实响应里中间页偶尔只有 201/202 等账号楼层, 没有 203 推荐歌单.
+    // 这种页不能当成翻页终点, 否则整个“推荐歌单”只剩第一页的 6 张.
+    let (client, transport) = fixture(vec![
+        page(vec![shelf(203, playlists(&[("1001", "First pick")]))]),
+        page(vec![shelf(201, playlists(&[("5505165762", "每日30首")]))]),
+        page(vec![shelf(203, playlists(&[("1002", "Second pick")]))]),
+    ]);
+
+    let playlists = client
+        .personalized_songlists(&session(), 2)
         .await
         .expect("personalized songlists");
 
@@ -226,38 +251,44 @@ async fn recommended_songlists_dedupe_repeated_pages() {
     assert_eq!(
         transport.feed_requests.lock().unwrap().len(),
         3,
-        "第二页还有新歌单, 应该继续翻页; 第三页为空才停"
+        "中间页漏掉 203 时应继续翻到下一页"
     );
 }
 
 #[tokio::test]
-async fn recommended_songlists_stop_paging_when_a_page_repeats_known_playlists() {
-    // 后续页只是重复已看过的歌单时, 不必再翻页.
+async fn recommended_songlists_fill_partial_feed_from_square() {
+    // 翻完页数上限仍不足目标数量时, 用公共广场推荐补齐, 避免区段只剩一行.
     let (client, transport) = fixture(vec![
         page(vec![shelf(203, playlists(&[("1001", "First pick")]))]),
-        page(vec![shelf(203, playlists(&[("1001", "First pick")]))]),
+        page(Vec::new()),
     ]);
 
     let playlists = client
-        .personalized_songlists(&session(), 6)
+        .personalized_songlists(&session(), 2)
         .await
         .expect("personalized songlists");
 
-    assert_eq!(playlists.len(), 1);
     assert_eq!(
-        transport.feed_requests.lock().unwrap().len(),
-        2,
-        "重复页之后应该停下来"
+        playlists
+            .iter()
+            .map(|playlist| playlist.title.as_str())
+            .collect::<Vec<_>>(),
+        ["First pick", "Square pick"]
     );
+    assert_eq!(transport.feed_requests.lock().unwrap().len(), 2);
+    assert_eq!(transport.square_requests.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
 async fn recommended_songlists_fall_back_to_the_square_without_recommend_shelves() {
     // feed 只有账号自有 shelf 时, 不能把用户自己的歌单当推荐, 直接回退广场推荐.
-    let (client, transport) = fixture(vec![page(vec![
-        shelf(201, playlists(&[("5505165762", "每日30首")])),
-        shelf(202, playlists(&[("9785237382", "baka")])),
-    ])]);
+    let (client, transport) = fixture(vec![
+        page(vec![
+            shelf(201, playlists(&[("5505165762", "每日30首")])),
+            shelf(202, playlists(&[("9785237382", "baka")])),
+        ]),
+        page(Vec::new()),
+    ]);
 
     let playlists = client
         .personalized_songlists(&session(), 6)
@@ -271,5 +302,6 @@ async fn recommended_songlists_fall_back_to_the_square_without_recommend_shelves
             .collect::<Vec<_>>(),
         ["Square pick"]
     );
+    assert_eq!(transport.feed_requests.lock().unwrap().len(), 2);
     assert_eq!(transport.square_requests.lock().unwrap().len(), 1);
 }
