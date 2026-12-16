@@ -7,7 +7,6 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const publicDocuments = [
   'account-membership.md',
   'account-library.md',
-  'android.md',
   'app-updates.md',
   'appearance.md',
   'architecture.md',
@@ -179,14 +178,14 @@ if (englishReadme.includes('](docs/zh-CN/')) {
 
 if (
   !chineseReadme.includes('`v0.1.0`') ||
-  !chineseReadme.includes('Windows、Linux 和 Android') ||
+  !chineseReadme.includes('Windows 和 Linux') ||
   chineseReadme.includes('v0.1.0-beta.6')
 ) {
   errors.push('README.md: must describe the current unified v0.1.0 release line');
 }
 if (
   !englishReadme.includes('`v0.1.0`') ||
-  !englishReadme.includes('Windows, Linux, and Android') ||
+  !englishReadme.includes('Windows and Linux') ||
   englishReadme.includes('v0.1.0-beta.6')
 ) {
   errors.push('README-EN.md: must describe the current unified v0.1.0 release line');

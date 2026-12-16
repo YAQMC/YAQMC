@@ -11,7 +11,6 @@ function fixture({ status = () => '', head = () => commit, gate = () => {} } = {
   for (const [file, content] of Object.entries({
     'package.json': '{"version":"1.2.3-beta.1"}',
     'apps/desktop/package.json': '{"version":"1.2.3-beta.1"}',
-    'apps/android/package.json': '{"version":"1.2.3-beta.1"}',
     'Cargo.toml': '[workspace]\nmembers = ["crates/test"]\n',
     'crates/test/Cargo.toml': '[package]\nname = "test"\nversion = "1.2.3-beta.1"\n',
     'docs/release/provenance-ledger.json': '{}',

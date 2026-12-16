@@ -190,26 +190,6 @@ jobs:
             target
           key: cargo-${{ runner.os }}-x86_64-apple-darwin-stable-${{ hashFiles('Cargo.lock') }}-dev
 
-  android-quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26.7.0
-          cache: npm
-      - uses: ./.github/actions/setup-android
-      - run: npm ci
-      - run: node scripts/ci/verify-android-project.mjs
-      - run: node scripts/ci/check-android-jni-symbols.mjs
-      - run: npm run android:check
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
   secret-scan:
     name: Secret scan (${{ matrix.os }})
     strategy:
@@ -351,7 +331,6 @@ jobs:
         frontend-build,
         rust-quality,
         rust-macos,
-        android-quality,
         secret-scan,
         electron-build,
         electron-package-matrix,
@@ -371,7 +350,6 @@ jobs:
             echo "- frontend-build: \`${{ needs.frontend-build.result }}\`"
             echo "- rust-quality: \`${{ needs.rust-quality.result }}\`"
             echo "- rust-macos: \`${{ needs.rust-macos.result }}\`"
-            echo "- android-quality: \`${{ needs.android-quality.result }}\`"
             echo "- electron-build: \`${{ needs.electron-build.result }}\`"
             echo "- secret-scan: \`${{ needs.secret-scan.result }}\`"
             echo "- electron-package-matrix: \`${{ needs.electron-package-matrix.result }}\`"
@@ -383,7 +361,6 @@ jobs:
           needs.frontend-build.result != 'success' ||
           needs.rust-quality.result != 'success' ||
           needs.rust-macos.result != 'success' ||
-          needs.android-quality.result != 'success' ||
           needs.electron-build.result != 'success' ||
           needs.secret-scan.result != 'success' ||
           (github.event_name == 'workflow_dispatch' && needs.electron-package-matrix.result != 'success') ||

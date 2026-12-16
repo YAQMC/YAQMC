@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertAndroidReleaseTag, rootVersion } from './ci/android-version.mjs';
+import { assertReleaseTag, rootVersion } from './ci/version.mjs';
 import { syncVersions } from './sync-version.mjs';
 
 export function checkLocalRelease({ root, commit, tag, run = execFileSync }) {
@@ -14,7 +14,7 @@ export function checkLocalRelease({ root, commit, tag, run = execFileSync }) {
   if (git(['status', '--porcelain=v1', '--untracked-files=no']))
     throw new Error('Commit tracked source changes before checking a release.');
   const { versionName } = rootVersion(root);
-  if (tag) assertAndroidReleaseTag(versionName, tag);
+  if (tag) assertReleaseTag(versionName, tag);
   syncVersions({ repoRoot: root, check: true });
   // These inputs are deliberately private and must never be supplied to Actions.
   for (const file of [

@@ -14,7 +14,6 @@ on:
           - windows
           - linux
           - macos
-          - android
       optimization:
         description: Desktop native optimization profile
         required: true
@@ -38,7 +37,6 @@ env:
 jobs:
   frontend-build:
     name: Build desktop renderer
-    if: inputs.targets != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -59,7 +57,6 @@ jobs:
 
   desktop-matrix:
     name: Select desktop targets
-    if: inputs.targets != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -131,34 +128,3 @@ jobs:
             ~/.cargo/git/db
             target
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-1.88-${{ hashFiles('Cargo.lock') }}-${{ env.YAQMC_BUILD_PROFILE }}
-
-  android-package:
-    name: Package Android test APK
-    if: inputs.targets == 'all' || inputs.targets == 'android'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 26.7.0
-          cache: npm
-      - uses: ./.github/actions/setup-android
-      - run: npm ci
-      - name: Build Android renderer, native libraries, and debug APK
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/build-android.mjs --variant debug --stage-to release-android
-      - name: Record APK checksum
-        working-directory: release-android
-        run: sha256sum -- *.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: YAQMC-android-debug-${{ github.sha }}
-          path: release-android
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0

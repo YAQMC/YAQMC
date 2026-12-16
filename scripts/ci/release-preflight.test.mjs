@@ -5,47 +5,22 @@ import test from 'node:test';
 import { releasePreflight } from './release-preflight.mjs';
 const { load } = createRequire(import.meta.url)('js-yaml');
 
-const credentials = {
-  ANDROID_RELEASE_KEYSTORE_BASE64: 'fixture',
-  ANDROID_RELEASE_KEY_ALIAS: 'fixture',
-  ANDROID_RELEASE_STORE_PASSWORD: 'fixture',
-  ANDROID_RELEASE_KEY_PASSWORD: 'fixture',
-  ANDROID_RELEASE_CERT_SHA256: 'ab'.repeat(32),
-};
-
-test('preflight requires Android secrets but allows unsigned Windows for a full release', () => {
-  assert.deepEqual(releasePreflight(credentials, '0.1.0'), {
+test('preflight allows unsigned Windows and Linux for a full release', () => {
+  assert.deepEqual(releasePreflight({}, '0.1.0'), {
     targets: 'all',
     version: '0.1.0',
     tagged: false,
     macosSigning: false,
   });
-  for (const name of Object.keys(credentials)) {
-    assert.throws(
-      () => releasePreflight({ ...credentials, [name]: ' ' }, '0.1.0'),
-      (error) => error.message.includes(name) && !error.message.includes('fixture'),
-    );
-  }
 });
 
-test('a Linux-only rehearsal still includes Android but does not require Windows signing', () => {
-  const android = Object.fromEntries(
-    Object.entries(credentials).filter(([key]) => key.startsWith('ANDROID_')),
-  );
-  assert.equal(releasePreflight({ ...android, YAQMC_TARGETS: 'linux' }, '0.1.0').targets, 'linux');
-  assert.equal(
-    releasePreflight({ ...android, YAQMC_TARGETS: 'windows' }, '0.1.0').targets,
-    'windows',
-  );
+test('a Linux-only rehearsal does not require other platforms', () => {
+  assert.equal(releasePreflight({ YAQMC_TARGETS: 'linux' }, '0.1.0').targets, 'linux');
+  assert.equal(releasePreflight({ YAQMC_TARGETS: 'windows' }, '0.1.0').targets, 'windows');
 });
 
-test('rejects invalid fingerprints, tags and incomplete tagged releases without printing values', () => {
-  assert.throws(
-    () =>
-      releasePreflight({ ...credentials, ANDROID_RELEASE_CERT_SHA256: 'private-value' }, '0.1.0'),
-    (error) => error.message.includes('fingerprint') && !error.message.includes('private-value'),
-  );
-  const tagged = { ...credentials, GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v0.1.0' };
+test('rejects invalid tags and incomplete tagged releases', () => {
+  const tagged = { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v0.1.0' };
   assert.equal(releasePreflight(tagged, '0.1.0').tagged, true);
   assert.throws(() => releasePreflight(tagged, '0.2.0'), /canonical version/u);
   assert.throws(
@@ -53,7 +28,7 @@ test('rejects invalid fingerprints, tags and incomplete tagged releases without 
     /every platform/u,
   );
   assert.throws(
-    () => releasePreflight({ ...credentials, YAQMC_TARGETS: 'unknown' }, '0.1.0'),
+    () => releasePreflight({ YAQMC_TARGETS: 'unknown' }, '0.1.0'),
     /Invalid release targets/u,
   );
 });
@@ -80,13 +55,7 @@ test('every release build and publication waits for protected review without rec
   assert.equal(jobs['release-gates'].environment, 'release-signing');
   const waitsForReview = (name) =>
     name === 'release-gates' || (jobs[name].needs ?? []).some(waitsForReview);
-  for (const name of [
-    'frontend-build',
-    'android-package',
-    'electron-package',
-    'assemble',
-    'github-release-draft',
-  ])
+  for (const name of ['frontend-build', 'electron-package', 'assemble', 'github-release-draft'])
     assert.equal(waitsForReview(name), true, name);
   for (const job of Object.values(jobs)) {
     for (const step of job.steps ?? [])
@@ -122,10 +91,7 @@ test('manual tag builds keep their version tag and opt into publication while br
 });
 
 test('macOS defaults to ad-hoc packages; opting into signing requires every Apple secret', () => {
-  assert.equal(
-    releasePreflight({ ...credentials, YAQMC_TARGETS: 'macos' }, '0.1.0').targets,
-    'macos',
-  );
+  assert.equal(releasePreflight({ YAQMC_TARGETS: 'macos' }, '0.1.0').targets, 'macos');
   const apple = {
     MAC_CSC_LINK: 'p12-fixture',
     MAC_CSC_KEY_PASSWORD: 'password-fixture',
@@ -133,7 +99,7 @@ test('macOS defaults to ad-hoc packages; opting into signing requires every Appl
     APPLE_API_KEY_ID: 'id-fixture',
     APPLE_API_ISSUER: 'issuer-fixture',
   };
-  const signed = { ...credentials, ...apple, YAQMC_MACOS_SIGNING: 'true' };
+  const signed = { ...apple, YAQMC_MACOS_SIGNING: 'true' };
   assert.equal(releasePreflight(signed, '0.1.0').macosSigning, true);
   for (const name of Object.keys(apple)) {
     assert.throws(
@@ -146,10 +112,7 @@ test('macOS defaults to ad-hoc packages; opting into signing requires every Appl
   }
   // A Windows-only rehearsal does not need Apple credentials even when macOS signing is on.
   assert.equal(
-    releasePreflight(
-      { ...credentials, YAQMC_MACOS_SIGNING: 'true', YAQMC_TARGETS: 'windows' },
-      '0.1.0',
-    ).targets,
+    releasePreflight({ YAQMC_MACOS_SIGNING: 'true', YAQMC_TARGETS: 'windows' }, '0.1.0').targets,
     'windows',
   );
 });
@@ -165,5 +128,4 @@ test('test packaging skips assembly and cannot create a GitHub Release', () => {
     "github.event_name != 'workflow_dispatch' || inputs.artifacts_only != true",
   );
   assert.deepEqual(workflow.jobs['github-release-draft'].needs, ['assemble']);
-  assert.equal(workflow.jobs['android-package'].environment, 'release-signing');
 });

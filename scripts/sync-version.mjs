@@ -70,9 +70,7 @@ export function setJsonPackageVersion(text, version) {
 }
 
 function applicationPackagePaths(repoRoot) {
-  return ['desktop', 'android'].map((application) =>
-    path.join(repoRoot, 'apps', application, 'package.json'),
-  );
+  return ['desktop'].map((application) => path.join(repoRoot, 'apps', application, 'package.json'));
 }
 
 export function collectVersionTargets(repoRoot) {

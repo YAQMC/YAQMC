@@ -78,11 +78,6 @@ jobs:
       - name: Validate release version and signing prerequisites
         env:
           YAQMC_TARGETS: ${{ inputs.targets || 'all' }}
-          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
-          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-          ANDROID_RELEASE_CERT_SHA256: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
           # macOS Developer ID signing + notarization is opt-in via the repository variable;
           # when enabled, preflight fails closed if any Apple credential is missing.
           YAQMC_MACOS_SIGNING: ${{ vars.YAQMC_MACOS_SIGNING == 'true' && 'true' || 'false' }}
@@ -93,107 +88,6 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: node scripts/ci/release-preflight.mjs
       - run: node scripts/ci/qm-api-rs-access.mjs --check
-
-  android-package:
-    name: Android release package (arm64-v8a)
-    needs: [release-gates]
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    environment: release-signing
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26.7.0
-          cache: npm
-      - uses: ./.github/actions/setup-android
-      - run: npm ci
-      - name: Require and materialize Android release signing credentials
-        shell: bash
-        env:
-          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
-          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-          ANDROID_RELEASE_CERT_SHA256: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
-          for name in \
-            ANDROID_RELEASE_KEYSTORE_BASE64 \
-            ANDROID_RELEASE_KEY_ALIAS \
-            ANDROID_RELEASE_STORE_PASSWORD \
-            ANDROID_RELEASE_KEY_PASSWORD \
-            ANDROID_RELEASE_CERT_SHA256; do
-            if [ -z "${!name:-}" ]; then
-              echo "The release-signing environment is missing required secret ${name}" >&2
-              exit 1
-            fi
-          done
-          keystore="$RUNNER_TEMP/yaqmc-android-release.keystore"
-          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          test -s "$keystore"
-          chmod 600 "$keystore"
-          echo "ANDROID_RELEASE_KEYSTORE=$keystore" >> "$GITHUB_ENV"
-      - name: Build signed Android release APK
-        shell: bash
-        env:
-          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
-          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          args=(--variant release --stage-to release-android)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            args+=(--tag "$GITHUB_REF_NAME")
-          fi
-          node scripts/build-android.mjs "${args[@]}"
-      - name: Verify Android signature and checksum
-        shell: bash
-        env:
-          ANDROID_RELEASE_CERT_SHA256: ${{ secrets.ANDROID_RELEASE_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
-          mapfile -t apks < <(find release-android -maxdepth 1 -type f -name '*.apk' -print)
-          if [ "${#apks[@]}" -ne 1 ]; then
-            echo "Expected exactly one staged Android APK, found ${#apks[@]}" >&2
-            exit 1
-          fi
-          signer_output="$(
-            "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" \
-              verify --verbose --print-certs "${apks[0]}"
-          )"
-          actual_digest="$(
-            printf '%s\n' "$signer_output" |
-              sed -n 's/^Signer #1 certificate SHA-256 digest: //p' |
-              head -n 1 |
-              tr -d ':[:space:]' |
-              tr '[:upper:]' '[:lower:]'
-          )"
-          expected_digest="$(
-            printf '%s' "$ANDROID_RELEASE_CERT_SHA256" |
-              tr -d ':[:space:]' |
-              tr '[:upper:]' '[:lower:]'
-          )"
-          if [[ ! "$actual_digest" =~ ^[0-9a-f]{64}$ ]] || [ "$actual_digest" != "$expected_digest" ]; then
-            echo "Android release signer certificate does not match the expected SHA-256 digest" >&2
-            exit 1
-          fi
-          (cd release-android && sha256sum --check SHA256SUMS-android.txt)
-      - name: Remove Android signing material
-        if: always()
-        shell: bash
-        run: rm -f -- "$RUNNER_TEMP/yaqmc-android-release.keystore"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: YAQMC-android-arm64-v8a-${{ github.sha }}
-          path: release-android
-          if-no-files-found: error
-          retention-days: 14
-          compression-level: 0
 
   frontend-build:
     needs: [release-gates]
@@ -360,7 +254,7 @@ jobs:
   assemble:
     if: github.event_name != 'workflow_dispatch' || inputs.artifacts_only != true
     name: Assemble release assets
-    needs: [electron-package, android-package]
+    needs: [electron-package]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -370,7 +264,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: YAQMC/qm-api-rs
-          ref: dba2b520299b32bf89512a4531921026daf5f500
+          ref: a170a533b761b0f4b4f3cfb3bb12fbc12f5d5067
           path: .corresponding-source/qm-api-rs
           persist-credentials: false
       - name: Checkout exact AMLL corresponding source
@@ -394,17 +288,12 @@ jobs:
           pattern: YAQMC-electron-*
           path: packed
           merge-multiple: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: YAQMC-android-arm64-v8a-${{ github.sha }}
-          path: packed-android
       - name: Validate and flatten release assets
         env:
           YAQMC_MACOS_SIGNING: ${{ vars.YAQMC_MACOS_SIGNING == 'true' && 'true' || 'false' }}
         run: >-
           node scripts/ci/assemble-release.mjs
           --electron-from packed
-          --android-from packed-android
           --source-from corresponding-source
           --to assembled
           --commit ${{ github.sha }}
