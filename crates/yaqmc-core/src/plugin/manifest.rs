@@ -11,6 +11,7 @@ pub const MIN_API_VERSION: u32 = 1;
 pub const PROVIDER_WIT_VERSION: &str = "0.1.0";
 pub const PROVIDER_WIT_WORLD: &str = "provider";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const ENGINE_MISMATCH: &str = "this plugin requires a different YAQMC version";
 
 pub fn api_supported(version: u32) -> bool {
     (MIN_API_VERSION..=CURRENT_API_VERSION).contains(&version)
@@ -493,12 +494,16 @@ impl PluginManifest {
     /// Structural parse succeeds for incompatible engines/API so the package can
     /// stay installed-but-disabled with an explanation. Activation still refuses.
     pub fn compatibility_issue(&self) -> Option<String> {
+        self.compatibility_issue_for(APP_VERSION)
+    }
+
+    pub(crate) fn compatibility_issue_for(&self, app_version: &str) -> Option<String> {
         if !api_supported(self.api_version) {
             return Some("this plugin API version is not supported".into());
         }
         if let Some(engine) = &self.engines.yaqmc {
-            if !engine_matches(engine, APP_VERSION) {
-                return Some("this plugin requires a different YAQMC version".into());
+            if !engine_matches(engine, app_version) {
+                return Some(ENGINE_MISMATCH.into());
             }
         }
         if !self.platforms.is_empty() {

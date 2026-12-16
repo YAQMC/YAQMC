@@ -298,10 +298,19 @@ pub fn bootstrap(
     config: CoreConfig,
     inputs: CoreBootstrapInputs,
 ) -> Result<CoreHandle, CoreBootstrapError> {
+    bootstrap_for_app(config, inputs, env!("CARGO_PKG_VERSION"))
+}
+
+/// Starts Core for a host application whose release version differs from the crate version.
+pub fn bootstrap_for_app(
+    config: CoreConfig,
+    inputs: CoreBootstrapInputs,
+    app_version: &str,
+) -> Result<CoreHandle, CoreBootstrapError> {
     let (shutdown_state, _) = watch::channel(false);
     let host_command_publisher = HostCommandPublisher::default();
     let runtime = inputs.runtime.clone();
-    let services = bootstrap::CoreServices::construct(&config, inputs)?;
+    let services = bootstrap::CoreServices::construct(&config, inputs, app_version)?;
 
     let handle = CoreHandle {
         comment_requests: Default::default(),

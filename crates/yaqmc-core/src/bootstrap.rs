@@ -53,6 +53,7 @@ impl CoreServices {
     pub(crate) fn construct(
         config: &CoreConfig,
         inputs: CoreBootstrapInputs,
+        app_version: &str,
     ) -> Result<Self, CoreBootstrapError> {
         let storage = Arc::new(
             StorageService::open(
@@ -62,19 +63,22 @@ impl CoreServices {
             .map_err(CoreBootstrapError::from_error)?,
         );
         #[cfg(feature = "plugins")]
-        let plugins = match ExtensionHost::open(config.paths.data_dir.join("plugins")) {
+        let plugins = match ExtensionHost::open_for_app(
+            config.paths.data_dir.join("plugins"),
+            app_version,
+        ) {
             Ok(host) => Arc::new(host),
             Err(error) => {
                 tracing::error!(target: "plugin.host", error = %error, "plugin host could not open");
                 Arc::new(
-                    ExtensionHost::open(inputs.plugin_fallback_dir)
+                    ExtensionHost::open_for_app(inputs.plugin_fallback_dir, app_version)
                         .map_err(CoreBootstrapError::from_error)?,
                 )
             }
         };
         #[cfg(not(feature = "plugins"))]
         let plugins = Arc::new(
-            ExtensionHost::open(config.paths.data_dir.join("plugins"))
+            ExtensionHost::open_for_app(config.paths.data_dir.join("plugins"), app_version)
                 .map_err(CoreBootstrapError::from_error)?,
         );
         let level = std::env::var("YAQMC_LOG_LEVEL")

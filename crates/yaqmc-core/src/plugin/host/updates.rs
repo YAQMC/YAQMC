@@ -2748,7 +2748,7 @@ impl ExtensionHost {
 
     fn validate_update_manifest(&self, manifest: &PluginManifest) -> Result<(), HostError> {
         let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(reason) = compatibility_reason(manifest, &inner.records) {
+        if let Some(reason) = compatibility_reason(manifest, &inner.records, &self.app_version) {
             return Err(HostError::from(reason));
         }
         let mut hypothetical = inner.records.clone();

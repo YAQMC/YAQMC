@@ -7,6 +7,13 @@ impl ExtensionHost {
         Ok(Self)
     }
 
+    pub(crate) fn open_for_app(
+        root: std::path::PathBuf,
+        _app_version: &str,
+    ) -> Result<Self, String> {
+        Self::open(root)
+    }
+
     pub async fn restore_provider_accounts(&self) {}
 
     pub fn mark_clean_exit(&self) {}

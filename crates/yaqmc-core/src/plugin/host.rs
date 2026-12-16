@@ -260,6 +260,7 @@ struct RateBucket {
 
 pub struct ExtensionHost {
     root: PathBuf,
+    app_version: String,
     inner: Mutex<HostInner>,
     provider_runtime: Mutex<ProviderRuntimeState>,
     runtime_seq: AtomicU64,
@@ -294,6 +295,10 @@ struct HostInner {
 
 impl ExtensionHost {
     pub fn open(root: PathBuf) -> Result<Self, HostError> {
+        Self::open_for_app(root, super::manifest::APP_VERSION)
+    }
+
+    pub(crate) fn open_for_app(root: PathBuf, app_version: &str) -> Result<Self, HostError> {
         fs::create_dir_all(&root)
             .map_err(|_| HostError::from("plugin storage could not be created"))?;
         let recovered_update = updates::recover(&root)?;
@@ -355,6 +360,27 @@ impl ExtensionHost {
                     state.status = PluginStatus::Failed;
                     state.status_reason = Some(reason.into());
                     persist_state(&root, &state, &manifest, version_dir.clone())?;
+                } else if !matches!(state.status, PluginStatus::Failed) {
+                    let issue = manifest.compatibility_issue_for(app_version);
+                    if issue.as_deref() == Some(super::manifest::ENGINE_MISMATCH)
+                        && (state.enabled || state.status_reason.as_deref() != issue.as_deref())
+                    {
+                        state.enabled = false;
+                        state.status = PluginStatus::Incompatible;
+                        state.status_reason = issue;
+                        persist_state(&root, &state, &manifest, version_dir.clone())?;
+                    } else if matches!(state.status, PluginStatus::Incompatible)
+                        && state.status_reason.as_deref() == Some(super::manifest::ENGINE_MISMATCH)
+                        && issue.as_deref() != state.status_reason.as_deref()
+                    {
+                        state.status = if issue.is_some() {
+                            PluginStatus::Incompatible
+                        } else {
+                            PluginStatus::Disabled
+                        };
+                        state.status_reason = issue;
+                        persist_state(&root, &state, &manifest, version_dir.clone())?;
+                    }
                 }
                 records.insert(state.id.clone(), (state, manifest, version_dir));
             }
@@ -399,6 +425,7 @@ impl ExtensionHost {
         Ok(Self {
             updates: updates::UpdateState::open(&root),
             root,
+            app_version: app_version.to_owned(),
             inner: Mutex::new(HostInner {
                 host,
                 journal,
@@ -1338,7 +1365,9 @@ impl ExtensionHost {
                 ));
             }
         }
-        if let Some(reason) = compatibility_reason(&inspection.manifest, &inner.records) {
+        if let Some(reason) =
+            compatibility_reason(&inspection.manifest, &inner.records, &self.app_version)
+        {
             let version_dir = self.version_dir(&inspection.manifest);
             let staging = version_dir.with_extension("staging");
             let _ = fs::remove_dir_all(&staging);
@@ -1479,7 +1508,7 @@ impl ExtensionHost {
         };
         let manifest = manifest.clone();
         let mut granted = existing.granted_permissions.clone();
-        if let Some(reason) = compatibility_reason(&manifest, &inner.records) {
+        if let Some(reason) = compatibility_reason(&manifest, &inner.records, &self.app_version) {
             drop_enable_locked(
                 &mut inner,
                 id,
@@ -2230,8 +2259,9 @@ fn scene_css_path(scene_path: &str) -> String {
 fn compatibility_reason(
     manifest: &PluginManifest,
     installed: &BTreeMap<String, (PluginStateFile, PluginManifest, PathBuf)>,
+    app_version: &str,
 ) -> Option<String> {
-    if let Some(reason) = manifest.compatibility_issue() {
+    if let Some(reason) = manifest.compatibility_issue_for(app_version) {
         return Some(reason);
     }
     if let Some(conflict) = manifest
@@ -3047,6 +3077,37 @@ mod tests {
         host.set_enabled("dev.example.one", true).expect("enable");
         host.uninstall("dev.example.one", true).expect("uninstall");
         assert!(host.list().is_empty());
+    }
+
+    #[test]
+    fn installed_plugins_are_rechecked_against_the_application_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "dev.example.required-version";
+        let mut package = style_inspection(id);
+        package.manifest.engines.yaqmc = Some(">=0.1.3-beta.4".into());
+        package
+            .files
+            .iter_mut()
+            .find(|file| file.path == "manifest.json")
+            .unwrap()
+            .bytes = serde_json::to_vec(&package.manifest).unwrap();
+
+        let old = ExtensionHost::open_for_app(dir.path().into(), "0.1.1").unwrap();
+        old.install_inspection(package, true, &[], "test").unwrap();
+        assert_eq!(old.list()[0].status, PluginStatus::Incompatible);
+        old.mark_clean_exit();
+        drop(old);
+
+        let android = ExtensionHost::open_for_app(dir.path().into(), "0.2.0").unwrap();
+        assert_eq!(android.list()[0].status, PluginStatus::Disabled);
+        android.set_enabled(id, true).unwrap();
+        assert_eq!(android.list()[0].status, PluginStatus::Active);
+        android.mark_clean_exit();
+        drop(android);
+
+        let downgraded = ExtensionHost::open_for_app(dir.path().into(), "0.1.1").unwrap();
+        assert_eq!(downgraded.list()[0].status, PluginStatus::Incompatible);
+        assert!(downgraded.active_resources().styles.is_empty());
     }
 
     #[test]
