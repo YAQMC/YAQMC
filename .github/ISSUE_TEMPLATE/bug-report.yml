@@ -26,7 +26,6 @@ body:
         - Windows 11
         - Windows 10
         - macOS
-        - Android
         - iOS
         - iPadOS
         - Arch Linux
@@ -40,8 +39,8 @@ body:
     id: environment
     attributes:
       label: 设备与运行环境
-      description: 请填写系统版本、设备型号或 CPU 架构；Android 可附 Android System WebView 版本，Linux 可附桌面环境及 X11/Wayland。
-      placeholder: Android 16，手机型号，arm64，WebView 版本；或 macOS 15，Apple M 系列；或 x86_64，Hyprland，Wayland
+      description: 请填写系统版本、设备型号或 CPU 架构；Linux 可附桌面环境及 X11/Wayland。
+      placeholder: macOS 15，Apple M 系列；或 x86_64，Hyprland，Wayland
     validations:
       required: true
   - type: dropdown

@@ -6,8 +6,9 @@ This directory contains the public user, tester, contributor, and release docume
 
 ## Users
 
-- Getting started: [Android](android.md), [data locations, upgrades, and uninstall](data-locations.md),
-  [appearance](appearance.md), and [Linux runtime](linux.md)
+- Getting started: [data locations, upgrades, and uninstall](data-locations.md),
+  [appearance](appearance.md), and [Linux runtime](linux.md). The native Android client lives in
+  [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android)
 - [Application updates and release commits](app-updates.md)
 - Browsing and accounts: [authentication](authentication.md), [account library](account-library.md),
   [membership](account-membership.md), [home recommendations](home-recommendations.md), and
@@ -43,7 +44,7 @@ This directory contains the public user, tester, contributor, and release docume
 
 - [CI, caches, and artifacts](ci.md), [logging](logging.md), and [Linux graphics](linux-graphics.md)
 - [Windows acceptance](windows-acceptance.md) and [Linux acceptance](linux-acceptance.md); Android device
-  acceptance is defined in the [Android guide](android.md)
+  acceptance lives in [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android)
 - [Release and compliance records](release/README.md)
 
 Acceptance records distinguish deterministic checks from real-account and real-device evidence. A pending gate must

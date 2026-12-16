@@ -6,7 +6,7 @@ Settings → Updates checks official YAQMC GitHub Releases. Background checks st
 
 ## Supported installations
 
-Official Windows NSIS installers and portable EXEs, and official Linux AppImages, support x64 and arm64 updates. Package managers, deb/rpm, tar archives, AUR, source builds and unknown distributions only notify; use the original distribution channel to update them. Android retains its existing release notification flow.
+Official Windows NSIS installers and portable EXEs, and official Linux AppImages, support x64 and arm64 updates. Package managers, deb/rpm, tar archives, AUR, source builds and unknown distributions only notify; use the original distribution channel to update them.
 
 An optimized or packaged local build is still a source build. The desktop build embeds the source commit, tag, architecture and distribution identity. Only the official tagged release workflow marks a build as an official Release. Runtime environment variables cannot turn a local build into an official release. An existing historical executable must first be replaced with a release that contains this updater.
 

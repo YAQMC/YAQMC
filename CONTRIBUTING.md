@@ -19,7 +19,7 @@ npm run dev
 ```
 
 完整的 Electron 桌面端和 Rust workspace 无条件依赖 `qm-api-rs`（crate `qqmusic-api`），manifest 精确钉在
-`dba2b520299b32bf89512a4531921026daf5f500`。本地若在 `../qm-api-rs` 有检出，运行
+`a170a533b761b0f4b4f3cfb3bb12fbc12f5d5067`。本地若在 `../qm-api-rs` 有检出，运行
 `node scripts/ci/qm-api-rs-access.mjs --check` 会核对该 HEAD。生产边界和发布门禁见
 [发布检查要求](docs/release/README.md)与 [CI 文档](docs/zh-CN/ci.md)。
 
@@ -56,7 +56,7 @@ Pull Request 应说明问题、方案、风险/回退、测试证据和界面截
 
 CI（`.github/workflows/ci.yml`）会在 pull request 上构建 Windows x64 与 Linux x64 Electron 包，在
 `main` 推送和手动触发时扩展到 Windows/Linux 的 x64/arm64 矩阵，并以 Actions artifact 保留 14 天。
-CI 使用 ThinLTO；`v*` tag 的 Windows、Linux 与 Android 生产草稿由 `electron-release.yml` 生成，桌面 Core 使用仓库里的 Fat LTO。事件、缓存、产物命名与“构建通过 vs 运行时验证”
+CI 使用 ThinLTO；`v*` tag 的 Windows 与 Linux 生产草稿由 `electron-release.yml` 生成，桌面 Core 使用仓库里的 Fat LTO。事件、缓存、产物命名与“构建通过 vs 运行时验证”
 见 [CI 文档](docs/zh-CN/ci.md)。也可以在 Actions 里对当前分支手动运行 **CI**。
 
 ## 安全与协议边界

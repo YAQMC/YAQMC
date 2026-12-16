@@ -15,7 +15,7 @@ npm run dev
 
 The full Electron desktop and Rust workspace declare the `qm-api-rs` crate (`qqmusic-api`) as an unconditional
 production dependency, pinned at
-`dba2b520299b32bf89512a4531921026daf5f500`. A sibling checkout at `../qm-api-rs`
+`a170a533b761b0f4b4f3cfb3bb12fbc12f5d5067`. A sibling checkout at `../qm-api-rs`
 is checked against that pin by `node scripts/ci/qm-api-rs-access.mjs --check`.
 See [release requirements](docs/release/README.md) and [CI](docs/ci.md) for the production boundary and
 release gates.
@@ -50,7 +50,7 @@ or unredacted diagnostics. Do not implement subscription, regional, copyright, o
 
 CI (`.github/workflows/ci.yml`) packages Electron for Windows x64 and Linux x64 on pull requests, and expands to
 the Windows/Linux x64/arm64 matrix on `main` pushes and manual dispatch. Artifacts are retained for 14 days. CI uses ThinLTO;
-`v*` Windows, Linux, and Android production drafts come from `electron-release.yml`; desktop Core packages use the repository Fat LTO profile. Events, caches,
+`v*` Windows and Linux production drafts come from `electron-release.yml`; desktop Core packages use the repository Fat LTO profile. Events, caches,
 artifact names, and build-accepted vs runtime-tested are documented in [CI](docs/ci.md). You can also run **CI**
 manually on the current branch from the Actions tab.
 

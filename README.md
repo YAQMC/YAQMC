@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Yet Another Q Music Client</strong><br>
-  一个适用于 Windows、Linux 和 Android 的非官方 QQ 音乐客户端。
+  一个适用于 Windows 和 Linux 的非官方 QQ 音乐客户端，并共享 Rust Core 驱动独立的原生 Android 客户端。
 </p>
 
 <p align="center">
@@ -18,7 +18,6 @@
   <a href="https://discord.gg/HJbqa3Rdn9"><img src="https://img.shields.io/discord/1566185302937178206?logo=discord&logoColor=white&label=Discord&color=5865F2" alt="Discord 社区"></a>
   <a href="https://aur.archlinux.org/packages/yaqmc-bin"><img src="https://img.shields.io/aur/version/yaqmc-bin?logo=archlinux&color=1793D1" alt="AUR 版本"></a>
   <img src="https://img.shields.io/badge/Electron-43-47848F?logo=electron&logoColor=white" alt="Electron 43">
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 或更高版本">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111" alt="React 19">
   <img src="https://img.shields.io/badge/Rust-1.88%2B-000?logo=rust&logoColor=white" alt="Rust 1.88 或更高版本">
 </p>
@@ -29,9 +28,9 @@
 
 ## 发布状态
 
-`v0.1.0` 是当前目标正式发布线。Tag 发布后，统一发布工作流将从同一个 Git commit 构建 Windows、Linux 和 Android
-产物；Windows 与 Android 包必须通过签名门禁，Linux 包提供 SHA-256 校验。各平台的真机验收范围
-并不相同，下载前仍应阅读对应 Release 说明并确认架构与已验证范围。
+`v0.1.0` 是当前目标正式发布线。Tag 发布后，发布工作流将从同一个 Git commit 构建 Windows 和 Linux
+产物；Linux 包提供 SHA-256 校验。各平台的真机验收范围并不相同，下载前仍应阅读对应 Release 说明并确认架构与已验证范围。
+原生 Android 客户端由独立的 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 仓库提供。
 
 ## 安装
 
@@ -71,11 +70,7 @@ macOS 用户（macOS 12 或更高版本）：
 - 除非 Release 说明写明已公证，否则 macOS 应用仅为临时签名，首次打开需在“系统设置 → 隐私与安全性”中选择“仍要打开”。
 - macOS 暂不支持应用内更新与“正在播放”媒体键，实机验收尚未完成，详见 [macOS](docs/zh-CN/macos.md)。
 
-Android 用户：
-
-- Android 8.0 或更高版本的 ARM64 手机和平板：选择 `android-arm64-v8a` APK。
-- Android 版仅通过 GitHub Release 侧载，不提供 Google Play 或 32 位 APK。
-- 安装前使用同一 Release 中的 `SHA256SUMS-android.txt` 核对文件。
+Android 用户请前往 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 仓库获取原生 Android 客户端。
 
 `AMD64`、`x86_64` 和发布名中的 `x64` 指同一种架构。
 
@@ -88,8 +83,7 @@ Android 用户：
 - 根据访客或账号实际拥有的权限选择音质，不伪造会员能力。
 - 可以在播放器右侧的音符菜单中临时切换当前歌曲音质；设置页仍负责之后歌曲的默认音质。
 - 支持账号已获授权的 QQ Music `mflac` 流式解密、边下边播和随机拖动；磁盘缓存只保存密文。
-- 桌面端支持媒体快捷键、系统媒体面板、托盘和可选的本地控制 API；Android 端使用系统媒体通知、
-  锁屏和蓝牙控制。
+- 支持媒体快捷键、系统媒体面板、托盘和可选的本地控制 API。
 
 ### 登录与账号
 
@@ -212,8 +206,8 @@ npm run dev
 npm run dev:desktop
 ```
 
-账号协议、缓存和播放状态由共享 Rust Core 负责；Electron 与 Android 宿主分别提供操作系统安全存储、
-音频和生命周期集成。依赖 pin 与完整说明见[开发环境](docs/zh-CN/development.md)。
+账号协议、缓存和播放状态由共享 Rust Core 负责；Electron 宿主提供操作系统安全存储、
+音频和生命周期集成，原生 Android 客户端另行提供同类集成。依赖 pin 与完整说明见[开发环境](docs/zh-CN/development.md)。
 
 ### 构建
 
@@ -247,7 +241,7 @@ cargo test --workspace -- --ignored --nocapture
 ### 进一步阅读
 
 - [中文文档总目录](docs/zh-CN/README.md)
-- [Android 使用与构建](docs/zh-CN/android.md)
+- [Android 客户端（独立仓库）](https://github.com/YAQMC/YAQMC-Android)
 - [开发环境](docs/zh-CN/development.md)
 - [数据位置、升级与卸载](docs/zh-CN/data-locations.md)
 - [架构](docs/zh-CN/architecture.md)

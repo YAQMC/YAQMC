@@ -2,15 +2,15 @@
 
 > [简体中文](zh-CN/ci.md) | **English**
 
-This page describes the desktop and Android GitHub Actions pipelines. Windows releases are unsigned, Linux packages are not code-signed, and macOS packages are ad-hoc-signed unless release signing is enabled; Android requires a persistent release certificate. None of these artifacts, by themselves, prove that a package was launched on its target hardware.
+This page describes the desktop GitHub Actions pipelines. Windows releases are unsigned, Linux packages are not code-signed, and macOS packages are ad-hoc-signed unless release signing is enabled. None of these artifacts, by themselves, prove that a package was launched on its target hardware. The native Android client lives in [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android).
 
 ## Workflows
 
-| Workflow        | File                                      | Trigger                                          | Result                                                                                                 |
-| --------------- | ----------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| CI              | `.github/workflows/ci.yml`                | pull requests, pushes to `main`, manual dispatch | quality gates plus unsigned package artifacts                                                          |
-| Build artifacts | `.github/workflows/package-artifacts.yml` | manual dispatch only                             | Windows/Linux packages, ad-hoc-signed macOS packages, and an Android debug APK; Actions artifacts only |
-| YAQMC release   | `.github/workflows/electron-release.yml`  | `v*` tags, manual dispatch                       | official stable/beta/nightly Releases; manual branch runs create source-build drafts                   |
+| Workflow        | File                                      | Trigger                                          | Result                                                                               |
+| --------------- | ----------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| CI              | `.github/workflows/ci.yml`                | pull requests, pushes to `main`, manual dispatch | quality gates plus unsigned package artifacts                                        |
+| Build artifacts | `.github/workflows/package-artifacts.yml` | manual dispatch only                             | Windows/Linux packages and ad-hoc-signed macOS packages; Actions artifacts only      |
+| YAQMC release   | `.github/workflows/electron-release.yml`  | `v*` tags, manual dispatch                       | official stable/beta/nightly Releases; manual branch runs create source-build drafts |
 
 The removed legacy desktop workflow is not a supported build path. CI package artifacts are retained for 14 days.
 
@@ -19,7 +19,7 @@ Plugin development and website deployment run in their own repositories; see the
 ## Manual artifact builds
 
 After pushing a commit, open **Actions → Build artifacts → Run workflow**, select the branch and
-`all`, `windows`, `linux`, `macos`, or `android`, then start the workflow. Download the packages from the
+`all`, `windows`, `linux`, or `macos`, then start the workflow. Download the packages from the
 completed run's **Artifacts** section; they are retained for 14 days. Pushes do not automatically
 run this dedicated workflow, and it never creates or publishes a GitHub Release.
 
@@ -27,8 +27,6 @@ Desktop builds reuse the existing x64/arm64 matrix and package scripts. `ci` use
 eight codegen units; `production` uses Fat LTO with one codegen unit. Windows artifacts contain
 an installer and portable EXE; Linux artifacts contain AppImage, deb, rpm, and tar.gz packages;
 macOS artifacts contain architecture-specific dmg and zip packages with ad-hoc signatures.
-Android builds its separate renderer and a debug-signed test APK for arm64-v8a and x86_64 without
-requiring release signing secrets. A debug APK cannot replace an APK signed with another key.
 
 ## Gates and package matrix
 
@@ -55,8 +53,6 @@ Superseded pull-request runs are cancelled. Pushes to `main`, tag builds, and ma
 
 Windows produces an NSIS installer and portable executable. Linux produces AppImage, `.deb`, `.rpm`, and `.tar.gz`. macOS produces `.dmg` and `.zip` per architecture; `verify-macos-package.mjs` checks that the app and the bundled Core are thin Mach-O for the expected architecture and that the signature matches the build mode. Package jobs install Electron packaging tools on Linux; retired Linux web-runtime packages are not host dependencies.
 
-The Android release job builds its own `dist-android` renderer, compiles the shared Rust Core for `arm64-v8a`, synchronizes Capacitor, and assembles a minified release APK with JDK 21, SDK 36, and NDK 28.2.13676358. Android does not reuse the desktop renderer artifact because its host feature boundary is different.
-
 Do not upload or reuse `node_modules` between jobs.
 
 ## Windows release signing
@@ -80,20 +76,6 @@ jobs to Developer ID signing, hardened runtime and notarization. Preflight then 
 notarization key is written to a temporary file and removed after packaging. Compile steps never receive Apple
 credentials. Release notes state which mode was used. See [macOS](macos.md) for the entitlements and current
 verification status.
-
-## Android release signing
-
-To create a new key on Windows, run `pwsh -File scripts/new-android-release-key.ps1 -Destination <PRIVATE_DIRECTORY_OUTSIDE_REPO>` with `keytool` installed. The script refuses existing destinations, restricts directory permissions, and writes five secret-value files plus a PKCS12 keystore and public certificate. Upload each text file's content under its filename without `.txt` in repository **Settings → Environments → release-signing → Environment secrets**, not Dependabot secrets or Actions variables. Keep an encrypted offline backup. Never commit these files. New keys cannot directly update installations signed with an unrelated old key.
-
-The Android package job uses the same protected `release-signing` environment and requires:
-
-- `ANDROID_RELEASE_KEYSTORE_BASE64`: the persistent release keystore encoded as Base64;
-- `ANDROID_RELEASE_KEY_ALIAS`: the release key alias;
-- `ANDROID_RELEASE_STORE_PASSWORD`: the keystore password;
-- `ANDROID_RELEASE_KEY_PASSWORD`: the key password.
-- `ANDROID_RELEASE_CERT_SHA256`: the expected SHA-256 digest of the release signing certificate.
-
-The workflow decodes the keystore only into the runner's temporary directory, limits its permissions, and removes it before artifact upload. Missing signing data fails closed. After Gradle assembly, Android Build Tools `apksigner verify --print-certs` checks the APK and compares its certificate digest to the protected expected value; `sha256sum --check` then verifies the staged checksum. Keep the same signing key for every upgrade of `org.yaqmc.android`; losing it prevents users from installing an update over the existing app.
 
 ## Optimization and caches
 
@@ -126,12 +108,12 @@ gate before upload; it is not mixed into draft release assets.
 The release workflow requires successful exact-commit CI on `main`, Required reviewers
 on the `release-signing` environment, and an explicit `private_gates_confirmed` attestation
 after the maintainer runs the local private release gates. Tagged publication is performed
-through `workflow_dispatch` with that confirmation; a direct tag push is blocked. Pin and
-Android signing checks also run before packaging.
+through `workflow_dispatch` with that confirmation; a direct tag push is blocked. Pin checks
+also run before packaging.
 It checks out the exact dependency revisions,
 builds revision-bound YAQMC, `qm-api-rs`, and AMLL source archives, and writes
 `CORRESPONDING-SOURCE-MANIFEST.json`. Assembly verifies those archive hashes,
-flattens package assets, validates the Android build identity against the same Git commit,
+flattens package assets,
 writes platform checksums plus commit-based `RELEASE-NOTES.md`, and retains x64
 compatibility feeds `latest.yml` / `latest-linux.yml` alongside the architecture-specific
 Windows updater metadata. Version-tag builds are published only through the protected
@@ -145,10 +127,9 @@ existing draft after review, or use a new version for changed content.
 Signing configuration is checked before toolchain installation and frontend builds;
 missing secrets are reported by name, never by value. Tagged releases require the
 complete Windows, Linux and macOS x64/arm64 matrix, both Windows setup and portable EXEs,
-all four Linux formats, the macOS dmg and zip, x64 Windows/Linux updater feeds (macOS has no in-app updater), and the
-arm64-v8a Android APK. Manual
-Windows/Linux rehearsals may limit desktop targets but still include Android.
-Do not create a stable tag until signing credentials are configured. Old releases
+all four Linux formats, the macOS dmg and zip, and x64 Windows/Linux updater feeds (macOS has no in-app updater). Manual
+Windows/Linux rehearsals may limit desktop targets.
+Do not create a stable tag until the required release configuration is ready. Old releases
 and tags are removed separately after checking their exact names; CI does not delete
 release history automatically.
 
@@ -163,9 +144,9 @@ artifacts** are development candidates: even their `production` packages have
 source-build identity. Copying those packages to a Release does not turn them
 into official self-updating builds.
 
-1. Configure **Settings → Environments → release-signing → Required reviewers**
-   and the five Android signing secrets above. A reviewer must validate the exact
-   commit locally before approving. See [release requirements](release/README.md).
+1. Configure **Settings → Environments → release-signing → Required reviewers**.
+   A reviewer must validate the exact commit locally before approving. See
+   [release requirements](release/README.md).
 2. Change the root `package.json` version, for example to `0.1.2-beta.1`, and run:
 
    ```sh
@@ -193,11 +174,9 @@ into official self-updating builds.
    assembly succeed. The Release overview is generated from commits.
 
 For nightly builds use `0.1.2-nightly.1`, incrementing the serial for every
-release. The unified desktop/Android pipeline supports `alpha.n`, `beta.n`,
-`nightly.n` and `rc.n`, where `n` is 0–999; date serials such as
-`nightly.20261028` exceed Android's version-code bounds. SemVer orders these
-channels alphabetically, so `nightly.1` is newer than `beta.999` at the same
-base version. Do not expect a switch back to beta at that base to update clients.
+release. The pipeline supports `alpha.n`, `beta.n`, `nightly.n` and `rc.n`,
+where `n` is 0–999. SemVer orders these channels alphabetically, so `nightly.1`
+is newer than `beta.999` at the same base version. Do not expect a switch back to beta at that base to update clients.
 Use `0.1.2` for the corresponding stable release.
 
 To build a draft on an existing version tag manually, select that tag under

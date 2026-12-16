@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Yet Another Q Music Client</strong><br>
-  A native, unofficial QQ Music client for Windows, Linux, and Android.
+  A native, unofficial QQ Music client for Windows and Linux, sharing a Rust Core with a separate native Android client.
 </p>
 
 <p align="center">
@@ -18,7 +18,6 @@
   <a href="https://discord.gg/HJbqa3Rdn9"><img src="https://img.shields.io/discord/1566185302937178206?logo=discord&logoColor=white&label=Discord&color=5865F2" alt="Discord community"></a>
   <a href="https://aur.archlinux.org/packages/yaqmc-bin"><img src="https://img.shields.io/aur/version/yaqmc-bin?logo=archlinux&color=1793D1" alt="AUR version"></a>
   <img src="https://img.shields.io/badge/Electron-43-47848F?logo=electron&logoColor=white" alt="Electron 43">
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 or newer">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111" alt="React 19">
   <img src="https://img.shields.io/badge/Rust-1.88%2B-000?logo=rust&logoColor=white" alt="Rust 1.88 or newer">
 </p>
@@ -30,10 +29,10 @@
 
 ## Release status
 
-`v0.1.0` is the target stable release line. Once tagged, one release workflow builds Windows, Linux, and Android artifacts from
-the same Git commit; Windows and Android packages must pass signing gates, while Linux packages include SHA-256
-checksums. Hardware acceptance still varies by platform, so read the release notes before downloading and confirm
-the architecture and tested scope.
+`v0.1.0` is the target stable release line. Once tagged, the release workflow builds Windows and Linux artifacts from
+the same Git commit; Linux packages include SHA-256 checksums. Hardware acceptance still varies by platform, so read
+the release notes before downloading and confirm the architecture and tested scope. The native Android client is
+maintained separately in [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android).
 
 ## Highlights
 
@@ -64,7 +63,6 @@ Electron releases publish the package formats that each supported runner can bui
 | Windows  | x64 / AMD64, ARM64                 | NSIS `.exe`, portable `.exe`                                                            |
 | Linux    | x86_64 / AMD64, ARM64              | AppImage, Debian `.deb`, RPM `.rpm`, portable `.tar.gz`, AUR (`yaqmc-bin`, `yaqmc-git`) |
 | macOS    | x64 (Intel), ARM64 (Apple silicon) | `.dmg`, `.zip`; ad-hoc signed unless the release notes state Developer ID notarization  |
-| Android  | ARM64                              | signed `.apk`                                                                           |
 
 AMD64, x86_64, and the release label x64 name the same architecture. Windows i686/x86 packages are no longer published.
 macOS packages require macOS 12 or newer, do not support in-app updates or Now Playing media keys yet, and have not
@@ -75,9 +73,7 @@ Wayland. The x86_64 AppImage and the revision-bound `YAQMC-linux-x64-tester-<com
 only the tester bundle contains the diagnostics collector, verifier, and acceptance documents described in
 [the Linux guide](docs/linux.md).
 
-Android requires Android 8.0 or newer. GitHub Releases publish only an `arm64-v8a` APK; there is no Play Store,
-Android App Bundle, 32-bit APK, plugin host, or loopback Local API in Android v1. Verify the APK with
-`SHA256SUMS-android.txt` before sideloading. See the [Android guide](docs/android.md).
+Android users should use the separate [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) repository.
 
 ## Current status
 
@@ -120,9 +116,9 @@ The complete Electron desktop fetches the exact public `qm-api-rs` production pi
 npm run dev:desktop
 ```
 
-QQ Music transport, account state, cache policy, and playback state live in the shared Rust Core. The Electron and
-Android hosts provide their platform-specific secure storage, audio, and lifecycle integration. See
-[development](docs/development.md) for the pinned dependency and full boundary.
+QQ Music transport, account state, cache policy, and playback state live in the shared Rust Core. The Electron host
+provides secure storage, audio, and lifecycle integration; the native Android client provides its own equivalents.
+See [development](docs/development.md) for the pinned dependency and full boundary.
 
 In a native build, QQ Music guest mode is the default. Add `?provider=fake` to the application URL when recording
 deterministic UI evidence.
@@ -194,7 +190,7 @@ single-command capability and cannot access account or player state.
 - `scripts/collect-linux-diagnostics.sh` — privacy-bounded tester capture
 
 Start with [architecture](docs/architecture.md), [playback](docs/playback.md),
-[Android](docs/android.md),
+[YAQMC-Android](https://github.com/YAQMC/YAQMC-Android),
 [development](docs/development.md), [data locations and uninstall](docs/data-locations.md),
 [streaming](docs/streaming.md), [platform integration](docs/platform-integration.md),
 [Linux runtime](docs/linux.md), [QQ Music provider](docs/qqmusic-provider.md),

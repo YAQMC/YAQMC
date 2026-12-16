@@ -6,7 +6,7 @@
 
 ## 支持范围
 
-官方 Windows 安装版和便携 EXE，以及官方 Linux AppImage，支持 x64、arm64 自更新。deb/rpm、tar.gz、AUR、Git/本地构建及未知来源只提醒，请通过原分发渠道更新。Android 保持现有更新提醒。
+官方 Windows 安装版和便携 EXE，以及官方 Linux AppImage，支持 x64、arm64 自更新。deb/rpm、tar.gz、AUR、Git/本地构建及未知来源只提醒，请通过原分发渠道更新。
 
 本地优化构建或打包仍属于源码构建。宿主内嵌来源、完整 commit、tag 和架构，只有官方合法版本 tag 发布工作流会标记为官方 Release。运行时环境变量不能把本地构建变为官方包。历史可执行文件需要先手动安装一次包含新更新器的 Release。
 

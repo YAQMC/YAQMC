@@ -39,7 +39,7 @@ and hashes of all delivered archives.
 Do not publish a binary release if the required corresponding source is unavailable.
 
 The release workflow requires passing CI for the exact commit on `main` and
-configured Required reviewers on `release-signing` before desktop and Android
+configured Required reviewers on `release-signing` before desktop
 packaging. Approval attests that the maintainer ran the private provenance and
 provider-readiness gates locally on that commit. This is a human review boundary;
 Actions does not receive or independently inspect the private evidence. Missing

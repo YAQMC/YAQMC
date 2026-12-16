@@ -31,7 +31,6 @@ body:
       options:
         - Windows
         - macOS
-        - Android
         - iOS
         - iPadOS
         - Linux X11 / XWayland
