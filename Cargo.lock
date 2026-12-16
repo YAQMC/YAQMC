@@ -5511,21 +5511,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ffae5123b2d3fc086436f8834ae3ab053a283cfac8fe0a0b8eaae044768a4c4"
 
 [[package]]
-name = "yaqmc-android"
-version = "0.1.3-beta.6"
-dependencies = [
- "jni 0.22.4",
- "ndk-context",
- "rustls",
- "rustls-platform-verifier",
- "serde_json",
- "tokio",
- "tracing",
- "yaqmc-core",
- "yaqmc-protocol",
-]
-
-[[package]]
 name = "yaqmc-core"
 version = "0.1.3-beta.6"
 dependencies = [
