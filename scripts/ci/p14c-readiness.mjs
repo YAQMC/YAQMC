@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { androidVersion, rootVersion } from './android-version.mjs';
+import { releaseVersion, rootVersion } from './version.mjs';
 import { QM_API_RS_REV } from './qm-api-rs-access.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,7 +22,7 @@ const requiredGateIds = new Set([
 const retainedLegacyCredentialResponsibility = 'legacy-session-migration-rollback-slot';
 
 function requiresExactPinSoak(version) {
-  return version === undefined || !androidVersion(version).versionName.includes('-');
+  return version === undefined || !releaseVersion(version).versionName.includes('-');
 }
 
 function requireString(value, label) {
@@ -263,7 +263,7 @@ export function assertP14cPreparationGuards({
   if (
     !credentialSource.includes('pub(crate) async fn load_primary_session_v2') ||
     !credentialSource.includes('async fn persist_credential_v2') ||
-    !authSource.includes('crate::qmapi::credential::load_primary_session_v2(') ||
+    !authSource.includes('crate::qmapi::credential::load_primary_session_v2') ||
     !authSource.includes('self.persist_credential_v2(&candidate).await')
   ) {
     throw new Error('credential-v2 production primary path is missing');

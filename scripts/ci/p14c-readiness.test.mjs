@@ -132,7 +132,7 @@ test('prereleases retain non-soak gates and the current dependency pin check', (
 
 test('invalid version labels cannot disable the stable release soak requirement', () => {
   for (const version of ['', 'unknown-beta.1', '1.2.3-beta']) {
-    assert.throws(() => validateP14cRecord(currentRecord(), version), /Android release version/);
+    assert.throws(() => validateP14cRecord(currentRecord(), version), /Release version/);
   }
 });
 
