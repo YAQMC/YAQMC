@@ -25,6 +25,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "c.y.qq.com",
     "c6.y.qq.com",
     "api.tencentmusic.com",
+    "stat6.y.qq.com",
     "ssl.ptlogin2.qq.com",
     "ssl.ptlogin2.graph.qq.com",
     "xui.ptlogin2.qq.com",
@@ -1315,6 +1316,7 @@ mod tests {
         for url in [
             "https://u.y.qq.com/path",
             "https://ssl.ptlogin2.graph.qq.com/path",
+            "https://stat6.y.qq.com/android/fcgi-bin/imusic_tj",
             "https://y.qq.com:443/path",
         ] {
             assert!(

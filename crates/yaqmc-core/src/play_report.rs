@@ -369,11 +369,14 @@ impl PlayReportService {
             .await
             .unwrap_or_else(|_| Err(failure("outcome-unknown")));
         tracing::debug!(
-            target: "play_report",
             song_id = pending.song_id,
             played_ms = pending.played_ms,
             ok = result.is_ok(),
-            error = result.as_ref().err().map(|error| error.code.as_str()).unwrap_or(""),
+            error = result
+                .as_ref()
+                .err()
+                .map(|error| error.code.as_str())
+                .unwrap_or(""),
             "listening duration report completed"
         );
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());

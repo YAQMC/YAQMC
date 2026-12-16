@@ -20,6 +20,7 @@ const PRODUCTION_HOSTS: &[&str] = &[
     "c.y.qq.com",
     "c6.y.qq.com",
     "api.tencentmusic.com",
+    "stat6.y.qq.com",
     "ssl.ptlogin2.qq.com",
     "ssl.ptlogin2.graph.qq.com",
     "xui.ptlogin2.qq.com",
@@ -919,6 +920,7 @@ mod tests {
     fn production_hosts_are_listed() {
         assert!(is_allowed_host("u.y.qq.com"));
         assert!(is_allowed_host("api.tencentmusic.com"));
+        assert!(is_allowed_host("stat6.y.qq.com"));
         assert!(is_allowed_host("lp.open.weixin.qq.com"));
         assert!(is_allowed_host("isure.stream.qqmusic.qq.com"));
         assert!(is_allowed_host("bucket.cos.ap-guangzhou.myqcloud.com"));
