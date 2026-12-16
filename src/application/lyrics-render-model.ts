@@ -12,8 +12,8 @@ export interface RenderLyricWord {
 /**
  * Platform-neutral lyric presentation line.
  *
- * Both the web AMLL renderer and Android-native renderer should consume this model so timing,
- * secondary-line visibility, duet mapping and invalid-data filtering stay identical.
+ * The AMLL renderer consumes this model so timing, secondary-line visibility, duet mapping and
+ * invalid-data filtering stay identical across renderers.
  */
 export interface RenderLyricLine {
   sourceLineIndex: number;

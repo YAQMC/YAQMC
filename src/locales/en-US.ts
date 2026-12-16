@@ -755,11 +755,7 @@ export const enUS = {
     secureStore: 'The secure credential store is unavailable',
     signIn: 'Sign in with QQ',
     signInQq: 'Continue with QQ',
-    signInQqMusicApp: 'Open QQ Music to sign in',
-    reopenQqMusicApp: 'Open QQ Music again',
     signInQr: 'Sign in with QR code',
-    mobileCurrentQrNotice:
-      'This QR belongs to the current attempt. Open QQ Music again, or scan this QR using QQ Music. Signing in to QQ Music itself does not complete YAQMC authorization.',
     retry: 'Start again',
     signInWechat: 'Continue with WeChat',
     signOut: 'Sign out on this device',
@@ -769,8 +765,6 @@ export const enUS = {
     qrNotice:
       'YAQMC displays a QR code from {{provider}}. Scan it with the matching app to authorize.',
     noMethods: 'No login method is available. Check the provider configuration and try again.',
-    mobileQqNotice:
-      'YAQMC opens the QQ Music app for authorization. If it is unavailable, a QR code remains available for another device.',
     cancel: 'Cancel sign-in',
     refresh: 'Refresh QR code',
     busy: 'Please wait…',
@@ -806,8 +800,6 @@ export const enUS = {
       idle: 'No update check has run yet.',
       download: 'Download',
       release: 'Release page',
-      androidReleaseDescription:
-        'Android opens the signed APK on GitHub Releases and never installs it automatically.',
       releaseAction: 'Open release page',
       install: 'Restart to install',
       installDescription: 'Installs only after you click. Playback will stop.',
@@ -1051,22 +1043,6 @@ export const enUS = {
       desktopDescription: 'A movable, resizable current-and-next lyric window.',
       island: 'Lyrics Island',
       islandDescription: 'A compact top-center lyric and playback surface.',
-      androidFloating: 'Floating lyrics',
-      androidFloatingDescription:
-        'A lyric bar over other apps while YAQMC is in the background. Needs “Display over other apps”. Drag to move, tap the lyrics to open YAQMC; the toolbar locks or closes it.',
-      androidIsland: 'System island / Fluid Cloud',
-      androidIslandDescription:
-        'No compatible system lyrics plugin is bundled in this build. The previous floating pill has been removed. Developers can contribute an adapter for your phone’s system.',
-      androidIslandReadyDescription:
-        'An available system lyrics plugin handles this feature. Display behavior depends on the phone’s system and vendor authorization.',
-      androidPluginGuide: 'Plugin development',
-      androidPluginContribute: 'Contribute an adapter',
-      androidLinkError: 'Could not open the link. Please try again.',
-      androidUnlockHint:
-        'Touches pass through locked lyrics and the toolbar is hidden. Unlock here to move or close the lyrics again.',
-      carBluetooth: 'Car Bluetooth lyrics (compatibility)',
-      carBluetoothDescription:
-        'Bluetooth (AVRCP) has no lyric field. While a Bluetooth audio device is connected, the current line replaces the track title (song and artist move to the artist field) for every media display, including the lock screen. At most one update per second; off restores normal titles immediately.',
       enable: 'Enable {{name}}',
       alwaysOnTop: 'Always on top',
       alwaysOnTopDescription: 'Keep the lyric utility above normal application windows.',
@@ -1138,8 +1114,6 @@ export const enUS = {
         details: 'Details',
         moreActions: 'More actions for {{name}}',
         advanced: 'Advanced: Safe Mode and Developer Mode',
-        developerModeAndroid:
-          'Developer Mode works on Android, but loading unpacked folders is a desktop-only feature. Packaged .yaqmc-plugin files install normally.',
         sourceStore: 'Plugin Store · {{repository}}',
         sourceTrusted: 'Trusted signed source',
         sourceBuiltin: 'Built in',
@@ -1625,7 +1599,6 @@ export const enUS = {
       renderer: 'Renderer',
       audioBackend: 'Audio backend',
       browserPreview: 'Browser preview',
-      androidWebView: 'Android System WebView',
       links: 'Project links',
       repository: 'GitHub repository',
       releases: 'Releases',

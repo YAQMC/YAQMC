@@ -116,8 +116,6 @@ export interface LyricDisplaySettings {
   focusSidebarCollapsed: boolean;
   wordEffect: LyricWordEffect;
   fontWeight: LyricFontWeight;
-  /** Android opt-in: lyric line as the media title while a Bluetooth audio output is active. */
-  carBluetoothLyrics: boolean;
 }
 
 /** Settings forwarded to the official Apple Music-like Lyrics renderer. */
@@ -212,7 +210,6 @@ export const defaultPreferences: AppPreferences = {
     focusSidebarCollapsed: false,
     wordEffect: 'jump',
     fontWeight: '700',
-    carBluetoothLyrics: false,
   },
   amll: {
     enableSpring: true,
@@ -405,7 +402,6 @@ export function normalizePreferences(value: unknown): AppPreferences {
         LYRIC_FONT_WEIGHTS.includes(lyrics.fontWeight as LyricFontWeight)
           ? (lyrics.fontWeight as LyricFontWeight)
           : '700',
-      carBluetoothLyrics: lyrics.carBluetoothLyrics === true,
     },
     amll: {
       enableSpring: typeof amll.enableSpring === 'boolean' ? amll.enableSpring : true,

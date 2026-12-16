@@ -100,10 +100,9 @@ export function updateStatusCopy(payload: UpdatePayload): string {
   }
 }
 
-export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' | 'notify' }) {
+export function SettingsUpdateSection() {
   const { t } = useTranslation('settings', { keyPrefix: 'updates' });
   const [payload, setPayload] = useState<UpdatePayload>(IDLE_UPDATE_PAYLOAD);
-  const notifyOnly = mode === 'notify';
   const eventRevision = useRef(0);
 
   useEffect(() => {
@@ -119,17 +118,17 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
         const value = await client.invoke('host_updater_status');
         if (!disposed && revision === eventRevision.current && value?.state) setPayload(value);
       } catch {
-        /* Older and Android hosts deliver update status through events. */
+        /* Some hosts deliver update status through events only. */
       }
     };
-    if (!notifyOnly) void refresh();
-    const timer = notifyOnly ? undefined : setInterval(() => void refresh(), 1000);
+    void refresh();
+    const timer = setInterval(() => void refresh(), 1000);
     return () => {
       disposed = true;
       unlisten();
-      if (timer) clearInterval(timer);
+      clearInterval(timer);
     };
-  }, [notifyOnly]);
+  }, []);
 
   const check = async () => {
     if (isUpdateCheckBusy(payload.state)) return;
@@ -180,11 +179,9 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
 
   const busy = isUpdateCheckBusy(payload.state);
   const showDownload =
-    !notifyOnly &&
-    ['available', 'error', 'cancelled'].includes(payload.state) &&
-    payload.canInstall;
+    ['available', 'error', 'cancelled'].includes(payload.state) && payload.canInstall;
   const showReleaseLink = Boolean(payload.releaseUrl);
-  const showInstall = !notifyOnly && payload.state === 'ready-to-install' && payload.canInstall;
+  const showInstall = payload.state === 'ready-to-install' && payload.canInstall;
   const size = (bytes: number) =>
     `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MiB`;
   const reason =
@@ -203,7 +200,7 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
       <div className="settings-section__heading">
         <div>
           <h2>{t('title')}</h2>
-          <p>{notifyOnly ? t('androidReleaseDescription') : t('description')}</p>
+          <p>{t('description')}</p>
         </div>
       </div>
       <div className="settings-card">
@@ -241,7 +238,7 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
             </div>
           </div>
         )}
-        {!notifyOnly && payload.buildSource && (
+        {payload.buildSource && (
           <div className="settings-row">
             <div>
               <strong>{t('prerelease')}</strong>
@@ -320,7 +317,7 @@ export function SettingsUpdateSection({ mode = 'install' }: { mode?: 'install' |
           <div className="settings-row">
             <div>
               <strong>{t('release')}</strong>
-              <span>{notifyOnly ? t('androidReleaseDescription') : t('releaseDescription')}</span>
+              <span>{t('releaseDescription')}</span>
               {payload.releaseNotes ? (
                 <details className="settings-update-notes">
                   <summary>{t('commits')}</summary>

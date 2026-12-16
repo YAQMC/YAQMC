@@ -97,27 +97,6 @@ describe('application update controls', () => {
       }),
     );
   });
-  it('keeps source and Android hosts notification-only', () => {
-    render(<SettingsUpdateSection mode="notify" />);
-    act(() =>
-      mocks.handler?.(
-        payload({
-          state: 'available',
-          canInstall: true,
-          buildSource: 'source',
-          version: '2.0.0',
-          releaseUrl: candidate.releaseUrl,
-          installDisabledReason: 'non-release-build',
-        }),
-      ),
-    );
-    expect(
-      screen.queryByRole('button', { name: 'Download, update and restart' }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Receive prereleases' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open release page' }));
-    expect(mocks.open).toHaveBeenCalledWith(candidate.releaseUrl);
-  });
   it('renders commit titles as text and only opens verified commit links', () => {
     const sha = 'a'.repeat(40);
     render(<SettingsUpdateSection />);

@@ -349,7 +349,7 @@
   transform: translateX(-50%);
 }
 
-/* Native Android player surfaces inherit the WebView safe-area contract. */
+/* The lyrics stage fills the safe-area viewport. */
 .app-shell .lyrics-stage {
   width: 100%;
   height: 100dvh;

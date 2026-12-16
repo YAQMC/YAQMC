@@ -88,7 +88,7 @@
 }
 
 .app-shell {
-  /* Android injects --safe-area-inset-*; browsers fall back to env(); desktop resolves to 0. */
+  /* Hosts may inject --safe-area-inset-*; browsers fall back to env(); desktop resolves to 0. */
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));

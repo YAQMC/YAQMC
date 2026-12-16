@@ -41,7 +41,7 @@ export interface NavigationHistoryController {
   canGoBack: boolean;
   canGoForward: boolean;
   direction: 'forward' | 'back';
-  /** Live view for event handlers registered once (e.g. the Android back button). */
+  /** Live view for event handlers registered once. */
   historyRef: RefObject<NavigationHistory>;
   navigate: (route: AppRoute) => void;
   goBack: () => void;

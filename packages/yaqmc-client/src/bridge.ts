@@ -14,7 +14,7 @@ export interface HostCapabilities {
   fileImport: boolean;
   nativeShare: boolean;
   deepLinks: boolean;
-  updateMode: 'install' | 'notify' | 'none';
+  updateMode: 'install' | 'none';
 }
 
 export const DESKTOP_HOST_CAPABILITIES: Readonly<HostCapabilities> = {

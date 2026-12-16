@@ -60,7 +60,7 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-// Phones and Android collapse the account sections into Library (MediaLibraryPage links them).
+// Narrow layouts collapse the account sections into Library (MediaLibraryPage links them).
 const compactItems: NavItem[] = [
   { page: 'home', labelKey: 'home', icon: Home },
   { page: 'explore', labelKey: 'explore', icon: Compass },

@@ -2633,7 +2633,7 @@ export function SettingsPage({ setting }: { setting?: SettingId } = {}) {
         </SettingsSection>
       )}
 
-      {host.updateMode !== 'none' && <SettingsUpdateSection mode={host.updateMode} />}
+      {host.updateMode === 'install' && <SettingsUpdateSection />}
 
       <SettingsSection title={t('about.title')} description={t('about.description')}>
         <div className="settings-about">
