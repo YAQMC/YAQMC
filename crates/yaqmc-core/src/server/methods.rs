@@ -153,6 +153,7 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "player_play_queue_entry",
     "player_play",
     "player_pause",
+    "player_stop",
     "player_toggle",
     "player_next",
     "player_previous",
@@ -217,6 +218,7 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "plugin_active_resources",
     "plugin_diagnostics",
     "plugin_runtime_start",
+    "plugin_runtime_authorize",
     "plugin_runtime_ready",
     "plugin_runtime_stop",
     "plugin_mark_failed",
@@ -1651,6 +1653,11 @@ async fn invoke_core(
             .pause()
             .await
             .map_err(|error| error.to_string())),
+        "player_stop" => cmd(core
+            .player()
+            .stop()
+            .await
+            .map_err(|error| error.to_string())),
         "player_toggle" => cmd(core
             .player()
             .toggle()
@@ -2081,6 +2088,23 @@ async fn invoke_core(
             cmd(ops::plugin_runtime_start(&core.plugins(), &plugin_id))
         }
         #[cfg(feature = "plugins")]
+        "plugin_runtime_authorize" => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct PermissionCheck {
+                token: String,
+                permission: String,
+            }
+            let PermissionCheck { token, permission } = parse(&params)?;
+            let (permission, _) = crate::plugin::permissions::parse_permission(&permission)
+                .map_err(|error| DispatchError::InvalidParams(error.to_string()))?;
+            cmd(core
+                .plugins()
+                .check_permission(&token, permission)
+                .map(|_| json!({"ok": true}))
+                .map_err(|error| error.to_string()))
+        }
+        #[cfg(feature = "plugins")]
         "plugin_runtime_ready" => {
             let TokenParams { token } = parse(&params)?;
             cmd(core
@@ -2328,6 +2352,7 @@ async fn invoke_core(
         | "plugin_active_resources"
         | "plugin_diagnostics"
         | "plugin_runtime_start"
+        | "plugin_runtime_authorize"
         | "plugin_runtime_ready"
         | "plugin_runtime_stop"
         | "plugin_mark_failed"
