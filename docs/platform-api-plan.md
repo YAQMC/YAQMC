@@ -786,14 +786,12 @@ npm run provider:platform
 npm run typecheck --workspace @yaqmc/desktop
 npm run test --workspace @yaqmc/desktop
 npm run build --workspace @yaqmc/desktop
-npm run android:check
-npm run android:build:debug
 git diff --check
 ```
 
 - 缺少 Cargo 离线依赖时，先记录缺项，再针对性获取已锁定依赖；不删除 `--locked` 让依赖漂移。
 - 硬性文档/格式失败如来自原有未跟踪交接文件，应单独说明归属，不批量清理用户文件。
-- Android 编译不等于真机通过；ADB 状态、安装/运行版本及测试账户授权须在执行时重新确认。
+- Android 客户端构建与真机验收由独立的 YAQMC-Android 仓库负责。
 - Electron smoke/E2E 用隔离 profile；Linux 在实际 Linux runner 或环境验证，交叉编译不代替运行测试。
 - provenance/readiness 的 report 和 enforce 分开执行；预计 pending 的 enforce 失败也是有效阻断证据，
   不能改 gate 为 pass 或复用旧 waiver 来消除它。
