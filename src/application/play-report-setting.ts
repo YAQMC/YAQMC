@@ -2,18 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlayReportStatus } from '@yaqmc/client';
 import { getYaqmcClient } from './yaqmc-runtime';
 
+interface PlayReportState {
+  key: string;
+  status: PlayReportStatus | null;
+  error: boolean;
+}
+
 export function usePlayReportSetting(providerId: string, profileId: string) {
   const supported = providerId === 'qqmusic';
-  const [status, setStatus] = useState<PlayReportStatus | null>(null);
+  const scopeKey = `${providerId}\u0000${profileId}`;
+  const [state, setState] = useState<PlayReportState>({
+    key: '',
+    status: null,
+    error: false,
+  });
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
   const request = useRef(0);
   const busy = useRef(false);
 
   useEffect(() => {
     request.current += 1;
-    setStatus(null);
-    setError(false);
     if (!supported) return;
     let disposed = false;
     const id = request.current;
@@ -21,17 +29,18 @@ export function usePlayReportSetting(providerId: string, profileId: string) {
       .invoke('provider_play_report', { providerId, profileId })
       .then((value) => {
         if (!disposed && id === request.current) {
-          setStatus(value);
-          setError(false);
+          setState({ key: scopeKey, status: value, error: false });
         }
       })
       .catch(() => {
-        if (!disposed && id === request.current) setError(true);
+        if (!disposed && id === request.current) {
+          setState((previous) => ({ key: scopeKey, status: previous.status, error: true }));
+        }
       });
     return () => {
       disposed = true;
     };
-  }, [supported, providerId, profileId]);
+  }, [scopeKey, supported, providerId, profileId]);
 
   const configure = useCallback(
     async (enabled: boolean) => {
@@ -46,18 +55,26 @@ export function usePlayReportSetting(providerId: string, profileId: string) {
           enabled,
         });
         if (id === request.current) {
-          setStatus(value);
-          setError(false);
+          setState({ key: scopeKey, status: value, error: false });
         }
       } catch {
-        if (id === request.current) setError(true);
+        if (id === request.current) {
+          setState((previous) => ({ key: scopeKey, status: previous.status, error: true }));
+        }
       } finally {
         busy.current = false;
         setPending(false);
       }
     },
-    [supported, providerId, profileId],
+    [scopeKey, supported, providerId, profileId],
   );
 
-  return { supported, status, pending, error, configure };
+  const current = state.key === scopeKey;
+  return {
+    supported,
+    status: current ? state.status : null,
+    pending,
+    error: current ? state.error : false,
+    configure,
+  };
 }
