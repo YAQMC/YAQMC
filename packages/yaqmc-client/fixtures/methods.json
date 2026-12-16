@@ -1445,6 +1445,19 @@
   {
     "allowedOrigins": [
       "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
+    "name": "player_stop",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "control",
+    "timeoutMs": 10000
+  },
+  {
+    "allowedOrigins": [
+      "host",
       "main",
       "lyrics-desktop",
       "lyrics-island"
@@ -2434,6 +2447,18 @@
     ],
     "mainWindowOnly": true,
     "name": "plugin_runtime_start",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "standard",
+    "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
+      "host"
+    ],
+    "mainWindowOnly": false,
+    "name": "plugin_runtime_authorize",
     "owner": "core",
     "requestCap": 1048576,
     "responseCap": 1048576,

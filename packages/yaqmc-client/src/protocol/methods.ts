@@ -219,6 +219,7 @@ export const MIGRATED_METHOD_NAMES = [
   'player_play_queue_entry',
   'player_play',
   'player_pause',
+  'player_stop',
   'player_toggle',
   'player_next',
   'player_previous',
@@ -294,6 +295,7 @@ export const MIGRATED_METHOD_NAMES = [
   'plugin_active_resources',
   'plugin_diagnostics',
   'plugin_runtime_start',
+  'plugin_runtime_authorize',
   'plugin_runtime_ready',
   'plugin_runtime_stop',
   'plugin_mark_failed',
@@ -574,6 +576,7 @@ export type MethodParams = Exhaustive<{
   player_play_queue_entry: { entryId: string };
   player_play: void;
   player_pause: void;
+  player_stop: void;
   player_toggle: void;
   player_next: void;
   player_previous: void;
@@ -653,6 +656,7 @@ export type MethodParams = Exhaustive<{
   plugin_active_resources: void;
   plugin_diagnostics: void;
   plugin_runtime_start: { pluginId: string };
+  plugin_runtime_authorize: { token: string; permission: string };
   plugin_runtime_ready: { token: string };
   plugin_runtime_stop: { token: string };
   plugin_mark_failed: { id: string; reason: string };
@@ -824,6 +828,7 @@ export type MethodResult = Exhaustive<{
   player_play_queue_entry: PlayerSnapshot;
   player_play: PlayerSnapshot;
   player_pause: PlayerSnapshot;
+  player_stop: PlayerSnapshot;
   player_toggle: PlayerSnapshot;
   player_next: PlayerSnapshot;
   player_previous: PlayerSnapshot;
@@ -899,6 +904,7 @@ export type MethodResult = Exhaustive<{
   plugin_active_resources: ActivePluginResources;
   plugin_diagnostics: PluginDiagnostic[];
   plugin_runtime_start: string;
+  plugin_runtime_authorize: { ok: boolean };
   plugin_runtime_ready: null;
   plugin_runtime_stop: void;
   plugin_mark_failed: PluginRecord;
