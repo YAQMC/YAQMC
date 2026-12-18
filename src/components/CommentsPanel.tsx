@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Heart, MessageCircle, X } from 'lucide-react';
+import { ChevronDown, Heart, MessageCircle, Reply, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCommentsPanelStore } from '../application/comments-panel-store';
 import { useSongComments } from '../application/song-comments';
@@ -8,6 +8,11 @@ import { useSafeArtworkSource } from '../application/artwork-source';
 import type { CommentSort, Song, SongComment } from '../domain/music';
 import { IconButton } from './ui/IconButton';
 import '../styles/comments.css';
+
+function isLoginError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  return error.code === 'authentication-expired' || error.code === 'authorization-rejected';
+}
 
 function CommentAvatar({ comment, song }: { comment: SongComment; song: Song }) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -28,16 +33,79 @@ function CommentAvatar({ comment, song }: { comment: SongComment; song: Song }) 
   );
 }
 
+function CommentLike({
+  comment,
+  writesSupported,
+  onToggleLike,
+}: {
+  comment: SongComment;
+  writesSupported: boolean;
+  onToggleLike?: (comment: SongComment) => Promise<unknown>;
+}) {
+  const { t, i18n } = useTranslation('lyrics', { keyPrefix: 'comments' });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<'login' | 'failed' | null>(null);
+  const count = new Intl.NumberFormat(i18n.resolvedLanguage, {
+    notation: 'compact',
+  }).format(comment.likedCount);
+  if (!writesSupported || !onToggleLike) {
+    return (
+      <span className="song-comment__likes" aria-label={t('likes', { count: comment.likedCount })}>
+        <Heart size={13} aria-hidden="true" />
+        {count}
+      </span>
+    );
+  }
+  return (
+    <span className="song-comment__likes-wrap">
+      <button
+        type="button"
+        className="song-comment__likes song-comment__likes--button"
+        aria-pressed={Boolean(comment.isLiked)}
+        aria-label={t(comment.isLiked ? 'unlike' : 'like')}
+        disabled={pending}
+        onClick={async () => {
+          setError(null);
+          setPending(true);
+          try {
+            await onToggleLike(comment);
+          } catch (failure) {
+            setError(isLoginError(failure) ? 'login' : 'failed');
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
+        <Heart size={13} fill={comment.isLiked ? 'currentColor' : 'none'} aria-hidden="true" />
+        {count}
+      </button>
+      {error && (
+        <span className="song-comment__error" role="alert">
+          {t(error === 'login' ? 'loginRequired' : 'likeFailed')}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function CommentRow({
   comment,
   song,
   repliesSupported,
+  writesSupported = false,
   reply = false,
+  onReply,
+  onToggleLike,
+  refreshToken = 0,
 }: {
   comment: SongComment;
   song: Song;
   repliesSupported: boolean;
+  writesSupported?: boolean;
   reply?: boolean;
+  onReply?: (comment: SongComment) => void;
+  onToggleLike?: (comment: SongComment) => Promise<unknown>;
+  refreshToken?: number;
 }) {
   const { t, i18n } = useTranslation('lyrics', { keyPrefix: 'comments' });
   const [expanded, setExpanded] = useState(false);
@@ -94,22 +162,30 @@ function CommentRow({
           </blockquote>
         )}
         <div className="song-comment__meta">
-          {validDate && (
-            <time dateTime={validDate.toISOString()}>
-              {new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' }).format(
-                validDate,
-              )}
-            </time>
-          )}
-          <span
-            className="song-comment__likes"
-            aria-label={t('likes', { count: comment.likedCount })}
-          >
-            <Heart size={13} aria-hidden="true" />
-            {new Intl.NumberFormat(i18n.resolvedLanguage, { notation: 'compact' }).format(
-              comment.likedCount,
+          <span className="song-comment__meta-start">
+            {validDate && (
+              <time dateTime={validDate.toISOString()}>
+                {new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+                  dateStyle: 'medium',
+                }).format(validDate)}
+              </time>
+            )}
+            {writesSupported && onReply && (
+              <button
+                type="button"
+                className="song-comments__text-button song-comment__reply-button"
+                onClick={() => onReply(comment)}
+              >
+                <Reply size={12} aria-hidden="true" />
+                {t('reply')}
+              </button>
             )}
           </span>
+          <CommentLike
+            comment={comment}
+            writesSupported={writesSupported}
+            onToggleLike={onToggleLike}
+          />
         </div>
         {!reply && repliesSupported && Boolean(comment.replyCount) && (
           <button
@@ -123,15 +199,40 @@ function CommentRow({
             <ChevronDown size={13} style={{ transform: replies ? 'rotate(180deg)' : undefined }} />
           </button>
         )}
-        {replies && <CommentReplies song={song} parentId={comment.id} />}
+        {replies && (
+          <CommentReplies
+            song={song}
+            parentId={comment.id}
+            onReply={onReply}
+            refreshToken={refreshToken}
+          />
+        )}
       </div>
     </article>
   );
 }
 
-function CommentReplies({ song, parentId }: { song: Song; parentId: string }) {
+function CommentReplies({
+  song,
+  parentId,
+  onReply,
+  refreshToken,
+}: {
+  song: Song;
+  parentId: string;
+  onReply?: (comment: SongComment) => void;
+  refreshToken: number;
+}) {
   const { t } = useTranslation('lyrics', { keyPrefix: 'comments' });
   const state = useSongComments(song, true, 'new', parentId);
+  const { restart } = state;
+  const seenRefresh = useRef(refreshToken);
+  useEffect(() => {
+    if (seenRefresh.current === refreshToken) return;
+    seenRefresh.current = refreshToken;
+    if (typeof restart === 'function') restart();
+  }, [refreshToken, restart]);
+  const writesSupported = Boolean(state.writesSupported);
   return (
     <div
       className="song-comment__replies"
@@ -143,7 +244,20 @@ function CommentReplies({ song, parentId }: { song: Song; parentId: string }) {
         </button>
       )}
       {state.items.map((comment) => (
-        <CommentRow key={comment.id} comment={comment} song={song} repliesSupported={false} reply />
+        <CommentRow
+          key={comment.id}
+          comment={comment}
+          song={song}
+          repliesSupported={false}
+          writesSupported={writesSupported}
+          reply
+          onReply={onReply}
+          onToggleLike={
+            typeof state.setCommentLiked === 'function'
+              ? (target) => state.setCommentLiked(target.id, !target.isLiked)
+              : undefined
+          }
+        />
       ))}
       {state.status === 'loading' && (
         <p className="song-comments__status" role="status">
@@ -183,8 +297,16 @@ function CommentsDrawer({ song }: { song: Song }) {
   const { t } = useTranslation('lyrics', { keyPrefix: 'comments' });
   const close = useCommentsPanelStore((state) => state.close);
   const [sort, setSort] = useState<CommentSort>('hot');
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [composerError, setComposerError] = useState<'login' | 'failed' | null>(null);
+  const [replyTarget, setReplyTarget] = useState<SongComment | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
   const state = useSongComments(song, true, sort);
   const dialog = useRef<HTMLDialogElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const node = dialog.current;
     const previous = document.activeElement;
@@ -194,6 +316,43 @@ function CommentsDrawer({ song }: { song: Song }) {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
+  useEffect(() => {
+    if (replyTarget) composer.current?.focus();
+  }, [replyTarget]);
+  const canAutoLoad =
+    state.status === 'ready' && state.hasMore && !state.loadingMore && !state.error;
+  const { loadMore } = state;
+  useEffect(() => {
+    const root = list.current;
+    const target = sentinel.current;
+    if (!root || !target || !canAutoLoad || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      },
+      { root, rootMargin: '240px' },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [canAutoLoad, loadMore]);
+  const writesSupported = Boolean(state.writesSupported);
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || sending || typeof state.createComment !== 'function') return;
+    setSending(true);
+    setComposerError(null);
+    try {
+      await state.createComment(content, replyTarget?.id);
+      setDraft('');
+      setReplyTarget(null);
+      setRefreshToken((value) => value + 1);
+    } catch (error) {
+      setComposerError(isLoginError(error) ? 'login' : 'failed');
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <dialog
       ref={dialog}
@@ -242,7 +401,12 @@ function CommentsDrawer({ song }: { song: Song }) {
             </button>
           ))}
         </nav>
-        <div key={sort} className="song-comments__list" aria-busy={state.status === 'loading'}>
+        <div
+          ref={list}
+          key={sort}
+          className="song-comments__list"
+          aria-busy={state.status === 'loading'}
+        >
           {state.windowStart > 0 && (
             <button className="song-comments__text-button" type="button" onClick={state.restart}>
               {t('backToStart')}
@@ -265,6 +429,14 @@ function CommentsDrawer({ song }: { song: Song }) {
               comment={comment}
               song={song}
               repliesSupported={state.repliesSupported}
+              writesSupported={writesSupported}
+              onReply={writesSupported ? setReplyTarget : undefined}
+              onToggleLike={
+                writesSupported && typeof state.setCommentLiked === 'function'
+                  ? (target) => state.setCommentLiked(target.id, !target.isLiked)
+                  : undefined
+              }
+              refreshToken={refreshToken}
             />
           ))}
           {(state.status === 'unsupported' ||
@@ -295,11 +467,53 @@ function CommentsDrawer({ song }: { song: Song }) {
               <ChevronDown size={15} />
             </button>
           )}
+          <div ref={sentinel} className="song-comments__sentinel" aria-hidden="true" />
         </div>
-        <footer className="song-comments__footer">
-          <MessageCircle size={14} />
-          {t('footer')}
-        </footer>
+        {writesSupported ? (
+          <form className="song-comments__composer" onSubmit={submit}>
+            {replyTarget && (
+              <div className="song-comments__reply-target">
+                <span>{t('replyTo', { name: replyTarget.author || t('anonymous') })}</span>
+                <button
+                  type="button"
+                  className="song-comments__text-button"
+                  onClick={() => setReplyTarget(null)}
+                >
+                  {t('cancelReply')}
+                </button>
+              </div>
+            )}
+            <div className="song-comments__composer-row">
+              <textarea
+                ref={composer}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={t('composerPlaceholder')}
+                aria-label={t('composerPlaceholder')}
+                rows={2}
+                maxLength={1000}
+                disabled={sending}
+              />
+              <button
+                className="song-comments__send"
+                type="submit"
+                disabled={sending || !draft.trim()}
+              >
+                {t(sending ? 'sending' : 'send')}
+              </button>
+            </div>
+            {composerError && (
+              <p className="song-comments__composer-error" role="alert">
+                {t(composerError === 'login' ? 'loginRequired' : 'sendFailed')}
+              </p>
+            )}
+          </form>
+        ) : (
+          <footer className="song-comments__footer">
+            <MessageCircle size={14} />
+            {t('footer')}
+          </footer>
+        )}
       </section>
     </dialog>
   );

@@ -12,6 +12,8 @@ import type {
   CatalogSearchKind,
   CollectPlaylistRequest,
   CreatePlaylistRequest,
+  CreateSongCommentRequest,
+  CreatedSongComment,
   DeletePlaylistRequest,
   DiscoverFeed,
   EntityId,
@@ -28,8 +30,10 @@ import type {
   RemotePlayHistoryItem,
   RenamePlaylistRequest,
   SearchResult,
+  SetSongCommentLikedRequest,
   ShareTarget,
   Song,
+  SongCommentLikeState,
   SongDanmakuRequest,
   SongDanmakuWindow,
 } from '../../domain/music';
@@ -43,6 +47,8 @@ export class NativeMusicProvider implements MusicProvider {
   readonly profileId: string;
   readonly displayName: string;
   readonly getComments?: MusicProvider['getComments'];
+  readonly createComment?: MusicProvider['createComment'];
+  readonly setCommentLiked?: MusicProvider['setCommentLiked'];
   readonly getDanmaku?: MusicProvider['getDanmaku'];
   readonly getMusicVideo?: MusicProvider['getMusicVideo'];
 
@@ -56,6 +62,10 @@ export class NativeMusicProvider implements MusicProvider {
     if (descriptor.capabilities.comments) {
       this.getComments = (request, signal) =>
         this.request('provider_comments', { request }, signal);
+      this.createComment = (request: CreateSongCommentRequest, signal?: AbortSignal) =>
+        this.request<CreatedSongComment>('provider_create_comment', { request }, signal);
+      this.setCommentLiked = (request: SetSongCommentLikedRequest, signal?: AbortSignal) =>
+        this.request<SongCommentLikeState>('provider_set_comment_liked', { request }, signal);
     }
     if (descriptor.capabilities.danmaku) {
       this.getDanmaku = (

@@ -159,6 +159,66 @@ describe('comments drawer', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('limit of 500 replies');
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
+  it('loads the next page automatically when the list nears its end', () => {
+    const callbacks: IntersectionObserverCallback[] = [];
+    class Observer {
+      constructor(callback: IntersectionObserverCallback) {
+        callbacks.push(callback);
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    }
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const loadMore = vi.fn();
+    useComments.mockReturnValue({ ...state, loadMore });
+    useCommentsPanelStore.getState().open(allSongs[0]!);
+    render(<CommentsPanel />);
+    expect(loadMore).not.toHaveBeenCalled();
+    act(() => {
+      for (const callback of callbacks) {
+        callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      }
+    });
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('posts comments and replies from the composer', async () => {
+    const song = allSongs[0]!;
+    const createComment = vi.fn().mockResolvedValue({ id: 'new' });
+    useComments.mockReturnValue({ ...state, writesSupported: true, createComment });
+    useCommentsPanelStore.getState().open(song);
+    render(<CommentsPanel />);
+    const input = screen.getByPlaceholderText('Write a comment…');
+    fireEvent.change(input, { target: { value: '  hello world  ' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    });
+    expect(createComment).toHaveBeenCalledWith('hello world', undefined);
+    expect(input).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+    expect(screen.getByText('Replying to Listener')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'a reply' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    });
+    expect(createComment).toHaveBeenLastCalledWith('a reply', '1');
+  });
+
+  it('likes a comment and reports a sign-in requirement from the server', async () => {
+    const setCommentLiked = vi.fn().mockRejectedValue({ code: 'authentication-expired' });
+    useComments.mockReturnValue({ ...state, writesSupported: true, setCommentLiked });
+    useCommentsPanelStore.getState().open(allSongs[0]!);
+    render(<CommentsPanel />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+    });
+    expect(setCommentLiked).toHaveBeenCalledWith('1', true);
+    expect(screen.getByRole('alert')).toHaveTextContent('Sign in to continue');
+  });
+
   it('omits invalid dates while keeping valid dates and comment content visible', () => {
     useCommentsPanelStore.getState().open(allSongs[0]!);
     const invalidDates = [

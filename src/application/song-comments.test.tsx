@@ -272,6 +272,53 @@ describe('song comments', () => {
     await waitFor(() => expect(result.current.items[0]?.content).toBe('fresh'));
     expect(getComments.mock.calls[2]![0]).toMatchObject({ cursor: null });
   });
+  it('updates comment likes optimistically and rolls back when the mutation fails', async () => {
+    const { provider, wrapper } = setup();
+    const setCommentLiked = vi
+      .fn()
+      .mockResolvedValueOnce({ commentId: 'c1', liked: true })
+      .mockRejectedValueOnce(new Error('offline'));
+    provider.setCommentLiked = setCommentLiked;
+    const { result } = renderHook(() => useSongComments(song, true), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current.setCommentLiked('c1', true);
+    });
+    expect(result.current.items[0]).toMatchObject({ isLiked: true, likedCount: 3 });
+    await act(async () => {
+      await pending;
+    });
+    expect(setCommentLiked).toHaveBeenCalledWith({
+      songId: 'native-1',
+      commentId: 'c1',
+      liked: true,
+    });
+    expect(result.current.items[0]).toMatchObject({ isLiked: true, likedCount: 3 });
+    await act(async () => {
+      await expect(result.current.setCommentLiked('c1', false)).rejects.toThrow('offline');
+    });
+    expect(result.current.items[0]).toMatchObject({ isLiked: true, likedCount: 3 });
+  });
+
+  it('posts a comment or reply and revalidates the first page', async () => {
+    const { provider, getComments, wrapper } = setup();
+    const createComment = vi.fn().mockResolvedValue({ id: 'new' });
+    provider.createComment = createComment;
+    const { result } = renderHook(() => useSongComments(song, true), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(async () => {
+      await result.current.createComment('hello', 'c1');
+    });
+    expect(createComment).toHaveBeenCalledWith({
+      songId: 'native-1',
+      content: 'hello',
+      replyToCommentId: 'c1',
+    });
+    await waitFor(() => expect(getComments).toHaveBeenCalledTimes(2));
+    expect(getComments.mock.calls[1]![0]).toMatchObject({ cursor: null });
+  });
+
   it('loads legacy comments from the requested profile when another profile has same-ID lyrics', async () => {
     const { provider } = setup();
     delete provider.getComments;

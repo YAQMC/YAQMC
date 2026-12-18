@@ -313,3 +313,114 @@
     animation: none;
   }
 }
+
+.song-comment__meta-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.song-comment__reply-button {
+  padding: 0;
+  font-size: 11px;
+  gap: 4px;
+}
+.song-comment__likes-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.song-comment__likes--button {
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  color: inherit;
+  cursor: pointer;
+}
+.song-comment__likes--button:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+.song-comment__likes--button[aria-pressed='true'] {
+  color: var(--accent);
+}
+.song-comment__likes--button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.song-comment__error {
+  color: var(--danger, #d34b4b);
+  font-size: 11px;
+}
+.song-comments__sentinel {
+  height: 1px;
+}
+.song-comments__composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.song-comments__reply-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.song-comments__composer-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.song-comments__composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 132px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.song-comments__composer textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.song-comments__send {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.song-comments__send:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.song-comments__send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.song-comments__composer-error {
+  margin: 0;
+  color: var(--danger, #d34b4b);
+  font-size: 12px;
+}

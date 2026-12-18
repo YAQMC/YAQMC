@@ -109,6 +109,26 @@ describe('NativeMusicProvider', () => {
       requestId,
     });
   });
+  it('routes comment writes through the scoped native commands', async () => {
+    const provider = createNativeMusicProvider(descriptor({ comments: true }), 'work');
+    await provider.createComment!({
+      songId: 'track',
+      content: 'hello',
+      replyToCommentId: 'parent',
+    });
+    expect(invoke).toHaveBeenCalledWith('provider_create_comment', {
+      providerId: 'plugin.example',
+      profileId: 'work',
+      request: { songId: 'track', content: 'hello', replyToCommentId: 'parent' },
+    });
+    await provider.setCommentLiked!({ songId: 'track', commentId: 'c1', liked: true });
+    expect(invoke).toHaveBeenCalledWith('provider_set_comment_liked', {
+      providerId: 'plugin.example',
+      profileId: 'work',
+      request: { songId: 'track', commentId: 'c1', liked: true },
+    });
+    expect(createNativeMusicProvider(descriptor()).createComment).toBeUndefined();
+  });
   it('exposes declared music videos and sends playback through the scoped native command', async () => {
     const catalogOnly = createNativeMusicProvider(descriptor(), 'work');
     expect(catalogOnly.getMusicVideo).toBeUndefined();

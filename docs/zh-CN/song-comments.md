@@ -2,11 +2,11 @@
 
 > **简体中文** | [English](../song-comments.md)
 
-YAQMC 在横屏窗口使用评论侧栏，在竖屏或窄窗口使用底部评论面板。播放器、歌词操作栏、歌曲详情和歌曲菜单均有入口。支持热门/最新排序、分页、全文展开、作者/头像/日期、点赞数和楼中楼回复，均为只读展示。实际可用能力由歌曲的音源提供器决定。
+YAQMC 在横屏窗口使用评论侧栏，在竖屏或窄窗口使用底部评论面板。播放器、歌词操作栏、歌曲详情和歌曲菜单均有入口。支持热门/最新排序、分页、全文展开、作者/头像/日期、点赞数和楼中楼回复；内置 QQ 音乐在登录后还支持发表评论、回复、点赞与自动翻页。实际可用能力由歌曲的音源提供器决定。
 
 歌词弹幕不再使用评论：它读取提供器专用的时间窗弹幕接口（QQ 音乐为 `GetFeedBullets`），按歌曲内偏移渲染。播放接近窗口末尾时按需加载下一段并提前预取；弹幕随播放滚动、暂停时停止、切歌或跳转时重置，遵循“设置 → 歌词 → 弹幕”开关。歌词操作栏也提供即时开关。弹幕与歌词独立加载，没有歌词的歌曲也能显示弹幕。未声明 `danmaku` 能力的提供器不显示弹幕层。
 
-内置 QQ 音乐无需插件即可读取热门/最新评论、分页及楼中楼回复。时间戳由服务端秒数转换为毫秒，HTTP 头像地址升级为 HTTPS。`qm-api-rs` 负责游标编码、作用域校验和翻页推进，YAQMC 仅转交不透明游标并映射显示数据。翻页游标绑定歌曲、排序、父评论与每页条数。读取评论不会发表、点赞或修改账号数据。
+内置 QQ 音乐无需插件即可读取热门/最新评论、分页、楼中楼回复，并支持发表评论、回复及点赞/取消点赞。时间戳由服务端秒数转换为毫秒，HTTP 头像地址升级为 HTTPS。`qm-api-rs` 负责游标编码、作用域校验和翻页推进，YAQMC 仅转交不透明游标并映射显示数据。翻页游标绑定歌曲、排序、父评论与每页条数。登录后读取评论会携带会话凭据，使 `IsPraised` 能映射为 `isLiked`；未登录时读取保持匿名。评论页用 `writesSupported` 声明是否支持写操作；发表评论与点赞需要登录，否则返回 `authentication-expired`。
 
 ## 提供器插件接口
 
@@ -31,6 +31,7 @@ API v3 Wasm 插件在对应提供器的 `capabilities` 和插件的 `permissions
       "author": "听众",
       "content": "与这首歌有关的故事。",
       "likedCount": 42,
+      "isLiked": false,
       "avatarUrl": "https://example.com/avatar.jpg",
       "timeMs": 1760000000000,
       "replyCount": 2,
@@ -40,19 +41,20 @@ API v3 Wasm 插件在对应提供器的 `capabilities` 和插件的 `permissions
   "nextCursor": "opaque-page-2",
   "total": 120,
   "supportedSorts": ["hot", "new"],
-  "repliesSupported": true
+  "repliesSupported": true,
+  "writesSupported": false
 }
 ```
 
-单条评论只要求 `id`、`author`、`content`、`likedCount`；其余字段在组件边界可省略或为 null。`total` 可为 null。评论 ID 必须非空、页内唯一、最长 256 字节，并在分页间保持稳定。内容为纯文本。Core 将正文限制为 4000 字符、作者为 100 字符，校验 HTTPS 头像，并将计数限制在 JavaScript 安全整数范围内。提供器 HTML 和可执行样式不会被渲染。该接口不包含发评、点赞或账号写操作。
+单条评论只要求 `id`、`author`、`content`、`likedCount`；`isLiked` 等其余字段在组件边界可省略或为 null。`total` 可为 null。评论 ID 必须非空、页内唯一、最长 256 字节，并在分页间保持稳定。内容为纯文本。Core 将正文限制为 4000 字符、作者为 100 字符，校验 HTTPS 头像，并将计数限制在 JavaScript 安全整数范围内。提供器 HTML 和可执行样式不会被渲染。插件读取接口不包含发评、点赞或账号写操作；支持写入的内置提供器通过下方独立 IPC 暴露。
 
-渲染层 IPC 为 `provider_comments({providerId, profileId, request})`，按现有 ACL 仅开放给主窗口和宿主。插件 SDK 提供 `PluginSongCommentsRequest`、`PluginSongComment` 和 `PluginSongCommentsPage` 类型；Rust 接口为 `yaqmc-provider-api` 的 `CommentsProvider::song_comments`。
+渲染层 IPC 为 `provider_comments({providerId, profileId, request})`，按现有 ACL 仅开放给主窗口和宿主。支持写入的提供器额外暴露 `provider_create_comment({providerId, profileId, request})`，请求为 `CreateSongCommentRequest { songId, content, replyToCommentId? }`，返回 `CreatedSongComment { id }`；以及 `provider_set_comment_liked({providerId, profileId, request})`，请求为 `SetSongCommentLikedRequest { songId, commentId, liked }`，返回 `SongCommentLikeState { commentId, liked }`。两者沿用相同 ACL，只读提供器返回 `unsupported-operation`。插件 SDK 提供 `PluginSongCommentsRequest`、`PluginSongComment` 和 `PluginSongCommentsPage` 类型；Rust 接口为 `yaqmc-provider-api` 的 `CommentsProvider`（`song_comments`、`create_song_comment`、`set_song_comment_liked`）。
 
 ## 兼容与生命周期
 
 旧 `LyricDocument.comments` 保留为降级路径，只支持热门排序，没有回复分页。它通过选定的提供器和账号配置读取，不再复用全局歌词文档。旧式评论与新评论页共用日期、头像和计数校验，并保留原有的 15 条评论、正文 160 字符和作者 60 字符上限。渲染层也会省略无效日期。
 
-不支持评论的提供器会明确提示。打开查看者时重新验证第一页，期间保留已有评论；刷新成功后替换旧分页状态，并发查看者共享请求。失败后重试对应的失败页，也包括第一页刷新失败。最后一个查看者离开时通过作用域内的请求 ID 取消原生读取，迟到响应会被忽略。缓存按提供器、账号配置、歌曲、排序、父评论隔离；评论面板复用自身请求。最多保留 40 个闲置条目，每条目使用 500 条滑动显示窗口，不限制累计浏览数量。新条目进入时释放较早条目，并提供返回第一页按钮；超大单页的剩余条目会暂存并先行显示，再读取后续页。批次合并时间、空间均为 O(n + m)，n 最多 500，待显示缓冲受单页传输字节限制。头像在接近视口时读取，原生请求最多并发 4 个；共享图片内存按 LRU 淘汰，最多 128 条、字符串存储预算 16 MiB。
+不支持评论的提供器会明确提示。打开查看者时重新验证第一页，期间保留已有评论；刷新成功后替换旧分页状态，并发查看者共享请求。列表滚动到接近底部时自动请求下一页，手动“加载更多”按钮保留为回退。底部输入框可发表顶级评论，或点击某条评论的“回复”后发送回复；每行的点赞按钮采用乐观更新，失败时回滚。失败后重试对应的失败页，也包括第一页刷新失败。最后一个查看者离开时通过作用域内的请求 ID 取消原生读取，迟到响应会被忽略。缓存按提供器、账号配置、歌曲、排序、父评论隔离；评论面板复用自身请求。最多保留 40 个闲置条目，每条目使用 500 条滑动显示窗口，不限制累计浏览数量。新条目进入时释放较早条目，并提供返回第一页按钮；超大单页的剩余条目会暂存并先行显示，再读取后续页。批次合并时间、空间均为 O(n + m)，n 最多 500，待显示缓冲受单页传输字节限制。头像在接近视口时读取，原生请求最多并发 4 个；共享图片内存按 LRU 淘汰，最多 128 条、字符串存储预算 16 MiB。
 
 弹幕是独立的只读能力，通过 `provider_danmaku({providerId, profileId, request, requestId?})` 暴露，请求为 `SongDanmakuRequest { songId, startTimeSec }`，响应为 `SongDanmakuWindow { items, startTimeSec, endTimeSec, total, hasMore }`。每条弹幕包含 `id`、`content`、`offsetSec`、`author`、`hot`。Core 校验时间窗、去重 ID、清洗文本并限制总数；渲染层每首歌最多保留 4000 条弹幕、合并重叠窗口去重，并在最后一个查看者离开时取消原生读取。`provider_danmaku_cancel` 与评论取消协议一致。
 

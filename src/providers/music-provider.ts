@@ -10,6 +10,8 @@ import type {
   ArtistCatalogPage,
   CollectPlaylistRequest,
   CreatePlaylistRequest,
+  CreateSongCommentRequest,
+  CreatedSongComment,
   DeletePlaylistRequest,
   AreaFeed,
   DiscoverFeed,
@@ -27,7 +29,9 @@ import type {
   RemotePlayHistoryItem,
   RenamePlaylistRequest,
   SearchResult,
+  SetSongCommentLikedRequest,
   ShareTarget,
+  SongCommentLikeState,
   CatalogSearchKind,
   Song,
   SongCommentsRequest,
@@ -74,8 +78,17 @@ export interface MusicProvider extends CatalogMusicProvider, LyricsMusicProvider
   readonly id: string;
   readonly profileId: string;
   readonly displayName: string;
-  /** Optional read-only comments capability; cursors belong to the provider. */
+  /** Optional comments capability; cursors belong to the provider. */
   getComments?(request: SongCommentsRequest, signal?: AbortSignal): Promise<SongCommentsPage>;
+  /** Optional comment write capability; providers advertise it via `writesSupported`. */
+  createComment?(
+    request: CreateSongCommentRequest,
+    signal?: AbortSignal,
+  ): Promise<CreatedSongComment>;
+  setCommentLiked?(
+    request: SetSongCommentLikedRequest,
+    signal?: AbortSignal,
+  ): Promise<SongCommentLikeState>;
   /** Optional read-only, time-windowed danmaku capability. */
   getDanmaku?(request: SongDanmakuRequest, signal?: AbortSignal): Promise<SongDanmakuWindow>;
   /** Optional music-video capability. */

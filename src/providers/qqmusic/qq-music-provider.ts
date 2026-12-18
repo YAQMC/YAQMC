@@ -13,6 +13,8 @@ import {
   type CatalogSearchKind,
   type CollectPlaylistRequest,
   type CreatePlaylistRequest,
+  type CreateSongCommentRequest,
+  type CreatedSongComment,
   type DeletePlaylistRequest,
   type DiscoverFeed,
   type EntityId,
@@ -29,8 +31,10 @@ import {
   type RemotePlayHistoryItem,
   type RenamePlaylistRequest,
   type SearchResult,
+  type SetSongCommentLikedRequest,
   type ShareTarget,
   type Song,
+  type SongCommentLikeState,
   type SongCommentsPage,
   type SongCommentsRequest,
   type SongDanmakuRequest,
@@ -105,6 +109,28 @@ export class QQMusicProvider implements MusicProvider, AccountMusicProvider {
   getComments(request: SongCommentsRequest, signal?: AbortSignal): Promise<SongCommentsPage> {
     return nativeRequest(
       'provider_comments',
+      { providerId: this.id, profileId: this.profileId, request },
+      signal,
+    );
+  }
+
+  createComment(
+    request: CreateSongCommentRequest,
+    signal?: AbortSignal,
+  ): Promise<CreatedSongComment> {
+    return nativeRequest(
+      'provider_create_comment',
+      { providerId: this.id, profileId: this.profileId, request },
+      signal,
+    );
+  }
+
+  setCommentLiked(
+    request: SetSongCommentLikedRequest,
+    signal?: AbortSignal,
+  ): Promise<SongCommentLikeState> {
+    return nativeRequest(
+      'provider_set_comment_liked',
       { providerId: this.id, profileId: this.profileId, request },
       signal,
     );

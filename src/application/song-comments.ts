@@ -1,6 +1,14 @@
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { ProviderContext, ProviderRegistryContext } from './provider-context';
-import type { CommentSort, Song, SongComment, SongCommentsPage } from '../domain/music';
+import { ProviderError } from '../domain/music';
+import type {
+  CommentSort,
+  CreateSongCommentRequest,
+  Song,
+  SongComment,
+  SongCommentLikeState,
+  SongCommentsPage,
+} from '../domain/music';
 import type { MusicProvider } from '../providers/music-provider';
 
 type CommentsState = SongCommentsPage & {
@@ -19,6 +27,7 @@ const EMPTY: CommentsState = {
   total: null,
   supportedSorts: ['hot', 'new'],
   repliesSupported: false,
+  writesSupported: false,
   status: 'idle',
   loadingMore: false,
   error: false,
@@ -107,6 +116,7 @@ class CommentsEntry {
           total: null,
           supportedSorts: ['hot'],
           repliesSupported: false,
+          writesSupported: false,
         };
       }
       if (controller.signal.aborted) return;
@@ -114,6 +124,7 @@ class CommentsEntry {
       this.state = {
         ...this.state,
         ...page,
+        writesSupported: Boolean(page.writesSupported),
         items: more ? this.state.items : [],
         nextCursor: page.nextCursor === cursor ? null : page.nextCursor,
         popularItems: more ? this.state.popularItems : page.items.slice(0, 15),
@@ -140,6 +151,65 @@ class CommentsEntry {
         });
     } finally {
       if (this.controller === controller) this.controller = null;
+    }
+  };
+  private patchComment(commentId: string, patch: Partial<SongComment>) {
+    if (!this.state.items.some((item) => item.id === commentId)) return;
+    this.update({
+      ...this.state,
+      items: this.state.items.map((item) => (item.id === commentId ? { ...item, ...patch } : item)),
+    });
+  }
+  createComment = async (content: string, replyToCommentId?: string) => {
+    if (!this.provider.createComment) {
+      throw new ProviderError(
+        'unsupported-operation',
+        'this provider does not support posting comments',
+        false,
+      );
+    }
+    const request: CreateSongCommentRequest = {
+      songId: this.songId,
+      content,
+      replyToCommentId: replyToCommentId ?? null,
+    };
+    const created = await this.provider.createComment(request);
+    void this.load();
+    return created;
+  };
+  setCommentLiked = async (commentId: string, liked: boolean): Promise<SongCommentLikeState> => {
+    if (!this.provider.setCommentLiked) {
+      throw new ProviderError(
+        'unsupported-operation',
+        'this provider does not support liking comments',
+        false,
+      );
+    }
+    const current = this.state.items.find((item) => item.id === commentId);
+    if (!current || Boolean(current.isLiked) === liked) {
+      return { commentId, liked };
+    }
+    const previousLiked = Boolean(current.isLiked);
+    const previousCount = current.likedCount;
+    this.patchComment(commentId, {
+      isLiked: liked,
+      likedCount: Math.max(0, previousCount + (liked ? 1 : -1)),
+    });
+    try {
+      const result = await this.provider.setCommentLiked({
+        songId: this.songId,
+        commentId,
+        liked,
+      });
+      const reconciled = Math.max(
+        0,
+        previousCount + (result.liked ? 1 : 0) - (previousLiked ? 1 : 0),
+      );
+      this.patchComment(commentId, { isLiked: result.liked, likedCount: reconciled });
+      return result;
+    } catch (error) {
+      this.patchComment(commentId, { isLiked: previousLiked, likedCount: previousCount });
+      throw error;
     }
   };
   private append(rows: SongComment[], more: boolean) {
@@ -217,11 +287,43 @@ export function useSongComments(
   const restart = useCallback(() => {
     void entry?.load();
   }, [entry]);
+  const createComment = useCallback(
+    (content: string, replyToCommentId?: string) => {
+      if (!entry) {
+        return Promise.reject(
+          new ProviderError(
+            'unsupported-operation',
+            'this provider does not support posting comments',
+            false,
+          ),
+        );
+      }
+      return entry.createComment(content, replyToCommentId);
+    },
+    [entry],
+  );
+  const setCommentLiked = useCallback(
+    (commentId: string, liked: boolean) => {
+      if (!entry) {
+        return Promise.reject(
+          new ProviderError(
+            'unsupported-operation',
+            'this provider does not support liking comments',
+            false,
+          ),
+        );
+      }
+      return entry.setCommentLiked(commentId, liked);
+    },
+    [entry],
+  );
   return {
     ...state,
     status: enabled && !entry ? ('unsupported' as const) : state.status,
     loadMore,
     retry,
     restart,
+    createComment,
+    setCommentLiked,
   };
 }
