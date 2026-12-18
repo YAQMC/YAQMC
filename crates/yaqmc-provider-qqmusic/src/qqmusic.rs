@@ -3810,6 +3810,7 @@ fn normalize_new_song(raw: NewSongDto) -> Option<Song> {
     Some(Song {
         id: track_id(&song_mid),
         title: title.clone(),
+        subtitle: None,
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -3926,6 +3927,7 @@ pub(super) fn normalize_qm_song(
     Some(Song {
         id: track_id(&song_mid),
         title: title.clone(),
+        subtitle: non_empty(clean_text(&raw.subtitle)),
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -4348,6 +4350,7 @@ fn normalize_old_song(raw: OldSongDto, fallback_track_number: u32) -> Option<Son
     Some(Song {
         id: track_id(&song_mid),
         title: title.clone(),
+        subtitle: None,
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -4906,11 +4909,8 @@ fn empty_search_result(query: String, kind: CatalogSearchKind) -> SearchResult {
 
 fn search_cache_key(query: &str, kind: CatalogSearchKind, page: u32, limit: u32) -> String {
     let digest = <Sha256 as sha2::Digest>::digest(query.as_bytes());
-    let version = if kind == CatalogSearchKind::Playlist {
-        "v3"
-    } else {
-        "v2"
-    };
+    // v3 invalidates cached search songs that predate the `subtitle` field.
+    let version = "v3";
     format!(
         "qqmusic:search:{version}:{}:{digest:x}:{page}:{limit}",
         kind.as_str(),
@@ -6398,8 +6398,8 @@ mod tests {
         let song = search_cache_key("MIRA", CatalogSearchKind::Song, 2, 8);
         let artist = search_cache_key("MIRA", CatalogSearchKind::Artist, 2, 8);
         let playlist = search_cache_key("MIRA", CatalogSearchKind::Playlist, 2, 8);
-        assert!(song.starts_with("qqmusic:search:v2:song:"));
-        assert!(artist.starts_with("qqmusic:search:v2:artist:"));
+        assert!(song.starts_with("qqmusic:search:v3:song:"));
+        assert!(artist.starts_with("qqmusic:search:v3:artist:"));
         assert!(playlist.starts_with("qqmusic:search:v3:playlist:"));
         assert_ne!(
             search_cache_key("中文。", CatalogSearchKind::Song, 1, 8),
@@ -6544,6 +6544,31 @@ mod tests {
             CatalogSearchKind::Song,
             2
         ));
+    }
+
+    #[test]
+    fn search_song_subtitle_is_cleaned_and_optional() {
+        let raw: qqmusic_api::Song = serde_json::from_value(json!({
+            "mid": "SONG_MID",
+            "name": "起风了 (旧版)",
+            "subtitle": "原曲：《<em>ヤキモチ</em>》—高桥优",
+            "album": { "mid": "ALBUM_MID", "name": "Album" },
+            "singer": [{ "mid": "ARTIST_MID", "name": "Artist" }]
+        }))
+        .expect("song fixture");
+        let song = normalize_qm_song(raw, 1).expect("song normalizes");
+        assert_eq!(song.subtitle.as_deref(), Some("原曲：《ヤキモチ》—高桥优"));
+
+        let raw: qqmusic_api::Song = serde_json::from_value(json!({
+            "mid": "SONG_MID",
+            "name": "Song",
+            "subtitle": "   ",
+            "album": { "mid": "ALBUM_MID", "name": "Album" },
+            "singer": [{ "mid": "ARTIST_MID", "name": "Artist" }]
+        }))
+        .expect("song fixture");
+        let song = normalize_qm_song(raw, 1).expect("song normalizes");
+        assert_eq!(song.subtitle, None);
     }
 
     #[test]

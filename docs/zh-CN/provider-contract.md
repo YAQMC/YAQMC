@@ -42,7 +42,8 @@
 - `unavailableQualities`：可选，仅列出目录明确确认这首歌没有的音质。不从不完整的 `audioFormats` 推断，不填账号限制；播放解析结果可进一步更新菜单。
 - `playbackCapability`：完整播放、有限官方试听或不可播放；
 - `availability`：可用、不可用或需要权益；
-- `provider`：稳定提供器 ID 和原生解析所需不透明 ID。
+- `provider`：稳定提供器 ID 和原生解析所需不透明 ID；
+- `subtitle`：可选的提供器上下文标签（例如搜索歌曲的原曲信息），仅用于展示。
 
 目录音质不是账号权益证明。原生解析器在播放时请求合法 URL，返回 full/preview/unavailable，URL 不进入
 前端。

@@ -155,6 +155,8 @@ export type SongAvailability =
 export interface Song {
   id: EntityId;
   title: string;
+  /** Optional provider-supplied context label (for example an original-song credit). */
+  subtitle?: string;
   artists: ArtistSummary[];
   album: AlbumSummary;
   artwork: Artwork;

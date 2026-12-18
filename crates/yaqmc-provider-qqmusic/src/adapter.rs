@@ -815,6 +815,7 @@ mod tests {
         api::Song {
             id: "qqmusic:track:001X3HEN1oK0Jr".to_owned(),
             title: "Quiet Light".to_owned(),
+            subtitle: None,
             artists: vec![api::ArtistSummary {
                 id: "qqmusic:artist:test".to_owned(),
                 name: "Mira Vale".to_owned(),

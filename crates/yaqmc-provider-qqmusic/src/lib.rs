@@ -221,6 +221,7 @@ mod tests {
         let song = Song {
             id: "plugin:track:1".to_owned(),
             title: "Unavailable plugin track".to_owned(),
+            subtitle: None,
             artists: Vec::new(),
             album: AlbumSummary {
                 id: String::new(),

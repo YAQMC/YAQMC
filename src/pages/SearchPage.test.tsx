@@ -409,6 +409,38 @@ describe('SearchPage', () => {
     expect(provider.search).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the song subtitle tag in search results', async () => {
+    const provider = new FakeMusicProvider();
+    vi.spyOn(provider, 'search').mockImplementation(async (query) => ({
+      kind: 'song',
+      query,
+      items: [
+        {
+          ...allSongs[0]!,
+          id: 'subtitle-track',
+          title: 'Cover song',
+          subtitle: '原曲：《ヤキモチ》—高桥优',
+        },
+      ],
+      page: 1,
+      hasMore: false,
+    }));
+
+    render(
+      <ProviderContext.Provider value={provider}>
+        <NavigationProvider onNavigate={() => undefined}>
+          <SearchPage feed={homeFeed} onNavigate={() => undefined} />
+        </NavigationProvider>
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search music' }), {
+      target: { value: '起风了' },
+    });
+    await screen.findByText('Cover song');
+    expect(screen.getByText('原曲：《ヤキモチ》—高桥优')).toBeVisible();
+  });
+
   it('requests only the active kind and reuses a ready category within a query', async () => {
     const provider = new FakeMusicProvider();
     vi.spyOn(provider, 'search').mockImplementation(async (query, kind) => {

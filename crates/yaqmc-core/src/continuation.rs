@@ -1137,6 +1137,7 @@ mod tests {
         Song {
             id: id.to_owned(),
             title: id.to_owned(),
+            subtitle: None,
             artists: vec![ArtistSummary {
                 id: "artist".to_owned(),
                 name: "Artist".to_owned(),

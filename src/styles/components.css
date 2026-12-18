@@ -839,6 +839,23 @@ input[type='range']:disabled {
   line-height: 1.4;
 }
 
+.track-row__subtitle {
+  display: inline-block;
+  max-width: 22em;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted, var(--bg-subtle));
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 .track-row[data-active] .track-row__title {
   color: var(--accent);
 }

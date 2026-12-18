@@ -92,6 +92,10 @@ impl SongAvailability {
 pub struct Song {
     pub id: String,
     pub title: String,
+    /// Optional provider-supplied context label (for example an original-song
+    /// credit on a search result). Display metadata only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub artists: Vec<ArtistSummary>,
     pub album: AlbumSummary,
     pub artwork: Artwork,

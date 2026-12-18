@@ -281,6 +281,7 @@ export function SearchPage({ initialQuery = '', feed, onNavigate }: SearchPagePr
                     <TrackList
                       tracks={category.items as Song[]}
                       showAlbum
+                      showSubtitle
                       compact
                       origin={{
                         title: search.query,

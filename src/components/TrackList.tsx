@@ -20,6 +20,7 @@ interface TrackListProps {
   origin?: PlaybackOrigin;
   tracks: Song[];
   showAlbum?: boolean;
+  showSubtitle?: boolean;
   compact?: boolean;
   titleTarget?: 'song' | 'album-first';
   continuation?: { providerId: string; kind: ContinuationKind };
@@ -29,6 +30,7 @@ export function TrackList({
   origin,
   tracks,
   showAlbum = false,
+  showSubtitle = false,
   compact = false,
   titleTarget = 'song',
   continuation,
@@ -103,6 +105,7 @@ export function TrackList({
               active={Boolean(track.id.trim()) && track.id === currentId}
               isPlaying={isPlaying}
               showAlbum={showAlbum}
+              showSubtitle={showSubtitle}
               titleTarget={titleTarget}
               continuation={continuation}
               origin={origin}
@@ -123,6 +126,7 @@ interface TrackRowProps {
   active: boolean;
   isPlaying: boolean;
   showAlbum: boolean;
+  showSubtitle: boolean;
   titleTarget: 'song' | 'album-first';
   continuation?: { providerId: string; kind: ContinuationKind };
 }
@@ -135,6 +139,7 @@ function TrackRow({
   active,
   isPlaying,
   showAlbum,
+  showSubtitle,
   titleTarget,
   continuation,
 }: TrackRowProps) {
@@ -231,6 +236,11 @@ function TrackRow({
               </EntityLink>
             </span>
           ))}
+          {showSubtitle && track.subtitle?.trim() && (
+            <span className="track-row__subtitle" title={track.subtitle}>
+              {track.subtitle}
+            </span>
+          )}
         </span>
       </span>
       {showAlbum && (

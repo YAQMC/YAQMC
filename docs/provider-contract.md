@@ -59,6 +59,7 @@ A song may include:
 - `playbackCapability`: full, bounded official preview, or unavailable
 - `availability`: available, unavailable, or entitlement required
 - `provider`: stable provider ID plus opaque IDs needed by the native resolver
+- `subtitle`: optional provider-supplied context label (for example an original-song credit on a search result); display metadata only
 
 Catalog quality is not proof of entitlement. The native resolver requests a legitimate URL at play time and maps
 the provider response into full/preview/unavailable without exposing the URL to the frontend.

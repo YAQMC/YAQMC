@@ -440,6 +440,18 @@ describe('TrackList favorite controls', () => {
     expect(usePlayerStore.getState().queue).toEqual([]);
   });
 
+  it('shows a provider subtitle tag only when requested', () => {
+    const track: Song = {
+      ...qqTrack(),
+      subtitle: '原曲：《ヤキモチ》—高桥优',
+    };
+    const { rerender } = render(<TrackList tracks={[track]} />);
+    expect(screen.queryByText('原曲：《ヤキモチ》—高桥优')).not.toBeInTheDocument();
+
+    rerender(<TrackList tracks={[track]} showSubtitle />);
+    expect(screen.getByText('原曲：《ヤキモチ》—高桥优')).toBeVisible();
+  });
+
   it('keeps repeated artist button names equal to the visible artist name', () => {
     const first: Song = {
       ...allSongs[0]!,
