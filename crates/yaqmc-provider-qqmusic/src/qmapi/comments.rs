@@ -107,6 +107,50 @@ pub(crate) async fn set_song_comment_liked(
         .map_err(map_qmapi_error)
 }
 
+/// QQ comment bodies sometimes carry literal `\n`/`\r`/`\t` escapes instead of
+/// control characters. Decode those escapes for display without touching other backslashes.
+fn decode_comment_text(value: &str) -> String {
+    if !value.contains('\\') {
+        return value.to_owned();
+    }
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::with_capacity(value.len());
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        if ch != '\\' {
+            out.push(ch);
+            index += 1;
+            continue;
+        }
+        match chars.get(index + 1).copied() {
+            Some('n') => {
+                out.push('\n');
+                index += 2;
+            }
+            Some('r') => {
+                let paired_newline =
+                    chars.get(index + 2) == Some(&'\\') && chars.get(index + 3) == Some(&'n');
+                out.push('\n');
+                index += if paired_newline { 4 } else { 2 };
+            }
+            Some('t') => {
+                out.push('\t');
+                index += 2;
+            }
+            Some('\\') => {
+                out.push('\\');
+                index += 2;
+            }
+            _ => {
+                out.push('\\');
+                index += 1;
+            }
+        }
+    }
+    out
+}
+
 fn decode_page(
     data: QqCommentsPage,
     request: &QqCommentsRequest,
@@ -123,7 +167,7 @@ fn decode_page(
         let time_ms = item.timestamp_ms();
         items.push(SongComment {
             id: item.cmid,
-            content: item.content,
+            content: decode_comment_text(&item.content),
             author: item.nick,
             avatar_url,
             time_ms,
@@ -136,7 +180,7 @@ fn decode_page(
                 .find(|quoted| !quoted.content.trim().is_empty())
                 .map(|quoted| CommentReplyTarget {
                     author: quoted.nick,
-                    content: quoted.content,
+                    content: decode_comment_text(&quoted.content),
                 }),
             location: (!item.location.trim().is_empty()).then_some(item.location),
         });
@@ -339,6 +383,14 @@ mod tests {
         assert!(result.items[0].is_liked);
         assert!(result.writes_supported);
         assert!(result.next_cursor.is_some());
+    }
+
+    #[test]
+    fn comment_text_decodes_literal_escape_sequences() {
+        assert_eq!(decode_comment_text("第一行\\n第二行"), "第一行\n第二行");
+        assert_eq!(decode_comment_text("a\\r\\nb\\t"), "a\nb\t");
+        assert_eq!(decode_comment_text("C:\\path"), "C:\\path");
+        assert_eq!(decode_comment_text("plain"), "plain");
     }
 
     #[tokio::test]
