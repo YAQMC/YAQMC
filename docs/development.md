@@ -61,7 +61,7 @@ proxy; private Fake-IP destinations are not permitted as direct update endpoints
 
 The provider manifest declares the `qqmusic-api` crate
 unconditionally from `https://github.com/YAQMC/qm-api-rs.git`, revision
-`2cdce0371e5cfa3c3e52c7e68c68776e03ae3f55`.
+`78de45971958fb8db88f45c66193e97be8607b01`.
 
 The native player includes an opt-in [cross-device playback experiment](cross-device-playback.md).
 Remote pause and exact-position transfer remain unverified.
