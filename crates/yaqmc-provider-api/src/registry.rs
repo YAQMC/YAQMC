@@ -665,6 +665,34 @@ impl CommentsProvider for LegacyCapabilityAdapter {
             .await?
             .bounded()
     }
+
+    async fn create_song_comment(
+        &self,
+        request: crate::CreateSongCommentRequest,
+    ) -> ProviderResult<crate::CreatedSongComment> {
+        request.validate()?;
+        self.provider
+            .comments_provider()
+            .ok_or_else(|| {
+                ProviderCommandError::invalid_request("provider comments are unavailable")
+            })?
+            .create_song_comment(request)
+            .await
+    }
+
+    async fn set_song_comment_liked(
+        &self,
+        request: crate::SetSongCommentLikedRequest,
+    ) -> ProviderResult<crate::SongCommentLikeState> {
+        request.validate()?;
+        self.provider
+            .comments_provider()
+            .ok_or_else(|| {
+                ProviderCommandError::invalid_request("provider comments are unavailable")
+            })?
+            .set_song_comment_liked(request)
+            .await
+    }
 }
 
 #[async_trait]
