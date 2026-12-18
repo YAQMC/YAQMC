@@ -7,15 +7,15 @@ profile. It reads the other client's recent current-playlist snapshot. Reading o
 The preview shows the current song, queue size and upstream timestamp. Confirmation replaces the local queue, starts
 the current song from its beginning and issues one explicit listening-state report.
 
-The snapshot contains no exact seek position, playback mode, paused flag or stable device identifier. It is not play
-history. A valid song ID and timestamp are required; snapshots older than their positive card lifetime (capped at five
+The snapshot itself contains no exact seek position, playback mode, paused flag or stable device identifier; device
+identity is correlated separately from the account's device list (see below). It is not play history. A valid song ID and timestamp are required; snapshots older than their positive card lifetime (capped at five
 minutes), or five minutes when no lifetime is present, are ignored. The queue is limited to 100 entries, with duplicates
 and order preserved; the current song is included even when it lies outside that slice. Unsupported music types or
 missing metadata are omitted and indicated as an incomplete queue. An unavailable current song prevents the attempt.
 
 ## What is and is not verified
 
-The current integration uses qm-api-rs `2cdce0371e5cfa3c3e52c7e68c68776e03ae3f55` and its
+The current integration uses qm-api-rs `78de45971958fb8db88f45c66193e97be8607b01` and its
 `GetOtherPlatCurrentPlaylist` / `ListeningMusicReport` calls. Android uses the Android CGI profile with QIMEI and
 GetSession. A live check on 2026-12-18 showed that a Desktop-profile report (`ct=19`) returns `code=0` without
 changing the snapshot, so desktop clients publish through the same mobile profile while overriding the logical
@@ -56,6 +56,18 @@ If only an official preview can play locally, no listening report is sent.
 Core captures local playback before the confirmation's remote reread. The player checks session, queue entries,
 transport state, seek revision and playback modes under its queue write lock before replacement. User actions during
 that network wait therefore invalidate the attempt; normal position-clock advancement does not.
+
+The snapshot response itself has no device identity, only the logical platform marker `ct` (official groups: 1/11
+phone, 6 Mac, 19 PC, 26 car). qm-api-rs also exposes `GetListeningDeviceList`, which returns each device's server-side
+`uid`, label `text` (e.g. `PC端 PC` / `手机端 iQOO 13`), `ct` and `updateTimestampSec`. After reading a fresh snapshot,
+the provider best-effort reads that list, matches it to the snapshot by `ct + updateTimestampSec` (allowing a few
+seconds of skew), and exposes the match as `sourceDevice { uid, name, ct }` in the preview (both desktop and Android
+UIs show the source device name). After the first successful report, the client remembers its own `uid` from the
+same-platform device entry whose update time is near now. Snapshots with that uid are treated as local and ignored,
+while another device on the same platform (for example a second PC) remains a valid resume source. Account-generation
+changes clear the remembered uid. If the device list fails or cannot be matched, the provider falls back to ignoring
+same-platform markers so a device never offers its own state for resume. Desktop calls to the device-list API
+automatically use the mobile profile, with no user-facing platform change.
 
 ## Live interoperability result
 

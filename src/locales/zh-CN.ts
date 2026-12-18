@@ -517,6 +517,7 @@ export const zhCN = {
       notSent: '播放或账号发生变化，未发送状态上报。',
       unconfirmed: '状态上报结果无法确认，未自动重试。本机播放可继续。',
       remoteUnconfirmed: '请检查另一台设备是否暂停；若仍在播放，请手动暂停。',
+      source: '来源设备：{{name}}',
       updated: '远端快照更新于 {{time}}',
       queue: '队列 {{count}} 首',
       truncated: '部分队列未载入',

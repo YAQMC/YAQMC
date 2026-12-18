@@ -2,7 +2,8 @@
 //! Time values still use the library’s modeled millisecond report contract.
 use super::*;
 use qqmusic_api::{
-    models::device_playback::ListeningMusicReportRequest, modules::song::SongQueryInfo,
+    models::device_playback::{ListeningDevice, ListeningMusicReportRequest},
+    modules::song::SongQueryInfo,
 };
 use yaqmc_provider_api::{PlaybackReport, RemotePlaybackSnapshot};
 
@@ -31,6 +32,48 @@ fn device_key(profile: &ProviderProfileKey, platform: qqmusic_api::Platform) -> 
         profile.profile_id,
         platform.as_str()
     )
+}
+
+// The server assigns one opaque device uid per platform/installation entry.
+// Remember our own uid so a same-platform snapshot from a different physical
+// device is no longer mistaken for our own state.
+fn self_device_key(profile: &ProviderProfileKey, platform: qqmusic_api::Platform) -> String {
+    format!(
+        "qqmusic:playback-device-self:{}:{}",
+        profile.profile_id,
+        platform.as_str()
+    )
+}
+
+fn match_source_device(
+    devices: &[ListeningDevice],
+    ct: i32,
+    update_timestamp_sec: i64,
+) -> Option<&ListeningDevice> {
+    if let Some(exact) = devices
+        .iter()
+        .find(|device| device.ct == ct && device.update_timestamp_sec == update_timestamp_sec)
+    {
+        return Some(exact);
+    }
+    // The snapshot and the device list are read by separate requests; allow a
+    // small skew when the exact second does not line up.
+    devices
+        .iter()
+        .filter(|device| {
+            device.ct == ct
+                && device
+                    .update_timestamp_sec
+                    .saturating_sub(update_timestamp_sec)
+                    .abs()
+                    <= 5
+        })
+        .min_by_key(|device| {
+            device
+                .update_timestamp_sec
+                .saturating_sub(update_timestamp_sec)
+                .abs()
+        })
 }
 
 pub(super) fn new_client(
@@ -82,8 +125,24 @@ impl QQMusicService {
             let context = self.device_playback_client.context();
             // Retain installation identity/QIMEI, invalidate cached Android sessions.
             context.set_device(context.device());
+            // The learned device uid belongs to the previous account.
+            let _ = self
+                .storage
+                .set_setting(&self_device_key(&self.profile, context.platform), "");
         }
         *previous = Some(generation);
+    }
+
+    fn self_device_uid(&self) -> Option<String> {
+        self.storage
+            .get_setting(&self_device_key(
+                &self.profile,
+                self.device_playback_client.context().platform,
+            ))
+            .ok()
+            .flatten()
+            .map(|uid| uid.trim().to_owned())
+            .filter(|uid| !uid.is_empty())
     }
 
     pub(super) fn persist_playback_device(&self) -> Result<(), QQMusicError> {
@@ -123,14 +182,7 @@ impl QQMusicService {
         if !remote.has_current_song() {
             return Ok(None);
         }
-        // The service keeps one snapshot for the whole account and does not
-        // identify the reporting client. Hide a snapshot with our own logical
-        // platform marker (official ct values: 1/11 phone, 6 Mac, 19 PC, 26 car)
-        // so a device does not offer itself for resume.
         let local_platform = self.device_playback_client.context().platform;
-        if same_platform_marker(remote.ct, local_platform) {
-            return Ok(None);
-        }
         let now_sec = self.clock.now_ms() / 1000;
         let updated = u64::try_from(remote.update_timestamp_sec)
             .map_err(|_| QQMusicError::MalformedResponse)?;
@@ -145,6 +197,31 @@ impl QQMusicService {
         {
             return Ok(None);
         }
+        // The snapshot itself only carries `ct`, not a device identity. The
+        // companion device list exposes server-assigned device uids; correlate
+        // by the exact platform marker and update second. Best effort: if the
+        // list is unavailable, fall back to the platform marker heuristic so a
+        // device never offers its own state for resume.
+        let devices = tokio::select! {
+            biased;
+            _ = context.cancellation.cancelled() => return Err(QQMusicError::Cancelled),
+            result = client.device_playback.get_listening_device_list_for(&credential) => result.unwrap_or_default(),
+        };
+        self.auth.ensure_current(&context.epoch).await?;
+        let source_device = match_source_device(&devices, remote.ct, remote.update_timestamp_sec);
+        let own_uid = self.self_device_uid();
+        let is_self = match (&source_device, own_uid.as_deref()) {
+            (Some(device), Some(uid)) => device.uid == uid,
+            _ => same_platform_marker(remote.ct, local_platform),
+        };
+        if is_self {
+            return Ok(None);
+        }
+        let source_device = source_device.map(|device| yaqmc_provider_api::RemoteSourceDevice {
+            uid: device.uid.clone(),
+            name: device.text.clone(),
+            ct: device.ct,
+        });
         let mut ids: Vec<_> = remote
             .play_list
             .iter()
@@ -183,6 +260,7 @@ impl QQMusicService {
             queue_truncated: remote.play_list.len() > 100 || tracks.len() < ids.len(),
             tracks,
             updated_at_ms: updated.saturating_mul(1000),
+            source_device,
             account_generation: context.epoch.generation,
         }))
     }
@@ -261,6 +339,32 @@ impl QQMusicService {
             return Err(QQMusicError::OutcomeUnknown);
         }
         self.persist_playback_device()?;
+        // Learn this installation's server-assigned device uid once, right after
+        // a successful report: the device list entry for our platform should
+        // carry the report's update second.
+        if self.self_device_uid().is_none() {
+            let now_sec = (self.clock.now_ms() / 1000) as i64;
+            let local_platform = self.device_playback_client.context().platform;
+            let list = tokio::select! {
+                biased;
+                _ = context.cancellation.cancelled() => None,
+                result = client.device_playback.get_listening_device_list_for(&credential) => result.ok(),
+            };
+            if let Some(devices) = list {
+                if let Some(device) = devices
+                    .iter()
+                    .filter(|device| {
+                        same_platform_marker(device.ct, local_platform)
+                            && device.update_timestamp_sec.saturating_sub(now_sec).abs() <= 15
+                    })
+                    .min_by_key(|device| device.update_timestamp_sec.saturating_sub(now_sec).abs())
+                {
+                    let _ = self
+                        .storage
+                        .set_setting(&self_device_key(&self.profile, local_platform), &device.uid);
+                }
+            }
+        }
         // The SDK's receipt decoder is permissive. This only means the report call
         // returned; it is not evidence of remote pause or an authoritative takeover.
         Ok(())
@@ -340,6 +444,8 @@ mod tests {
         reject_login: AtomicBool,
         track_type: AtomicI64,
         snapshot_ct: AtomicI64,
+        device_list_override: std::sync::Mutex<Option<Value>>,
+        fail_device_list: AtomicBool,
     }
     #[async_trait]
     impl QqTransport for Wire {
@@ -383,6 +489,24 @@ mod tests {
                     self.snapshot_override.lock().unwrap().clone().unwrap_or_else(|| {
                         json!({"ct": self.snapshot_ct.load(Ordering::SeqCst), "listeningSongID": 2, "playList": [1,2,1], "updateTimestampSec": self.timestamp.load(Ordering::SeqCst), "keepSec": 60})
                     })
+                }
+                "GetListeningDeviceList" => {
+                    if self.fail_device_list.load(Ordering::SeqCst) {
+                        return Err(QQMusicError::Timeout);
+                    }
+                    self.device_list_override
+                        .lock()
+                        .unwrap()
+                        .clone()
+                        .unwrap_or_else(|| {
+                            json!({"itemList": [{
+                                "uid": "fixture-device",
+                                "ct": self.snapshot_ct.load(Ordering::SeqCst),
+                                "text": "PC端 PC",
+                                "updateTimestampSec": self.timestamp.load(Ordering::SeqCst),
+                                "closeSync": 0
+                            }]})
+                        })
                 }
                 "CgiGetTrackInfo" => json!({"tracks": ([1,2].into_iter().map(|id| json!({
                     "id": id, "mid": format!("FIXTURE{id}"), "title": format!("Song {id}"), "type": self.track_type.load(Ordering::SeqCst), "interval": 180,
@@ -432,12 +556,18 @@ mod tests {
             pending_read: AtomicBool::new(false),
             pending_session: AtomicBool::new(false),
             reject_login: AtomicBool::new(false),
-            track_type: AtomicI64::new(
-                if platform == qqmusic_api::Platform::Android { 1 } else { 0 },
-            ),
-            snapshot_ct: AtomicI64::new(
-                if platform == qqmusic_api::Platform::Android { 19 } else { 11 },
-            ),
+            track_type: AtomicI64::new(if platform == qqmusic_api::Platform::Android {
+                1
+            } else {
+                0
+            }),
+            snapshot_ct: AtomicI64::new(if platform == qqmusic_api::Platform::Android {
+                19
+            } else {
+                11
+            }),
+            device_list_override: Default::default(),
+            fail_device_list: AtomicBool::new(false),
         });
         let mut service = QQMusicService::new_with_runtime_for_profile(
             storage.clone(),
@@ -521,7 +651,10 @@ mod tests {
             .await
             .unwrap();
         let requests = wire.requests.lock().unwrap();
-        let (request, retry) = requests.last().unwrap();
+        let (request, retry) = requests
+            .iter()
+            .find(|(r, _)| r["req_0"]["method"] == "ListeningMusicReport")
+            .unwrap();
         assert_eq!(*retry, RetryClass::Write);
         assert_eq!(request["req_0"]["param"]["remainingTime"], 170_000);
         assert_eq!(request["req_0"]["param"]["songPlayTime"], 180_000);
@@ -757,5 +890,88 @@ mod tests {
             .unwrap()
             .is_err());
         assert_eq!(wire.report_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn snapshot_exposes_matched_source_device() {
+        let (service, wire) = fixture_for(qqmusic_api::Platform::Desktop).await;
+        let timestamp = wire.timestamp.load(Ordering::SeqCst);
+        *wire.device_list_override.lock().unwrap() = Some(json!({
+            "itemList": [{
+                "uid": "phone-a",
+                "ct": 11,
+                "text": "手机端 iQOO 13",
+                "updateTimestampSec": timestamp,
+                "closeSync": 0
+            }]
+        }));
+        let remote = service.remote_playback().await.unwrap().unwrap();
+        let source = remote
+            .source_device
+            .expect("device list entry should match");
+        assert_eq!(source.uid, "phone-a");
+        assert_eq!(source.name, "手机端 iQOO 13");
+        assert_eq!(source.ct, 11);
+    }
+
+    #[tokio::test]
+    async fn learned_own_uid_hides_self_but_allows_another_same_platform_device() {
+        let (service, wire) = fixture_for(qqmusic_api::Platform::Desktop).await;
+        let timestamp = wire.timestamp.load(Ordering::SeqCst);
+        *wire.device_list_override.lock().unwrap() = Some(json!({
+            "itemList": [{
+                "uid": "own-pc",
+                "ct": 19,
+                "text": "PC端 PC",
+                "updateTimestampSec": timestamp,
+                "closeSync": 0
+            }]
+        }));
+        // The first successful report learns this installation's device uid.
+        let remote = service.remote_playback().await.unwrap().unwrap();
+        service
+            .report_remote_playback(&report(&remote, 0, true))
+            .await
+            .unwrap();
+        assert_eq!(service.self_device_uid().as_deref(), Some("own-pc"));
+
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 19, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        assert!(service.remote_playback().await.unwrap().is_none());
+
+        // A different PC account device remains a valid resume source.
+        let older = timestamp - 10;
+        *wire.device_list_override.lock().unwrap() = Some(json!({
+            "itemList": [
+                {"uid": "own-pc", "ct": 19, "text": "PC端 PC", "updateTimestampSec": timestamp, "closeSync": 0},
+                {"uid": "other-pc", "ct": 19, "text": "PC端 DESKTOP", "updateTimestampSec": older, "closeSync": 0}
+            ]
+        }));
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 19, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": older, "keepSec": 60
+        }));
+        let remote = service.remote_playback().await.unwrap().unwrap();
+        assert_eq!(remote.source_device.unwrap().uid, "other-pc");
+    }
+
+    #[tokio::test]
+    async fn device_list_failure_falls_back_to_platform_marker() {
+        let (service, wire) = fixture_for(qqmusic_api::Platform::Desktop).await;
+        let timestamp = wire.timestamp.load(Ordering::SeqCst);
+        wire.fail_device_list.store(true, Ordering::SeqCst);
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 19, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        assert!(service.remote_playback().await.unwrap().is_none());
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 11, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        let remote = service.remote_playback().await.unwrap().unwrap();
+        assert!(remote.source_device.is_none());
     }
 }

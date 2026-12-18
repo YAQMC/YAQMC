@@ -6,12 +6,19 @@ export const DEFAULT_PROFILE_ID = 'default';
 
 export type EntityId = string;
 
+export interface DevicePlaybackSourceDevice {
+  uid: string;
+  name: string;
+  ct: number;
+}
+
 export interface DevicePlaybackPreview {
   token: string;
   currentSongId: string;
   tracks: Song[];
   updatedAtMs: number;
   queueTruncated: boolean;
+  sourceDevice?: DevicePlaybackSourceDevice | null;
   expiresInMs: number;
 }
 

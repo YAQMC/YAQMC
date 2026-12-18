@@ -518,6 +518,7 @@ export const zhTW = {
       notSent: '播放或帳號發生變化，未傳送狀態回報。',
       unconfirmed: '狀態回報結果無法確認，未自動重試。本機播放可繼續。',
       remoteUnconfirmed: '請檢查另一台裝置是否暫停；若仍在播放，請手動暫停。',
+      source: '來源裝置：{{name}}',
       updated: '遠端快照更新於 {{time}}',
       queue: '佇列 {{count}} 首',
       truncated: '部分佇列未載入',

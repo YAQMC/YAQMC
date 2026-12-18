@@ -307,6 +307,7 @@ mod tests {
                 tracks: vec![],
                 updated_at_ms: 1,
                 queue_truncated: false,
+                source_device: None,
                 account_generation: 7,
             },
             created: Instant::now(),

@@ -161,6 +161,22 @@ describe('remote playback control', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the correlated source device name', async () => {
+    api.invoke.mockImplementation(async (method: string) =>
+      method.endsWith('_preview')
+        ? { ...preview, sourceDevice: { uid: 'phone-a', name: '手机端 iQOO 13', ct: 11 } }
+        : {
+            localStarted: true,
+            reportStatus: 'reported',
+            reportErrorCode: null,
+            remotePauseConfirmed: false,
+          },
+    );
+    render(view());
+    await open();
+    expect(screen.getByText('Source device: 手机端 iQOO 13')).toBeInTheDocument();
+  });
+
   it('coalesces repeated confirmation and retains an uncertain report outcome without retry', async () => {
     let resolve!: (value: unknown) => void;
     api.invoke.mockImplementation((method: string) =>

@@ -524,6 +524,7 @@ export const enUS = {
       unconfirmed:
         'The listening report outcome is uncertain. It was not retried. Local playback can continue.',
       remoteUnconfirmed: 'Check the other device. If it is still playing, pause it manually.',
+      source: 'Source device: {{name}}',
       updated: 'Remote snapshot updated {{time}}',
       queue: '{{count}} tracks in queue',
       truncated: 'Some queue entries were not loaded',

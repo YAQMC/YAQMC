@@ -230,6 +230,9 @@ function DevicePlaybackSession({ profileId }: { profileId: string }) {
               <>
                 <h3>{current?.title}</h3>
                 <p>{current?.artists.map((artist) => artist.name).join(' / ')}</p>
+                {preview.sourceDevice?.name && (
+                  <p>{t('source', { name: preview.sourceDevice.name })}</p>
+                )}
                 <p>
                   {t('updated', {
                     time: new Date(preview.updatedAtMs).toLocaleString(i18n.resolvedLanguage),
