@@ -73,7 +73,7 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
     watch: {
       // Native build outputs can be locked while Cargo replaces them on Windows.
-      ignored: [/(?:^|[/\\])(?:target|\.gradle)(?:[/\\]|$)/],
+      ignored: [/(?:^|[/\\])target(?:[/\\]|$)/],
     },
   },
   test: {
