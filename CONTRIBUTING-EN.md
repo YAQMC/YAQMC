@@ -15,7 +15,7 @@ npm run dev
 
 The full Electron desktop and Rust workspace declare the `qm-api-rs` crate (`qqmusic-api`) as an unconditional
 production dependency, pinned at
-`78de45971958fb8db88f45c66193e97be8607b01`. A sibling checkout at `../qm-api-rs`
+`a597384cc87107fed824194e1629b7244871aa9e`. A sibling checkout at `../qm-api-rs`
 is checked against that pin by `node scripts/ci/qm-api-rs-access.mjs --check`.
 See [release requirements](docs/release/README.md) and [CI](docs/ci.md) for the production boundary and
 release gates.
