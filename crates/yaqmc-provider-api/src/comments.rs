@@ -154,6 +154,11 @@ impl SongComment {
             reply.author = reply.author.chars().take(100).collect();
             reply.content = reply.content.chars().take(4000).collect();
         }
+        self.location = self
+            .location
+            .take()
+            .map(|value| value.trim().chars().take(100).collect::<String>())
+            .filter(|value| !value.is_empty());
     }
 }
 
@@ -240,7 +245,8 @@ mod tests {
     fn bounds_untrusted_comment_data_and_rejects_ambiguous_identities() {
         let page: SongCommentsPage = serde_json::from_value(json!({
             "items":[{"id":"1", "author":"Listener", "content":"text", "likedCount":u64::MAX,
-                "avatarUrl":"javascript:alert(1)", "timeMs":u64::MAX}],
+                "avatarUrl":"javascript:alert(1)", "timeMs":u64::MAX,
+                "location":"  湖南  "}],
             "nextCursor":null, "total":u64::MAX, "supportedSorts":["hot"], "repliesSupported":false
         }))
         .unwrap();
@@ -248,6 +254,18 @@ mod tests {
         assert_eq!(bounded.items[0].liked_count, 9_007_199_254_740_991);
         assert!(bounded.items[0].avatar_url.is_none());
         assert!(bounded.items[0].time_ms.is_none());
+        assert_eq!(bounded.items[0].location.as_deref(), Some("湖南"));
+        let mut long_location: SongCommentsPage = serde_json::from_value(json!({
+            "items":[{"id":"1", "author":"Listener", "content":"text", "likedCount":0,
+                "location":"x".repeat(200)}],
+            "nextCursor":null, "total":null, "supportedSorts":["hot"]
+        }))
+        .unwrap();
+        long_location = long_location.bounded().unwrap();
+        assert_eq!(
+            long_location.items[0].location.as_deref().map(str::len),
+            Some(100)
+        );
         bounded.items.push(bounded.items[0].clone());
         assert!(bounded.bounded().is_err());
     }

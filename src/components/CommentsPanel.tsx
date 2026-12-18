@@ -170,6 +170,11 @@ function CommentRow({
                 }).format(validDate)}
               </time>
             )}
+            {comment.location && (
+              <span className="song-comment__location">
+                {t('ipLocation', { location: comment.location })}
+              </span>
+            )}
             {writesSupported && onReply && (
               <button
                 type="button"

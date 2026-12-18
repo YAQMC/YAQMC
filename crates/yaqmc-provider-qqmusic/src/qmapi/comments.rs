@@ -138,6 +138,7 @@ fn decode_page(
                     author: quoted.nick,
                     content: quoted.content,
                 }),
+            location: (!item.location.trim().is_empty()).then_some(item.location),
         });
     }
     SongCommentsPage {
@@ -216,7 +217,8 @@ mod tests {
                     "SeqNo":if self.extra_rows {format!("seq-{page}-{i}")} else {format!("seq-{page}")},
                     "Nick":"Listener", "Content":"Text", "PubTime":1700000000,
                     "PraiseNum":12, "ReplyCnt":3, "Avatar":"http://thirdqq.qlogo.cn/avatar",
-                    "RepliedComments":[{"Nick":"Other", "Content":"Quoted text"}]})).collect::<Vec<_>>(),
+                    "RepliedComments":[{"Nick":"Other", "Content":"Quoted text"}],
+                    "Location":"湖南"})).collect::<Vec<_>>(),
                 "Total":3, "HasMore":if page == 0 {1} else {0}
             }});
             Ok(TransportResponse {
@@ -257,6 +259,7 @@ mod tests {
             first.items[0].reply_to.as_ref().unwrap().content,
             "Quoted text"
         );
+        assert_eq!(first.items[0].location.as_deref(), Some("湖南"));
         request.cursor = first.next_cursor;
         let second = song_comments(&client, 123, &request).await.unwrap();
         assert_eq!(second.items[0].id, "comment-1-0");

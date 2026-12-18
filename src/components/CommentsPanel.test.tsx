@@ -185,6 +185,20 @@ describe('comments drawer', () => {
     expect(loadMore).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the IP region only when the service provides one', () => {
+    useCommentsPanelStore.getState().open(allSongs[0]!);
+    useComments.mockReturnValue({
+      ...state,
+      items: [
+        { ...state.items[0], id: 'located', content: 'located', location: '湖南' },
+        { ...state.items[0], id: 'plain', content: 'plain' },
+      ],
+    });
+    render(<CommentsPanel />);
+    expect(screen.getByText('IP region: 湖南')).toBeInTheDocument();
+    expect(document.querySelectorAll('.song-comment__location')).toHaveLength(1);
+  });
+
   it('posts comments and replies from the composer', async () => {
     const song = allSongs[0]!;
     const createComment = vi.fn().mockResolvedValue({ id: 'new' });

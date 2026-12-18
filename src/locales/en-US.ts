@@ -689,6 +689,7 @@ export const enUS = {
       viewReplies: 'View {{count}} replies',
       hideReplies: 'Hide replies',
       moreReplies: 'More replies',
+      ipLocation: 'IP region: {{location}}',
       noReplies: 'No replies available',
       reply: 'Reply',
       replyTo: 'Replying to {{name}}',

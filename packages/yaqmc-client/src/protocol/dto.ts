@@ -420,6 +420,7 @@ export interface SongComment {
   timeMs?: number;
   replyCount?: number;
   replyTo?: { author: string; content: string };
+  location?: string;
 }
 
 export type CommentSort = 'hot' | 'new';

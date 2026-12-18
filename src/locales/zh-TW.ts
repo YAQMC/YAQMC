@@ -676,6 +676,7 @@ export const zhTW = {
       viewReplies: '展開 {{count}} 則回覆',
       hideReplies: '收起回覆',
       moreReplies: '更多回覆',
+      ipLocation: 'IP 屬地：{{location}}',
       noReplies: '暫無可用回覆',
       reply: '回覆',
       replyTo: '回覆 {{name}}',

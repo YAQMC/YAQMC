@@ -157,6 +157,11 @@
   margin-left: auto;
   white-space: nowrap;
 }
+.song-comment__location {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .song-comment__quote {
   margin: 8px 0 12px;
   border-left: 2px solid var(--border-strong);

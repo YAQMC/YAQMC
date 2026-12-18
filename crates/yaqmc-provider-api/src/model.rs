@@ -215,6 +215,9 @@ pub struct SongComment {
     pub reply_count: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<CommentReplyTarget>,
+    /// IP region label reported by the service, when it exposes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -675,6 +675,7 @@ export const zhCN = {
       viewReplies: '展开 {{count}} 条回复',
       hideReplies: '收起回复',
       moreReplies: '更多回复',
+      ipLocation: 'IP属地：{{location}}',
       noReplies: '暂无可用回复',
       reply: '回复',
       replyTo: '回复 {{name}}',
