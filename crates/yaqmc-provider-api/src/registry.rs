@@ -1,6 +1,6 @@
 //! Runtime-ID provider registry and legacy capability façade.
 
-use crate::CommentsProvider;
+use crate::{CommentsProvider, DanmakuProvider};
 use crate::{
     AccountLoginFlow, AccountLoginMethodDescriptor, AccountPlaylistDetail, AccountPlaylistSummary,
     AccountProvider, AccountSnapshot, AccountState, Album, AreaFeed, Artist, ArtistCatalogKind,
@@ -35,6 +35,8 @@ pub struct ProviderCapabilitySummary {
     pub lyrics: bool,
     #[serde(default)]
     pub comments: bool,
+    #[serde(default)]
+    pub danmaku: bool,
     #[serde(default)]
     pub music_videos: bool,
     pub share: bool,
@@ -666,6 +668,33 @@ impl CommentsProvider for LegacyCapabilityAdapter {
 }
 
 #[async_trait]
+impl DanmakuProvider for LegacyCapabilityAdapter {
+    async fn song_danmaku(
+        &self,
+        request: crate::SongDanmakuRequest,
+    ) -> ProviderResult<crate::SongDanmakuWindow> {
+        self.song_danmaku_with_cancellation(request, tokio_util::sync::CancellationToken::new())
+            .await
+    }
+
+    async fn song_danmaku_with_cancellation(
+        &self,
+        request: crate::SongDanmakuRequest,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> ProviderResult<crate::SongDanmakuWindow> {
+        request.validate()?;
+        self.provider
+            .danmaku_provider()
+            .ok_or_else(|| {
+                ProviderCommandError::invalid_request("provider danmaku is unavailable")
+            })?
+            .song_danmaku_with_cancellation(request, cancellation)
+            .await?
+            .bounded()
+    }
+}
+
+#[async_trait]
 impl ShareProvider for LegacyCapabilityAdapter {
     async fn share_song(&self, id: String) -> ProviderResult<ShareTarget> {
         self.provider
@@ -721,8 +750,8 @@ impl AccountProvider for LegacyCapabilityAdapter {
 
 /// Capability view over the current monolithic provider contract.
 ///
-/// Existing legacy views remain present; comments are advertised only when the
-/// legacy implementation supplies the optional capability.
+/// Existing legacy views remain present; comments and danmaku are advertised
+/// only when the legacy implementation supplies the optional capability.
 #[derive(Default)]
 pub struct ProviderCapabilities {
     pub display_name: Option<String>,
@@ -731,6 +760,7 @@ pub struct ProviderCapabilities {
     pub recommendations: Option<Arc<dyn RecommendationProvider>>,
     pub lyrics: Option<Arc<dyn LyricsProvider>>,
     pub comments: Option<Arc<dyn CommentsProvider>>,
+    pub danmaku: Option<Arc<dyn DanmakuProvider>>,
     pub share: Option<Arc<dyn ShareProvider>>,
     pub account: Option<Arc<dyn AccountProvider>>,
 }
@@ -742,6 +772,7 @@ impl ProviderCapabilities {
             && self.recommendations.is_none()
             && self.lyrics.is_none()
             && self.comments.is_none()
+            && self.danmaku.is_none()
             && self.share.is_none()
             && self.account.is_none()
     }
@@ -755,6 +786,7 @@ pub struct MusicProviderCapabilityFacade {
     recommendations: Option<Arc<dyn RecommendationProvider>>,
     lyrics: Option<Arc<dyn LyricsProvider>>,
     comments: Option<Arc<dyn CommentsProvider>>,
+    danmaku: Option<Arc<dyn DanmakuProvider>>,
     share: Option<Arc<dyn ShareProvider>>,
     account: Option<Arc<dyn AccountProvider>>,
     legacy_provider: Option<Arc<dyn MusicProvider>>,
@@ -769,6 +801,7 @@ impl fmt::Debug for MusicProviderCapabilityFacade {
             .field("playback", &self.playback.is_some())
             .field("recommendations", &self.recommendations.is_some())
             .field("lyrics", &self.lyrics.is_some())
+            .field("danmaku", &self.danmaku.is_some())
             .field("music_videos", &self.music_videos())
             .field("share", &self.share.is_some())
             .field("account", &self.account.is_some())
@@ -785,6 +818,7 @@ impl MusicProviderCapabilityFacade {
     ) -> Self {
         let display_name = provider.display_name().to_owned();
         let has_comments = provider.comments_provider().is_some();
+        let has_danmaku = provider.danmaku_provider().is_some();
         let adapter = Arc::new(LegacyCapabilityAdapter {
             profile,
             provider: Arc::clone(&provider),
@@ -797,6 +831,7 @@ impl MusicProviderCapabilityFacade {
             recommendations: Some(adapter.clone()),
             lyrics: Some(adapter.clone()),
             comments: has_comments.then(|| adapter.clone() as Arc<dyn CommentsProvider>),
+            danmaku: has_danmaku.then(|| adapter.clone() as Arc<dyn DanmakuProvider>),
             share: Some(adapter.clone()),
             account: Some(adapter),
             legacy_provider: Some(provider),
@@ -815,6 +850,7 @@ impl MusicProviderCapabilityFacade {
             recommendations: capabilities.recommendations,
             lyrics: capabilities.lyrics,
             comments: capabilities.comments,
+            danmaku: capabilities.danmaku,
             share: capabilities.share,
             account: capabilities.account,
             legacy_provider: None,
@@ -841,6 +877,7 @@ impl MusicProviderCapabilityFacade {
                 recommendations: self.recommendations.is_some(),
                 lyrics: self.lyrics.is_some(),
                 comments: self.comments.is_some(),
+                danmaku: self.danmaku.is_some(),
                 music_videos: self.music_videos(),
                 share: self.share.is_some(),
                 account: self.account.is_some(),
@@ -866,6 +903,10 @@ impl MusicProviderCapabilityFacade {
 
     pub fn comments(&self) -> Option<Arc<dyn CommentsProvider>> {
         self.comments.as_ref().map(Arc::clone)
+    }
+
+    pub fn danmaku(&self) -> Option<Arc<dyn DanmakuProvider>> {
+        self.danmaku.as_ref().map(Arc::clone)
     }
 
     pub fn music_videos(&self) -> bool {
@@ -1282,6 +1323,16 @@ impl ProviderRegistry {
         self.require_provider_profile(provider_id, profile_id)?
             .comments()
             .ok_or_else(|| unsupported_provider_capability("comments"))
+    }
+
+    pub fn require_danmaku_provider_for_profile(
+        &self,
+        provider_id: Option<&str>,
+        profile_id: Option<&str>,
+    ) -> ProviderResult<Arc<dyn DanmakuProvider>> {
+        self.require_provider_profile(provider_id, profile_id)?
+            .danmaku()
+            .ok_or_else(|| unsupported_provider_capability("danmaku"))
     }
 
     pub fn require_music_video_provider_for_profile(

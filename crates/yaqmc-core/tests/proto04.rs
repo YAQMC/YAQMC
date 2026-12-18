@@ -11,7 +11,10 @@ use yaqmc_core::{bootstrap, CoreBootstrapInputs, CoreConfig, CoreHandle, CorePat
 use yaqmc_protocol::{
     methods, ErrorCode, MethodOwner, WindowOrigin, CHANNEL_PROVIDER_PROFILES_CHANGED,
 };
-use yaqmc_provider_api::{CommentSort, CommentsProvider, SongCommentsPage, SongCommentsRequest};
+use yaqmc_provider_api::{
+    CommentSort, CommentsProvider, DanmakuProvider, SongCommentsPage, SongCommentsRequest,
+    SongDanmaku, SongDanmakuRequest, SongDanmakuWindow,
+};
 use yaqmc_provider_api::{
     LyricDocument, LyricMetadata, LyricSyncMode, LyricsProvider, ProviderCapabilities,
     ProviderResult, RecommendationBatch, RecommendationProvider, RecommendationRequest,
@@ -28,6 +31,33 @@ struct ScopedLyricsProvider {
 
 struct ScopedRecommendationProvider {
     profile_id: &'static str,
+}
+
+struct ScopedDanmakuProvider {
+    profile_id: &'static str,
+}
+
+#[async_trait]
+impl DanmakuProvider for ScopedDanmakuProvider {
+    async fn song_danmaku(
+        &self,
+        request: SongDanmakuRequest,
+    ) -> ProviderResult<SongDanmakuWindow> {
+        assert_eq!(request.song_id, "song-1");
+        Ok(SongDanmakuWindow {
+            items: vec![SongDanmaku {
+                id: self.profile_id.to_owned(),
+                content: "danmaku".to_owned(),
+                offset_sec: request.start_time_sec,
+                author: "listener".to_owned(),
+                hot: 0,
+            }],
+            start_time_sec: request.start_time_sec,
+            end_time_sec: request.start_time_sec + 299,
+            total: 1,
+            has_more: true,
+        })
+    }
 }
 
 #[async_trait]
@@ -115,6 +145,7 @@ fn share_capabilities(profile_id: &'static str) -> ProviderCapabilities {
         share: Some(Arc::new(ScopedShareProvider { profile_id })),
         lyrics: Some(Arc::new(ScopedLyricsProvider { profile_id })),
         comments: Some(Arc::new(ScopedLyricsProvider { profile_id })),
+        danmaku: Some(Arc::new(ScopedDanmakuProvider { profile_id })),
         recommendations: Some(Arc::new(ScopedRecommendationProvider { profile_id })),
         ..ProviderCapabilities::default()
     }
@@ -279,6 +310,7 @@ fn provider_list_advertises_qqmusic_video_playback() {
             .find(|descriptor| descriptor["providerId"] == "qqmusic")
             .expect("QQ Music descriptor");
         assert_eq!(qqmusic["capabilities"]["musicVideos"], true);
+        assert_eq!(qqmusic["capabilities"]["danmaku"], true);
     });
 }
 
@@ -628,6 +660,25 @@ fn generic_provider_dispatch_selects_the_exact_default_or_work_profile() {
             )
             .await
             .is_err());
+        }
+        for profile_id in ["default", "work"] {
+            let params = json!({
+                "providerId": "fake",
+                "profileId": profile_id,
+                "request": { "songId": "song-1", "startTimeSec": 12 }
+            });
+            let result = dispatch(
+                &core,
+                &host,
+                WindowOrigin::Main,
+                "provider_danmaku",
+                Some(params),
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["items"][0]["id"], profile_id);
+            assert_eq!(result["items"][0]["offsetSec"], 12);
+            assert_eq!(result["endTimeSec"], 311);
         }
         for (params, expected_profile) in [
             (json!({ "providerId": "fake", "id": "song-1" }), "default"),

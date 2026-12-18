@@ -1980,6 +1980,37 @@ impl QQMusicService {
         Ok(result)
     }
 
+    pub(crate) async fn song_danmaku(
+        &self,
+        request: yaqmc_provider_api::SongDanmakuRequest,
+    ) -> Result<yaqmc_provider_api::SongDanmakuWindow, QQMusicError> {
+        self.song_danmaku_with_cancellation(request, tokio_util::sync::CancellationToken::new())
+            .await
+    }
+
+    pub(crate) async fn song_danmaku_with_cancellation(
+        &self,
+        mut request: yaqmc_provider_api::SongDanmakuRequest,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Result<yaqmc_provider_api::SongDanmakuWindow, QQMusicError> {
+        request
+            .validate()
+            .map_err(|_| QQMusicError::InvalidRequest)?;
+        let mid = catalog_entity_mid(&request.song_id, "qqmusic:track:")?;
+        request.song_id = mid.to_owned();
+        let generation = self.account_generation();
+        let result = crate::qmapi::danmaku::song_danmaku_with_cancellation(
+            &self.client.catalog,
+            &request,
+            cancellation,
+        )
+        .await?;
+        if generation != self.account_generation() {
+            return Err(QQMusicError::Cancelled);
+        }
+        Ok(result)
+    }
+
     pub async fn lyrics(&self, song_id: String) -> Result<Option<LyricDocument>, QQMusicError> {
         let mid = strip_entity_prefix(&song_id, "qqmusic:track:");
         // Include the normalized-document schema/parser revision so fixes do not

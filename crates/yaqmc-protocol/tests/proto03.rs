@@ -9,7 +9,7 @@ use yaqmc_protocol::{
 #[test]
 fn registry_is_the_method_single_source_of_truth() {
     let registry = methods();
-    assert_eq!(registry.len(), 199 + PROTOCOL_ONLY_METHODS.len());
+    assert_eq!(registry.len(), 201 + PROTOCOL_ONLY_METHODS.len());
     let names: HashSet<&str> = registry.iter().map(|spec| spec.name).collect();
     assert_eq!(names.len(), registry.len());
     assert!(method("player_snapshot").is_some());
@@ -20,6 +20,8 @@ fn registry_is_the_method_single_source_of_truth() {
         "qqmusic_artist_catalog",
         "provider_comments",
         "provider_comments_cancel",
+        "provider_danmaku",
+        "provider_danmaku_cancel",
         "provider_device_playback_preview",
         "provider_device_playback_takeover",
         "provider_device_playback_sharing",

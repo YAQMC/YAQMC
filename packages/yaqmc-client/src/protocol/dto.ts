@@ -439,6 +439,27 @@ export interface SongCommentsPage {
   repliesSupported: boolean;
 }
 
+export interface SongDanmaku {
+  id: string;
+  content: string;
+  offsetSec: number;
+  author: string;
+  hot: number;
+}
+
+export interface SongDanmakuRequest {
+  songId: string;
+  startTimeSec: number;
+}
+
+export interface SongDanmakuWindow {
+  items: SongDanmaku[];
+  startTimeSec: number;
+  endTimeSec: number;
+  total: number;
+  hasMore: boolean;
+}
+
 export const PROVIDER_ERROR_CODES = [
   'offline',
   'timeout',
@@ -1108,6 +1129,7 @@ export interface ProviderStatus {
 
 export interface ProviderCapabilitySummary {
   comments?: boolean;
+  danmaku?: boolean;
   musicVideos?: boolean;
   catalog: boolean;
   playback: boolean;

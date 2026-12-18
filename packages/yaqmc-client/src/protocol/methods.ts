@@ -91,7 +91,12 @@ import type {
   Page,
 } from './dto';
 import type { PlatformAttach } from './types';
-import type { SongCommentsRequest, SongCommentsPage } from './dto';
+import type {
+  SongCommentsPage,
+  SongCommentsRequest,
+  SongDanmakuRequest,
+  SongDanmakuWindow,
+} from './dto';
 import type { OpenCatalogSongPayload } from './events';
 import type {
   PluginUpdateInfo,
@@ -138,6 +143,8 @@ export const MIGRATED_METHOD_NAMES = [
   'provider_lyrics',
   'provider_comments',
   'provider_comments_cancel',
+  'provider_danmaku',
+  'provider_danmaku_cancel',
   'provider_device_playback_preview',
   'provider_device_playback_takeover',
   'provider_device_playback_sharing',
@@ -405,6 +412,13 @@ export type MethodParams = Exhaustive<{
     requestId?: string;
   };
   provider_comments_cancel: { providerId: string; profileId?: string; requestId: string };
+  provider_danmaku: {
+    providerId: string;
+    profileId?: string;
+    request: SongDanmakuRequest;
+    requestId?: string;
+  };
+  provider_danmaku_cancel: { providerId: string; profileId?: string; requestId: string };
   provider_device_playback_preview: { providerId: string; profileId: string };
   provider_device_playback_sharing: { providerId: string; profileId: string; enabled?: boolean };
   provider_play_report: { providerId: string; profileId: string; enabled?: boolean };
@@ -747,6 +761,8 @@ export type MethodResult = Exhaustive<{
   provider_lyrics: LyricDocument | null;
   provider_comments: SongCommentsPage;
   provider_comments_cancel: void;
+  provider_danmaku: SongDanmakuWindow;
+  provider_danmaku_cancel: void;
   provider_device_playback_preview: DevicePlaybackPreview | null;
   provider_device_playback_takeover: DevicePlaybackResult;
   provider_device_playback_sharing: DevicePlaybackSharingStatus;

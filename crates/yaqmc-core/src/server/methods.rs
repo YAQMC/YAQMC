@@ -74,6 +74,8 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "provider_lyrics",
     "provider_comments",
     "provider_comments_cancel",
+    "provider_danmaku",
+    "provider_danmaku_cancel",
     "provider_device_playback_preview",
     "provider_device_playback_takeover",
     "provider_device_playback_sharing",
@@ -886,6 +888,38 @@ async fn invoke_core(
                 .get("requestId")
                 .and_then(Value::as_str)
                 .ok_or_else(|| DispatchError::InvalidParams("missing comment request ID".into()))?;
+            provider(core.comment_requests.cancel(&scope, origin, id))
+        }
+        "provider_danmaku" => {
+            let ProviderNamedRequest::<yaqmc_provider_api::SongDanmakuRequest> {
+                provider_id,
+                request,
+                ..
+            } = parse_provider(core, &params)?;
+            let danmaku = require_provider_for_scope!(
+                core,
+                &params,
+                &provider_id,
+                require_danmaku_provider_for_profile
+            );
+            if let Err(error) = request.validate() {
+                return provider::<yaqmc_provider_api::SongDanmakuWindow>(Err(error));
+            }
+            let scope = provider_scope(core, &params)?;
+            let read = cancellable_read(core, &params, &scope, origin)?;
+            provider(
+                danmaku
+                    .song_danmaku_with_cancellation(request, read.token.clone())
+                    .await
+                    .and_then(|window| window.bounded()),
+            )
+        }
+        "provider_danmaku_cancel" => {
+            let scope = provider_scope(core, &params)?;
+            let id = params
+                .get("requestId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| DispatchError::InvalidParams("missing danmaku request ID".into()))?;
             provider(core.comment_requests.cancel(&scope, origin, id))
         }
         "provider_device_playback_preview" => {

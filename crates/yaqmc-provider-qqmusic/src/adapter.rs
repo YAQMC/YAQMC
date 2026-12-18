@@ -494,6 +494,9 @@ impl api::MusicProvider for QQMusicService {
     fn comments_provider(&self) -> Option<&dyn api::CommentsProvider> {
         Some(self)
     }
+    fn danmaku_provider(&self) -> Option<&dyn api::DanmakuProvider> {
+        Some(self)
+    }
     fn supports_music_videos(&self) -> bool {
         true
     }
@@ -754,6 +757,31 @@ impl api::CommentsProvider for QQMusicService {
         cancellation: tokio_util::sync::CancellationToken,
     ) -> api::ProviderResult<api::SongCommentsPage> {
         QQMusicService::song_comments_with_cancellation(self, request, cancellation)
+            .await
+            .map_err(provider_error)?
+            .bounded()
+    }
+}
+
+#[async_trait]
+impl api::DanmakuProvider for QQMusicService {
+    async fn song_danmaku(
+        &self,
+        request: api::SongDanmakuRequest,
+    ) -> api::ProviderResult<api::SongDanmakuWindow> {
+        request.validate()?;
+        QQMusicService::song_danmaku(self, request)
+            .await
+            .map_err(provider_error)?
+            .bounded()
+    }
+
+    async fn song_danmaku_with_cancellation(
+        &self,
+        request: api::SongDanmakuRequest,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> api::ProviderResult<api::SongDanmakuWindow> {
+        QQMusicService::song_danmaku_with_cancellation(self, request, cancellation)
             .await
             .map_err(provider_error)?
             .bounded()

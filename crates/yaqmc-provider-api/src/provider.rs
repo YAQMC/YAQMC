@@ -269,6 +269,10 @@ pub trait MusicProvider: PlaybackSourceResolver + ProviderAccount + Send + Sync 
     fn comments_provider(&self) -> Option<&dyn crate::CommentsProvider> {
         None
     }
+    /// Optional read-only time-windowed danmaku capability for retained built-in providers.
+    fn danmaku_provider(&self) -> Option<&dyn crate::DanmakuProvider> {
+        None
+    }
     /// Whether the provider implements the optional music-video playback contract.
     fn supports_music_videos(&self) -> bool {
         false

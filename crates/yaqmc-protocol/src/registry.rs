@@ -216,6 +216,12 @@ const METHODS: &[MethodSpec] = &[
         MethodOwner::Core,
         OriginClass::Main,
     ),
+    spec("provider_danmaku", MethodOwner::Core, OriginClass::Main),
+    spec(
+        "provider_danmaku_cancel",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
     spec(
         "provider_device_playback_preview",
         MethodOwner::Core,

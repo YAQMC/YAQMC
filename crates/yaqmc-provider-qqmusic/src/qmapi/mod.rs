@@ -16,6 +16,7 @@ pub(crate) mod catalog;
 pub(crate) mod cgi;
 pub(crate) mod comments;
 pub(crate) mod credential;
+pub(crate) mod danmaku;
 pub(crate) mod entitlement;
 pub(crate) mod lyric;
 pub(crate) mod qmc;

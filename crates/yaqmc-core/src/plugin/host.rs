@@ -545,6 +545,7 @@ impl ExtensionHost {
                                 comments: has(
                                     crate::plugin::manifest::ProviderCapability::Comments,
                                 ),
+                                danmaku: false,
                                 music_videos: false,
                                 share: false,
                                 account: has(crate::plugin::manifest::ProviderCapability::Account),
