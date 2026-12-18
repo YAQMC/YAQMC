@@ -58,7 +58,7 @@ import {
 } from './LyricsFullscreenTransport';
 import { LyricsScene } from './lyrics-scene';
 import type { LyricsSceneBindings } from './lyrics-scene';
-import { CommentDanmaku } from './CommentDanmaku';
+import { SongDanmaku } from './SongDanmaku';
 import { sceneForOrientation } from '../application/lyrics-scene-layout';
 import { getHostBridge } from '../application/yaqmc-runtime';
 import { PluginLyricsActions } from './PluginLyricsActions';
@@ -523,7 +523,7 @@ function LyricsPanelStage({
         hideTransportWidget={floatingTransport}
         layoutKey={`${focus}:${fullscreen}`}
       />
-      <CommentDanmaku key={currentTrackId} document={document} />
+      <SongDanmaku key={currentTrackId} />
 
       <div className="lyrics-stage__hover-controls yaqmc-no-drag">
         <IconButton

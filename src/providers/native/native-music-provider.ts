@@ -30,6 +30,8 @@ import type {
   SearchResult,
   ShareTarget,
   Song,
+  SongDanmakuRequest,
+  SongDanmakuWindow,
 } from '../../domain/music';
 import { DEFAULT_PROFILE_ID } from '../../domain/music';
 import type { AccountMusicProvider, MusicProvider, ShareMusicProvider } from '../music-provider';
@@ -41,6 +43,7 @@ export class NativeMusicProvider implements MusicProvider {
   readonly profileId: string;
   readonly displayName: string;
   readonly getComments?: MusicProvider['getComments'];
+  readonly getDanmaku?: MusicProvider['getDanmaku'];
   readonly getMusicVideo?: MusicProvider['getMusicVideo'];
 
   constructor(
@@ -53,6 +56,12 @@ export class NativeMusicProvider implements MusicProvider {
     if (descriptor.capabilities.comments) {
       this.getComments = (request, signal) =>
         this.request('provider_comments', { request }, signal);
+    }
+    if (descriptor.capabilities.danmaku) {
+      this.getDanmaku = (
+        request: SongDanmakuRequest,
+        signal?: AbortSignal,
+      ): Promise<SongDanmakuWindow> => this.request('provider_danmaku', { request }, signal);
     }
     if (descriptor.capabilities.musicVideos) {
       this.getMusicVideo = (id, signal): Promise<MusicVideo> =>

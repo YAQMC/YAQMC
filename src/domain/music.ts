@@ -84,6 +84,9 @@ export type {
   SongComment,
   SongCommentsPage,
   SongCommentsRequest,
+  SongDanmaku,
+  SongDanmakuRequest,
+  SongDanmakuWindow,
 } from '@yaqmc/client';
 
 /** Compatibility profile used by legacy single-account provider data. */

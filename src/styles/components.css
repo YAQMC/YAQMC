@@ -2760,8 +2760,8 @@ input[type='range']:disabled {
   color: var(--danger);
   font-variant-numeric: tabular-nums;
 }
-/* Popular comments occupy a separate, bounded strip above the lyrics. */
-.comment-danmaku {
+/* Time-synchronized danmaku occupy a separate, bounded strip above the lyrics. */
+.song-danmaku {
   position: absolute;
   inset: 4.5rem 0 auto;
   height: 7.5rem;
@@ -2770,13 +2770,11 @@ input[type='range']:disabled {
   z-index: 3;
   contain: layout paint;
 }
-.comment-danmaku__item {
+.song-danmaku__item {
   position: absolute;
-  top: calc(var(--comment-lane) * 2.35rem);
+  top: calc(var(--danmaku-lane) * 2.35rem);
   left: 100%;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
+  display: block;
   width: max-content;
   max-width: min(34rem, 85vw);
   padding: 0.35rem 0.8rem;
@@ -2786,40 +2784,25 @@ input[type='range']:disabled {
   border-radius: 2rem;
   font-size: 0.82rem;
   text-shadow: 0 1px 3px #000;
-  animation: comment-danmaku var(--comment-cycle) linear var(--comment-delay) infinite;
-  /* Scrolling is the feature itself; override global reduced-motion duration
-     and iteration limits here, while playback still controls pause/resume. */
-  animation-duration: var(--comment-cycle) !important;
-  animation-iteration-count: infinite !important;
-  will-change: transform;
-}
-.comment-danmaku__text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  animation: song-danmaku var(--danmaku-duration) linear var(--danmaku-delay) forwards;
+  /* Scrolling is the feature itself; override global reduced-motion duration
+     and iteration limits here, while playback still controls pause/resume. */
+  animation-duration: var(--danmaku-duration) !important;
+  animation-iteration-count: 1 !important;
+  will-change: transform;
 }
-.comment-danmaku__likes {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  flex: none;
-}
-.comment-danmaku[data-paused] .comment-danmaku__item {
+.song-danmaku[data-paused] .song-danmaku__item {
   animation-play-state: paused;
 }
-@keyframes comment-danmaku {
-  0% {
+@keyframes song-danmaku {
+  from {
     transform: translateX(0);
-    opacity: 1;
   }
-  25% {
+  to {
     transform: translateX(calc(-100vw - 100%));
-    opacity: 1;
-  }
-  25.01%,
-  100% {
-    transform: translateX(calc(-100vw - 100%));
-    opacity: 0;
   }
 }
 

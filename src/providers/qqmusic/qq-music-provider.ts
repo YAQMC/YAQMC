@@ -33,6 +33,8 @@ import {
   type Song,
   type SongCommentsPage,
   type SongCommentsRequest,
+  type SongDanmakuRequest,
+  type SongDanmakuWindow,
 } from '../../domain/music';
 import type { AccountMusicProvider, MusicProvider } from '../music-provider';
 import { nativeProviderRequest as nativeRequest } from '../native/native-request';
@@ -103,6 +105,14 @@ export class QQMusicProvider implements MusicProvider, AccountMusicProvider {
   getComments(request: SongCommentsRequest, signal?: AbortSignal): Promise<SongCommentsPage> {
     return nativeRequest(
       'provider_comments',
+      { providerId: this.id, profileId: this.profileId, request },
+      signal,
+    );
+  }
+
+  getDanmaku(request: SongDanmakuRequest, signal?: AbortSignal): Promise<SongDanmakuWindow> {
+    return nativeRequest(
+      'provider_danmaku',
       { providerId: this.id, profileId: this.profileId, request },
       signal,
     );

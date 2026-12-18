@@ -13,6 +13,7 @@ interface NativeProviderError {
 const providerErrorCodes = new Set<ProviderErrorCode>(PROVIDER_ERROR_CODES);
 const cancellableRequestCommand: Partial<Record<MethodName, string>> = {
   provider_comments: 'provider_comments_cancel',
+  provider_danmaku: 'provider_danmaku_cancel',
   provider_lyrics: 'provider_comments_cancel',
   qqmusic_lyrics: 'provider_comments_cancel',
   provider_search: 'provider_search_cancel',

@@ -32,6 +32,8 @@ import type {
   Song,
   SongCommentsRequest,
   SongCommentsPage,
+  SongDanmakuRequest,
+  SongDanmakuWindow,
 } from '../domain/music';
 
 export interface CatalogMusicProvider {
@@ -74,6 +76,8 @@ export interface MusicProvider extends CatalogMusicProvider, LyricsMusicProvider
   readonly displayName: string;
   /** Optional read-only comments capability; cursors belong to the provider. */
   getComments?(request: SongCommentsRequest, signal?: AbortSignal): Promise<SongCommentsPage>;
+  /** Optional read-only, time-windowed danmaku capability. */
+  getDanmaku?(request: SongDanmakuRequest, signal?: AbortSignal): Promise<SongDanmakuWindow>;
   /** Optional music-video capability. */
   getMusicVideo?(id: EntityId, signal?: AbortSignal): Promise<MusicVideo>;
 }
