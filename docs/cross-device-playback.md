@@ -15,12 +15,13 @@ missing metadata are omitted and indicated as an incomplete queue. An unavailabl
 
 ## What is and is not verified
 
-The current integration uses qm-api-rs `a170a533b761b0f4b4f3cfb3bb12fbc12f5d5067` and its audited mobile-format
+The current integration uses qm-api-rs `2cdce0371e5cfa3c3e52c7e68c68776e03ae3f55` and its
 `GetOtherPlatCurrentPlaylist` / `ListeningMusicReport` calls. Android uses the Android CGI profile with QIMEI and
-GetSession; desktop uses Desktop. Each installation/profile/platform retains its device identity across requests and
-restarts. Account-generation changes invalidate cached sessions. The latter reports duration and remaining
-time in milliseconds, normal speed, the locally started song and its actual queue. It does not use the experimental
-Windows report whose native time units remain unconfirmed.
+GetSession. A live check on 2026-12-18 showed that a Desktop-profile report (`ct=19`) returns `code=0` without
+changing the snapshot, so desktop clients publish through the same mobile profile while overriding the logical
+`ct=19, cv=2201, chid=0, platform=yqq` markers. Each installation/profile/platform retains its device identity across
+requests and restarts. Account-generation changes invalidate cached sessions. The report uses duration and remaining
+time in milliseconds, normal speed, the locally started song and its actual queue.
 
 There is no verified dedicated takeover command or acknowledgment of the original device's pause. A returned report
 call is displayed separately from local playback; the library's permissive receipt decoder is not treated as proof
@@ -33,14 +34,15 @@ reports playback/pause/seek/queue transitions once and sends a fresh position re
 Official previews are excluded. Disabling cancels pending sharing work; account changes clear the previous report
 status. Network failures never interrupt local playback. The displayed report status is not proof of remote pause.
 
-Live WeChat-login reports returned business code `405` with `errmsg="wx login"`, yet the other device could read
-an updated song and queue. This receipt therefore does not prove that state publication failed. YAQMC keeps it
-unconfirmed, never replays the same explicit takeover, and continues sampling later player states when sharing is
-enabled. The observed source device did not pause automatically. A restored queue must load an actual playback
-source before sharing can report it.
+Earlier WeChat-login reports returned business code `405` with `errmsg="wx login"`, yet the other device could read
+an updated song and queue. Current live reports return `code=0` with `needPlayList=1`; the mobile client treats
+`needPlayList` as a hint to include the play list in later reports, so only `code != 0` is treated as uncertain.
+YAQMC never replays the same explicit takeover and continues sampling later player states when sharing is enabled.
+The observed source device did not pause automatically. A restored queue must load an actual playback source before
+sharing can report it.
 
-Successful empty snapshots may return `playList: null`. YAQMC normalizes that field to an empty queue for this
-request before SDK decoding. Other malformed playlist shapes still fail.
+Successful empty snapshots may return `playList: null`; the SDK decodes that field as an empty queue. Other
+malformed playlist shapes still fail.
 
 `provider_device_playback_preview`, `provider_device_playback_takeover` and `provider_device_playback_sharing` are
 main-window RPCs, scoped to the exact
@@ -55,14 +57,18 @@ Core captures local playback before the confirmation's remote reread. The player
 transport state, seek revision and playback modes under its queue write lock before replacement. User actions during
 that network wait therefore invalidate the attempt; normal position-clock advancement does not.
 
-## Live interoperability result (2026-11-17)
+## Live interoperability result
 
-With the same WeChat-login account on physical Android and Windows YAQMC, Android's current song and a 20-track
-queue were read on Windows and full local playback started. The Android source continued playing. The opposite
-direction returned no usable snapshot, despite full playback and sharing being enabled on Windows. This remains
-a one-direction experiment; remote pause and complete bidirectional takeover have not passed. Android Back closed
-the dialog without interrupting playback. Account switching and network interruption were tested synthetically,
-not destructively against the signed-in devices.
+On 2026-11-17, with the same WeChat-login account on physical Android and Windows YAQMC, Android's current song and
+a 20-track queue were read on Windows and full local playback started. The Android source continued playing. The
+opposite direction returned no usable snapshot at the time.
+
+On 2026-12-18 the desktop report path was re-checked with the live account: a Desktop-profile report returned
+`code=0` but did not change `GetOtherPlatCurrentPlaylist`. Publishing through the mobile profile with `ct=19,
+cv=2201, platform=yqq` produced `ct=19`, `cv=2201`, `listeningSongID`, the submitted queue and
+`text={"txt":"PC端播过：…","songName":"…"}` on the next read. The official Android client maps `ct=19` to PC.
+Remote pause and complete bidirectional takeover remain unverified. Account switching and network interruption were
+tested synthetically, not destructively against the signed-in devices.
 
 ## Manual interoperability procedure
 

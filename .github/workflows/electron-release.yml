@@ -264,7 +264,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: YAQMC/qm-api-rs
-          ref: a170a533b761b0f4b4f3cfb3bb12fbc12f5d5067
+          ref: 2cdce0371e5cfa3c3e52c7e68c68776e03ae3f55
           path: .corresponding-source/qm-api-rs
           persist-credentials: false
       - name: Checkout exact AMLL corresponding source

@@ -4,7 +4,6 @@ use super::*;
 use qqmusic_api::{
     models::device_playback::ListeningMusicReportRequest, modules::song::SongQueryInfo,
 };
-use serde_json::{json, Value};
 use yaqmc_provider_api::{PlaybackReport, RemotePlaybackSnapshot};
 
 pub(crate) fn native_platform() -> qqmusic_api::Platform {
@@ -40,13 +39,11 @@ fn client_for_platform(
     let client = qqmusic_api::Client::new_with_transport(
         None,
         Some(platform),
-        Arc::new(DevicePlaybackTransport(
-            transport::qmapi_bridge::HostTransport {
-                inner: transport,
-                operation: "device-playback",
-                response_shape: "device-playback",
-            },
-        )),
+        Arc::new(transport::qmapi_bridge::HostTransport {
+            inner: transport,
+            operation: "device-playback",
+            response_shape: "device-playback",
+        }),
     );
     let key = device_key(profile, platform);
     let device = storage
@@ -62,35 +59,6 @@ fn client_for_platform(
         .set_setting(&key, &json)
         .map_err(|_| QQMusicError::Storage)?;
     Ok(client)
-}
-
-// Keep the response limit, signing, and error handling owned by the SDK. The
-// pinned SDK rejects the null queue returned for a successful empty snapshot.
-struct DevicePlaybackTransport(transport::qmapi_bridge::HostTransport);
-
-#[async_trait]
-impl qqmusic_api::ApiTransport for DevicePlaybackTransport {
-    async fn execute(
-        &self,
-        request: qqmusic_api::TransportRequest,
-    ) -> qqmusic_api::Result<qqmusic_api::TransportResponse> {
-        let snapshot_read = matches!(&request.body, qqmusic_api::HttpBody::Json(body)
-            if body.as_object().is_some_and(|fields| fields.values().any(|entry|
-                entry["module"] == "music.richFlag.listening"
-                    && entry["method"] == "GetOtherPlatCurrentPlaylist")));
-        let mut response = self.0.execute(request).await?;
-        if snapshot_read && (200..300).contains(&response.status) {
-            if let Ok(mut body) = serde_json::from_slice::<Value>(&response.body) {
-                if body["code"] == 0 && body["req_0"]["code"] == 0 {
-                    if let Some(playlist @ Value::Null) = body.pointer_mut("/req_0/data/playList") {
-                        *playlist = json!([]);
-                        response.body = serde_json::to_vec(&body)?;
-                    }
-                }
-            }
-        }
-        Ok(response)
-    }
 }
 
 impl QQMusicService {
@@ -266,7 +234,10 @@ impl QQMusicService {
             .ensure_current(&context.epoch)
             .await
             .map_err(|_| QQMusicError::OutcomeUnknown)?;
-        if receipt.code != 0 || receipt.need_play_list != 0 {
+        // `need_play_list` is the mobile client's "include the play list in
+        // later reports" hint; the server returns 1 even for successful
+        // reports that already carried a play list.
+        if receipt.code != 0 {
             return Err(QQMusicError::OutcomeUnknown);
         }
         self.persist_playback_device()?;
@@ -284,7 +255,7 @@ mod tests {
         transport::{RetryClass, TransportRequest, TransportResponse},
     };
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Value};
     use std::sync::atomic::AtomicUsize;
     use yaqmc_core::{credentials::MemoryCredentialStore, storage::StorageService};
     use yaqmc_provider_api::MusicProvider;
@@ -406,7 +377,9 @@ mod tests {
                             headers: reqwest::header::HeaderMap::new(),
                             body: serde_json::to_vec(&json!({"code":0,"req_0":{"code":0,"data":{"code":405,"errmsg":"wx login","needPlayList":1}}})).unwrap() });
                     }
-                    json!({"code": 0, "needPlayList": 0})
+                    // The server returns needPlayList=1 even for a successful report that
+                    // already carried a play list; it is a hint, not a failure.
+                    json!({"code": 0, "needPlayList": 1})
                 }
                 other => panic!("unexpected fixture method {other}"),
             };
@@ -527,7 +500,11 @@ mod tests {
         assert_eq!(request["req_0"]["param"]["playList"], json!([1, 2, 1]));
         assert_eq!(request["req_0"]["param"]["pauseFlag"], false);
         assert_eq!(request["comm"]["ct"], "19");
-        assert!(!request["comm"]["guid"].as_str().unwrap().is_empty());
+        assert_eq!(request["comm"]["cv"], "2201");
+        assert_eq!(request["comm"]["platform"], "yqq");
+        assert_eq!(request["comm"]["chid"], "0");
+        assert!(!request["comm"]["OpenUDID"].as_str().unwrap().is_empty());
+        assert!(!request["comm"]["QIMEI36"].as_str().unwrap().is_empty());
         assert_eq!(wire.report_calls.load(Ordering::SeqCst), 1);
     }
 
