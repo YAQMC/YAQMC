@@ -222,6 +222,7 @@ mod tests {
             id: "plugin:track:1".to_owned(),
             title: "Unavailable plugin track".to_owned(),
             subtitle: None,
+            is_original: false,
             artists: Vec::new(),
             album: AlbumSummary {
                 id: String::new(),

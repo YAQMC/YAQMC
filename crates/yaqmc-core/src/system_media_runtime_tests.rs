@@ -24,6 +24,7 @@ fn system_media_test_song(id: &str) -> crate::player::Song {
         id: id.to_owned(),
         title: id.to_owned(),
         subtitle: None,
+        is_original: false,
         artists: vec![crate::player::ArtistSummary {
             id: "artist".to_owned(),
             name: "Artist".to_owned(),

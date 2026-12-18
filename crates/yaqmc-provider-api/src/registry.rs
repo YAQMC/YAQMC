@@ -1842,6 +1842,7 @@ mod tests {
             id: "same-track".to_owned(),
             title: "Test song".to_owned(),
             subtitle: None,
+            is_original: false,
             artists: vec![ArtistSummary {
                 id: "artist".to_owned(),
                 name: "Artist".to_owned(),

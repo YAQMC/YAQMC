@@ -2906,7 +2906,7 @@ dependencies = [
 [[package]]
 name = "qqmusic-api"
 version = "0.1.0"
-source = "git+https://github.com/YAQMC/qm-api-rs.git?rev=94502c4e96faa6c4cd631358942f7ee9f3816aa4#94502c4e96faa6c4cd631358942f7ee9f3816aa4"
+source = "git+https://github.com/YAQMC/qm-api-rs.git?rev=9ee79d074bd17cc7c4b4057027a11b975f66ae9d#9ee79d074bd17cc7c4b4057027a11b975f66ae9d"
 dependencies = [
  "aes",
  "async-trait",

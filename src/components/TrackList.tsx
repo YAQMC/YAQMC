@@ -224,6 +224,7 @@ function TrackRow({
           <EntityLink entity={titleEntity} id={titleEntityId} className="track-row__title">
             {track.title}
           </EntityLink>
+          {track.isOriginal && <span className="track-original-badge">{t('trackOriginal')}</span>}
           <TrackAccessBadge song={track} />
           <PluginSongBadges song={track} />
         </span>

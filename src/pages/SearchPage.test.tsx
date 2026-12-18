@@ -420,6 +420,7 @@ describe('SearchPage', () => {
           id: 'subtitle-track',
           title: 'Cover song',
           subtitle: '原曲：《ヤキモチ》—高桥优',
+          isOriginal: true,
         },
       ],
       page: 1,
@@ -439,6 +440,7 @@ describe('SearchPage', () => {
     });
     await screen.findByText('Cover song');
     expect(screen.getByText('原曲：《ヤキモチ》—高桥优')).toBeVisible();
+    expect(screen.getByText('Original')).toBeVisible();
   });
 
   it('requests only the active kind and reuses a ready category within a query', async () => {

@@ -605,6 +605,7 @@ export const enUS = {
     trackMembership: 'VIP track',
     trackPurchase: 'Paid album',
     trackCopyright: 'Licensing restriction',
+    trackOriginal: 'Original',
     errorNetwork:
       'Media download failed, possibly due to a connection or media server error. Check your connection, change quality, or try again later.',
     errorOutput: 'No usable audio output device is available.',

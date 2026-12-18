@@ -440,6 +440,14 @@ describe('TrackList favorite controls', () => {
     expect(usePlayerStore.getState().queue).toEqual([]);
   });
 
+  it('shows the original-version badge for search results marked as original', () => {
+    const { rerender } = render(<TrackList tracks={[qqTrack()]} />);
+    expect(screen.queryByText('Original')).not.toBeInTheDocument();
+
+    rerender(<TrackList tracks={[{ ...qqTrack(), isOriginal: true }]} />);
+    expect(screen.getByText('Original')).toBeVisible();
+  });
+
   it('shows a provider subtitle tag only when requested', () => {
     const track: Song = {
       ...qqTrack(),

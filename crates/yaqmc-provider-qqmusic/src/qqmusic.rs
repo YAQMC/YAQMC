@@ -100,6 +100,8 @@ const METADATA_TTL_MS: u64 = 15 * 60 * 1_000;
 const ENTITY_TTL_MS: u64 = 24 * 60 * 60 * 1_000;
 const LYRIC_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
 const SEARCH_RATE_LIMIT_RETRY_DELAY: Duration = Duration::from_millis(750);
+/// `SongSearch.tag` value used by QQ Music for the original-version (原唱) badge.
+const SEARCH_SONG_TAG_ORIGINAL: i64 = 11;
 const GUEST_HOME_CACHE_KEY: &str = "qqmusic:home:v17:guest";
 const DISCOVER_CACHE_KEY: &str = "qqmusic:discover:v3";
 
@@ -2594,7 +2596,13 @@ impl QQMusicClient {
                         items: response
                             .song
                             .into_iter()
-                            .filter_map(|item| normalize_qm_song(item.base, 1))
+                            .filter_map(|item| {
+                                let is_original = item.tag == SEARCH_SONG_TAG_ORIGINAL;
+                                normalize_qm_song(item.base, 1).map(|mut song| {
+                                    song.is_original = is_original;
+                                    song
+                                })
+                            })
                             .collect(),
                     }),
                     CatalogSearchKind::Artist => Ok(SearchResult::Artist {
@@ -3811,6 +3819,7 @@ fn normalize_new_song(raw: NewSongDto) -> Option<Song> {
         id: track_id(&song_mid),
         title: title.clone(),
         subtitle: None,
+        is_original: false,
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -3928,6 +3937,7 @@ pub(super) fn normalize_qm_song(
         id: track_id(&song_mid),
         title: title.clone(),
         subtitle: non_empty(clean_text(&raw.subtitle)),
+        is_original: false,
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -4351,6 +4361,7 @@ fn normalize_old_song(raw: OldSongDto, fallback_track_number: u32) -> Option<Son
         id: track_id(&song_mid),
         title: title.clone(),
         subtitle: None,
+        is_original: false,
         artists,
         album: AlbumSummary {
             id: entity_id("qqmusic:album:", &album_mid),
@@ -4909,8 +4920,8 @@ fn empty_search_result(query: String, kind: CatalogSearchKind) -> SearchResult {
 
 fn search_cache_key(query: &str, kind: CatalogSearchKind, page: u32, limit: u32) -> String {
     let digest = <Sha256 as sha2::Digest>::digest(query.as_bytes());
-    // v3 invalidates cached search songs that predate the `subtitle` field.
-    let version = "v3";
+    // v4 invalidates cached search songs that predate the `subtitle`/`is_original` fields.
+    let version = "v4";
     format!(
         "qqmusic:search:{version}:{}:{digest:x}:{page}:{limit}",
         kind.as_str(),
@@ -5309,6 +5320,7 @@ mod tests {
                     "mid": "SEARCH_SONG_MID",
                     "name": "Search Song",
                     "title": "Search Song",
+                    "tag": 11,
                     "interval": 180,
                     "album": {"mid": "SEARCH_ALBUM_MID", "name": "Search Album"},
                     "singer": [{"mid": "SEARCH_ARTIST_MID", "name": "Search Artist"}],
@@ -5470,7 +5482,7 @@ mod tests {
             .expect("playlist search");
 
         assert!(
-            matches!(song, SearchResult::Song { ref query, page: 2, has_more: true, items } if query == "MIRA" && items.len() == 1 && items[0].id == "qqmusic:track:SEARCH_SONG_MID")
+            matches!(song, SearchResult::Song { ref query, page: 2, has_more: true, items } if query == "MIRA" && items.len() == 1 && items[0].id == "qqmusic:track:SEARCH_SONG_MID" && items[0].is_original)
         );
         assert!(
             matches!(artist, SearchResult::Artist { ref query, page: 3, has_more: false, items } if query == "MIRA" && items.len() == 1 && items[0].id == "qqmusic:artist:SEARCH_ARTIST_MID")
@@ -6398,9 +6410,9 @@ mod tests {
         let song = search_cache_key("MIRA", CatalogSearchKind::Song, 2, 8);
         let artist = search_cache_key("MIRA", CatalogSearchKind::Artist, 2, 8);
         let playlist = search_cache_key("MIRA", CatalogSearchKind::Playlist, 2, 8);
-        assert!(song.starts_with("qqmusic:search:v3:song:"));
-        assert!(artist.starts_with("qqmusic:search:v3:artist:"));
-        assert!(playlist.starts_with("qqmusic:search:v3:playlist:"));
+        assert!(song.starts_with("qqmusic:search:v4:song:"));
+        assert!(artist.starts_with("qqmusic:search:v4:artist:"));
+        assert!(playlist.starts_with("qqmusic:search:v4:playlist:"));
         assert_ne!(
             search_cache_key("中文。", CatalogSearchKind::Song, 1, 8),
             search_cache_key("中文?", CatalogSearchKind::Song, 1, 8)

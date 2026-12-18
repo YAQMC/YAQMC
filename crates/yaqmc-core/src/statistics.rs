@@ -842,6 +842,7 @@ mod tests {
             id: id.to_owned(),
             title: format!("Song {id}"),
             subtitle: None,
+            is_original: false,
             artists: vec![ArtistSummary {
                 id: "artist-one".to_owned(),
                 name: "Artist One".to_owned(),

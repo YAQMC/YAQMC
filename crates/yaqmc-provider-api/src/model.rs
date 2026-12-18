@@ -87,6 +87,10 @@ impl SongAvailability {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Song {
@@ -96,6 +100,9 @@ pub struct Song {
     /// credit on a search result). Display metadata only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
+    /// Search results may mark this track as the original version (原唱).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_original: bool,
     pub artists: Vec<ArtistSummary>,
     pub album: AlbumSummary,
     pub artwork: Artwork,

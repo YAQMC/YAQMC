@@ -594,6 +594,7 @@ export const zhTW = {
     trackMembership: 'VIP 曲目',
     trackPurchase: '付費專輯',
     trackCopyright: '版權限制',
+    trackOriginal: '原唱',
     errorNetwork: '媒體下載失敗，可能是連線中斷或媒體伺服器異常。請檢查網路、切換音質或稍後重試。',
     errorOutput: '沒有可用的音訊輸出裝置。',
     errorDecoder: '原生播放器不支援此音訊格式。',

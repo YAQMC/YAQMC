@@ -43,7 +43,8 @@
 - `playbackCapability`：完整播放、有限官方试听或不可播放；
 - `availability`：可用、不可用或需要权益；
 - `provider`：稳定提供器 ID 和原生解析所需不透明 ID；
-- `subtitle`：可选的提供器上下文标签（例如搜索歌曲的原曲信息），仅用于展示。
+- `subtitle`：可选的提供器上下文标签（例如搜索歌曲的原曲信息），仅用于展示；
+- `isOriginal`：可选，标记搜索歌曲为原唱版本，仅用于展示。
 
 目录音质不是账号权益证明。原生解析器在播放时请求合法 URL，返回 full/preview/unavailable，URL 不进入
 前端。

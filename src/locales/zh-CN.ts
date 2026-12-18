@@ -593,6 +593,7 @@ export const zhCN = {
     trackMembership: 'VIP 曲目',
     trackPurchase: '付费专辑',
     trackCopyright: '版权限制',
+    trackOriginal: '原唱',
     errorNetwork: '媒体下载失败，可能是连接中断或媒体服务器异常。请检查网络、切换音质或稍后重试。',
     errorOutput: '没有可用的音频输出设备。',
     errorDecoder: '原生播放器不支持此音频格式。',

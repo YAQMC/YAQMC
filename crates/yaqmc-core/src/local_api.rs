@@ -748,6 +748,7 @@ mod tests {
             id: id.to_owned(),
             title: "Fixture track".to_owned(),
             subtitle: None,
+            is_original: false,
             artists: vec![ArtistSummary {
                 id: "artist".to_owned(),
                 name: "Fixture artist".to_owned(),

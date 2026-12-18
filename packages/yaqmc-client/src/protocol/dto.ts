@@ -157,6 +157,8 @@ export interface Song {
   title: string;
   /** Optional provider-supplied context label (for example an original-song credit). */
   subtitle?: string;
+  /** Search result marks the original version (原唱). */
+  isOriginal?: boolean;
   artists: ArtistSummary[];
   album: AlbumSummary;
   artwork: Artwork;

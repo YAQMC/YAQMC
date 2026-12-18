@@ -26,6 +26,7 @@ fn fixture_song(id: &str, duration_ms: u64) -> Song {
         id: id.to_owned(),
         title: id.to_owned(),
         subtitle: None,
+        is_original: false,
         artists: vec![ArtistSummary {
             id: "artist".to_owned(),
             name: "Artist".to_owned(),
