@@ -67,6 +67,16 @@ On 2026-12-18 the desktop report path was re-checked with the live account: a De
 `code=0` but did not change `GetOtherPlatCurrentPlaylist`. Publishing through the mobile profile with `ct=19,
 cv=2201, platform=yqq` produced `ct=19`, `cv=2201`, `listeningSongID`, the submitted queue and
 `text={"txt":"PC端播过：…","songName":"…"}` on the next read. The official Android client maps `ct=19` to PC.
+
+The same check on Android showed that `CgiGetTrackInfo` reports `type=1` for the same songs where the desktop profile
+returns `type=0`. That field is a platform-dependent marker, not a kind filter; filtering on `type == 0` dropped every
+metadata row and made the Android preview fail. Snapshot tracks are now kept whenever the normalizer accepts them.
+
+The snapshot response carries no device identity, only the logical platform marker `ct` (official grouping: 1/11
+phone, 6 Mac, 19 PC, 26 car). Because the service stores one snapshot per account, a reporting device can read its own
+state back. Snapshots whose `ct` matches the local logical platform are therefore ignored, so the desktop does not
+offer its own PC snapshot and Android does not offer its own phone snapshot.
+
 Remote pause and complete bidirectional takeover remain unverified. Account switching and network interruption were
 tested synthetically, not destructively against the signed-in devices.
 

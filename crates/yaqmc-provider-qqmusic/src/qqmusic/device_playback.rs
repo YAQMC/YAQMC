@@ -14,6 +14,17 @@ pub(crate) fn native_platform() -> qqmusic_api::Platform {
     }
 }
 
+// Official clients group the snapshot `ct` markers as 1/11 phone, 6 Mac,
+// 19 PC and 26 car. Treat markers that identify our own logical platform as
+// local state rather than a resume source.
+fn same_platform_marker(ct: i32, local: qqmusic_api::Platform) -> bool {
+    match local {
+        qqmusic_api::Platform::Android => matches!(ct, 1 | 11),
+        qqmusic_api::Platform::Desktop => ct == 19,
+        qqmusic_api::Platform::Web => ct == 24,
+    }
+}
+
 fn device_key(profile: &ProviderProfileKey, platform: qqmusic_api::Platform) -> String {
     format!(
         "qqmusic:playback-device:{}:{}",
@@ -112,6 +123,14 @@ impl QQMusicService {
         if !remote.has_current_song() {
             return Ok(None);
         }
+        // The service keeps one snapshot for the whole account and does not
+        // identify the reporting client. Hide a snapshot with our own logical
+        // platform marker (official ct values: 1/11 phone, 6 Mac, 19 PC, 26 car)
+        // so a device does not offer itself for resume.
+        let local_platform = self.device_playback_client.context().platform;
+        if same_platform_marker(remote.ct, local_platform) {
+            return Ok(None);
+        }
         let now_sec = self.clock.now_ms() / 1000;
         let updated = u64::try_from(remote.update_timestamp_sec)
             .map_err(|_| QQMusicError::MalformedResponse)?;
@@ -144,11 +163,12 @@ impl QQMusicService {
             result = client.song.query_song(&query) => result.map_err(crate::qmapi::cgi::map_qmapi_error)?,
         };
         self.auth.ensure_current(&context.epoch).await?;
-        // Only standard music IDs are represented by the player/report DTO.
+        // `CgiGetTrackInfo` reports a platform-dependent `type` for the same
+        // song (desktop 0, Android 1); it is not a kind filter. Keep every
+        // track the normalizer accepts.
         let by_id: HashMap<_, _> = metadata
             .tracks
             .into_iter()
-            .filter(|raw| raw.r#type == 0)
             .filter_map(|raw| {
                 let id = raw.id;
                 normalize_qm_song(raw, 1).map(|song| (id, song))
@@ -256,7 +276,7 @@ mod tests {
     };
     use super::*;
     use serde_json::{json, Value};
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicI64, AtomicUsize};
     use yaqmc_core::{credentials::MemoryCredentialStore, storage::StorageService};
     use yaqmc_provider_api::MusicProvider;
 
@@ -318,6 +338,8 @@ mod tests {
         pending_read: AtomicBool,
         pending_session: AtomicBool,
         reject_login: AtomicBool,
+        track_type: AtomicI64,
+        snapshot_ct: AtomicI64,
     }
     #[async_trait]
     impl QqTransport for Wire {
@@ -359,11 +381,11 @@ mod tests {
                         std::future::pending::<()>().await;
                     }
                     self.snapshot_override.lock().unwrap().clone().unwrap_or_else(|| {
-                        json!({"listeningSongID": 2, "playList": [1,2,1], "updateTimestampSec": self.timestamp.load(Ordering::SeqCst), "keepSec": 60})
+                        json!({"ct": self.snapshot_ct.load(Ordering::SeqCst), "listeningSongID": 2, "playList": [1,2,1], "updateTimestampSec": self.timestamp.load(Ordering::SeqCst), "keepSec": 60})
                     })
                 }
                 "CgiGetTrackInfo" => json!({"tracks": ([1,2].into_iter().map(|id| json!({
-                    "id": id, "mid": format!("FIXTURE{id}"), "title": format!("Song {id}"), "type": 0, "interval": 180,
+                    "id": id, "mid": format!("FIXTURE{id}"), "title": format!("Song {id}"), "type": self.track_type.load(Ordering::SeqCst), "interval": 180,
                     "album": {"mid": "FIXTUREALBUM", "name": "Album"}, "singer": [{"mid": "FIXTUREARTIST", "name": "Artist"}],
                     "file": {"size_128mp3": 1000}, "pay": {"pay_play": 0}
                 })).collect::<Vec<_>>()) }),
@@ -410,6 +432,12 @@ mod tests {
             pending_read: AtomicBool::new(false),
             pending_session: AtomicBool::new(false),
             reject_login: AtomicBool::new(false),
+            track_type: AtomicI64::new(
+                if platform == qqmusic_api::Platform::Android { 1 } else { 0 },
+            ),
+            snapshot_ct: AtomicI64::new(
+                if platform == qqmusic_api::Platform::Android { 19 } else { 11 },
+            ),
         });
         let mut service = QQMusicService::new_with_runtime_for_profile(
             storage.clone(),
@@ -653,6 +681,58 @@ mod tests {
             .unwrap()
             .is_err());
         assert_eq!(wire.report_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn same_platform_snapshot_is_ignored() {
+        let (service, wire) = fixture_for(qqmusic_api::Platform::Desktop).await;
+        let timestamp = wire.timestamp.load(Ordering::SeqCst);
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 19, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        assert!(service.remote_playback().await.unwrap().is_none());
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 11, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        assert!(service.remote_playback().await.unwrap().is_some());
+
+        let (android, wire) = fixture_for(qqmusic_api::Platform::Android).await;
+        let timestamp = wire.timestamp.load(Ordering::SeqCst);
+        for same in [1, 11] {
+            *wire.snapshot_override.lock().unwrap() = Some(json!({
+                "ct": same, "listeningSongID": 2, "playList": [1, 2],
+                "updateTimestampSec": timestamp, "keepSec": 60
+            }));
+            assert!(android.remote_playback().await.unwrap().is_none());
+        }
+        *wire.snapshot_override.lock().unwrap() = Some(json!({
+            "ct": 19, "listeningSongID": 2, "playList": [1, 2],
+            "updateTimestampSec": timestamp, "keepSec": 60
+        }));
+        assert!(android.remote_playback().await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn track_info_type_marker_is_not_a_song_filter() {
+        // Android's CgiGetTrackInfo marks the same songs as type 1; desktop as
+        // type 0. Both must load the snapshot queue.
+        let (service, wire) = fixture_for(qqmusic_api::Platform::Android).await;
+        wire.track_type.store(1, Ordering::SeqCst);
+        let remote = service.remote_playback().await.unwrap().unwrap();
+        assert_eq!(remote.tracks.len(), 3);
+        assert_eq!(
+            remote
+                .tracks
+                .iter()
+                .map(|s| s.provider.as_ref().unwrap().numeric_id.unwrap())
+                .collect::<Vec<_>>(),
+            vec![1, 2, 1]
+        );
+        assert_eq!(remote.current_song_id, "qqmusic:track:FIXTURE2");
+        wire.track_type.store(0, Ordering::SeqCst);
+        assert!(service.remote_playback().await.unwrap().is_some());
     }
 
     #[tokio::test]
