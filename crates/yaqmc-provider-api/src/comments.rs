@@ -54,6 +54,82 @@ pub struct SongCommentsPage {
     pub supported_sorts: Vec<CommentSort>,
     #[serde(default)]
     pub replies_supported: bool,
+    /// The provider accepts comment writes (posting, replying, liking) for this
+    /// viewer/session. Read-only providers leave this false.
+    #[serde(default)]
+    pub writes_supported: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateSongCommentRequest {
+    pub song_id: String,
+    pub content: String,
+    #[serde(default)]
+    pub reply_to_comment_id: Option<String>,
+}
+
+impl CreateSongCommentRequest {
+    pub fn validate(&self) -> ProviderResult<()> {
+        if self.song_id.trim().is_empty()
+            || self.song_id.len() > 4096
+            || self.content.trim().is_empty()
+            || self.content.chars().count() > 4000
+            || self
+                .reply_to_comment_id
+                .as_ref()
+                .is_some_and(|id| id.trim().is_empty() || id.len() > 256)
+        {
+            return Err(ProviderCommandError::invalid_request(
+                "invalid comment write request",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedSongComment {
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetSongCommentLikedRequest {
+    pub song_id: String,
+    pub comment_id: String,
+    pub liked: bool,
+}
+
+impl SetSongCommentLikedRequest {
+    pub fn validate(&self) -> ProviderResult<()> {
+        if self.song_id.trim().is_empty()
+            || self.song_id.len() > 4096
+            || self.comment_id.trim().is_empty()
+            || self.comment_id.len() > 256
+        {
+            return Err(ProviderCommandError::invalid_request(
+                "invalid comment like request",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongCommentLikeState {
+    pub comment_id: String,
+    pub liked: bool,
+}
+
+fn comment_writes_unsupported() -> ProviderCommandError {
+    ProviderCommandError {
+        code: "unsupported-operation".to_owned(),
+        message: "the provider does not support comment writes".to_owned(),
+        retryable: false,
+    }
 }
 
 impl SongComment {
@@ -122,6 +198,23 @@ pub trait CommentsProvider: Send + Sync {
             result = self.song_comments(request) => result,
         }
     }
+
+    /// Post a top-level comment or reply. Providers that only read comments keep
+    /// the default unsupported result.
+    async fn create_song_comment(
+        &self,
+        _request: CreateSongCommentRequest,
+    ) -> ProviderResult<CreatedSongComment> {
+        Err(comment_writes_unsupported())
+    }
+
+    /// Like or unlike a comment for the signed-in viewer.
+    async fn set_song_comment_liked(
+        &self,
+        _request: SetSongCommentLikedRequest,
+    ) -> ProviderResult<SongCommentLikeState> {
+        Err(comment_writes_unsupported())
+    }
 }
 
 #[cfg(test)]
@@ -174,6 +267,32 @@ mod tests {
         let mut invalid = bounded;
         invalid.next_cursor = Some("x".repeat(1025));
         assert!(invalid.bounded().is_err());
+    }
+
+    #[test]
+    fn validates_comment_write_requests() {
+        let mut create: CreateSongCommentRequest = serde_json::from_value(json!({
+            "songId":"track/1", "content":"hello", "replyToCommentId":"c1"
+        }))
+        .unwrap();
+        assert!(create.validate().is_ok());
+        create.content = "  ".to_owned();
+        assert!(create.validate().is_err());
+        create.content = "x".repeat(4001);
+        assert!(create.validate().is_err());
+        create.content = "hello".to_owned();
+        create.reply_to_comment_id = Some(String::new());
+        assert!(create.validate().is_err());
+
+        let mut like: SetSongCommentLikedRequest = serde_json::from_value(json!({
+            "songId":"track/1", "commentId":"c1", "liked":true
+        }))
+        .unwrap();
+        assert!(like.validate().is_ok());
+        like.comment_id = " c1 ".to_owned();
+        assert!(like.validate().is_ok());
+        like.comment_id = String::new();
+        assert!(like.validate().is_err());
     }
 
     #[test]

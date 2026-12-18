@@ -204,6 +204,9 @@ pub struct SongComment {
     pub content: String,
     pub author: String,
     pub liked_count: u64,
+    /// Whether the signed-in viewer has liked this comment.
+    #[serde(default)]
+    pub is_liked: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -229,6 +229,8 @@ pub enum QQMusicError {
     Timeout,
     #[error("QQ Music rate-limited this request")]
     RateLimited,
+    #[error("QQ Music rejected the comment operation: {0}")]
+    CommentRejected(String),
     #[error("the QQ Music response no longer matches the expected schema")]
     SchemaChanged,
     #[error("the QQ Music response was malformed")]
@@ -273,6 +275,7 @@ impl QQMusicError {
             Self::Offline => ProviderErrorCode::Offline,
             Self::Timeout => ProviderErrorCode::Timeout,
             Self::RateLimited => ProviderErrorCode::RateLimited,
+            Self::CommentRejected(_) => ProviderErrorCode::InvalidRequest,
             Self::SchemaChanged => ProviderErrorCode::SchemaChanged,
             Self::MalformedResponse | Self::Protocol => ProviderErrorCode::MalformedResponse,
             Self::Unavailable => ProviderErrorCode::Unavailable,
@@ -1967,10 +1970,15 @@ impl QQMusicService {
             .and_then(|id| i64::try_from(id).ok())
             .filter(|id| *id > 0)
             .ok_or(QQMusicError::NotFound)?;
+        let session = self.auth.current_session().await;
+        let credential = session
+            .as_ref()
+            .and_then(|session| crate::qmapi::credential::credential_from_session(session).ok());
         let result = crate::qmapi::comments::song_comments_with_cancellation(
             &self.client.catalog,
             song_id,
             &request,
+            credential.as_ref(),
             cancellation,
         )
         .await?;
@@ -1978,6 +1986,78 @@ impl QQMusicService {
             return Err(QQMusicError::Cancelled);
         }
         Ok(result)
+    }
+
+    pub(crate) async fn create_song_comment(
+        &self,
+        request: yaqmc_provider_api::CreateSongCommentRequest,
+    ) -> Result<yaqmc_provider_api::CreatedSongComment, QQMusicError> {
+        request
+            .validate()
+            .map_err(|_| QQMusicError::InvalidRequest)?;
+        let generation = self.account_generation();
+        let context = self.auth.capture_account_context().await?;
+        let credential = crate::qmapi::credential::credential_from_session(&context.session)?;
+        let song = self.song(request.song_id.clone()).await?;
+        let song_id = song
+            .provider
+            .as_ref()
+            .and_then(|reference| reference.numeric_id)
+            .and_then(|id| i64::try_from(id).ok())
+            .filter(|id| *id > 0)
+            .ok_or(QQMusicError::NotFound)?;
+        let response = crate::qmapi::comments::create_song_comment(
+            &self.client.catalog,
+            song_id,
+            &request,
+            &credential,
+        )
+        .await?;
+        self.auth.ensure_current(&context.epoch).await?;
+        if generation != self.account_generation() {
+            return Err(QQMusicError::Cancelled);
+        }
+        if !response.succeeded() {
+            let detail = if response.msg.trim().is_empty() {
+                format!("comment rejected (code {})", response.sub_code)
+            } else {
+                response.msg.clone()
+            };
+            return Err(QQMusicError::CommentRejected(detail));
+        }
+        Ok(yaqmc_provider_api::CreatedSongComment {
+            id: response.comment_id,
+        })
+    }
+
+    pub(crate) async fn set_song_comment_liked(
+        &self,
+        request: yaqmc_provider_api::SetSongCommentLikedRequest,
+    ) -> Result<yaqmc_provider_api::SongCommentLikeState, QQMusicError> {
+        request
+            .validate()
+            .map_err(|_| QQMusicError::InvalidRequest)?;
+        let context = self.auth.capture_account_context().await?;
+        let credential = crate::qmapi::credential::credential_from_session(&context.session)?;
+        let response = crate::qmapi::comments::set_song_comment_liked(
+            &self.client.catalog,
+            &request,
+            &credential,
+        )
+        .await?;
+        self.auth.ensure_current(&context.epoch).await?;
+        if !response.succeeded() {
+            let detail = if response.msg.trim().is_empty() {
+                format!("like request rejected (code {})", response.sub_code)
+            } else {
+                response.msg.clone()
+            };
+            return Err(QQMusicError::CommentRejected(detail));
+        }
+        Ok(yaqmc_provider_api::SongCommentLikeState {
+            comment_id: request.comment_id,
+            liked: request.liked,
+        })
     }
 
     pub(crate) async fn song_danmaku(
@@ -2354,6 +2434,7 @@ fn map_provider_source_error(error: QQMusicError) -> PlaybackSourceError {
         QQMusicError::Unavailable => PlaybackSourceError::TrackUnavailable,
         QQMusicError::SchemaChanged
         | QQMusicError::MalformedResponse
+        | QQMusicError::CommentRejected(_)
         | QQMusicError::InvalidRequest
         | QQMusicError::InvalidPlaylistIdentifier
         | QQMusicError::UnsupportedAccountCollection

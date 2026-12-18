@@ -216,6 +216,16 @@ const METHODS: &[MethodSpec] = &[
         MethodOwner::Core,
         OriginClass::Main,
     ),
+    spec(
+        "provider_create_comment",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
+    spec(
+        "provider_set_comment_liked",
+        MethodOwner::Core,
+        OriginClass::Main,
+    ),
     spec("provider_danmaku", MethodOwner::Core, OriginClass::Main),
     spec(
         "provider_danmaku_cancel",

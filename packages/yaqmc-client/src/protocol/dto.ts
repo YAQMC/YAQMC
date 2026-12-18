@@ -415,6 +415,7 @@ export interface SongComment {
   content: string;
   author: string;
   likedCount: number;
+  isLiked?: boolean;
   avatarUrl?: string;
   timeMs?: number;
   replyCount?: number;
@@ -437,6 +438,28 @@ export interface SongCommentsPage {
   total: number | null;
   supportedSorts: CommentSort[];
   repliesSupported: boolean;
+  writesSupported?: boolean;
+}
+
+export interface CreateSongCommentRequest {
+  songId: EntityId;
+  content: string;
+  replyToCommentId?: string | null;
+}
+
+export interface CreatedSongComment {
+  id: string;
+}
+
+export interface SetSongCommentLikedRequest {
+  songId: EntityId;
+  commentId: string;
+  liked: boolean;
+}
+
+export interface SongCommentLikeState {
+  commentId: string;
+  liked: boolean;
 }
 
 export interface SongDanmaku {

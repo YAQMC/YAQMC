@@ -1,15 +1,16 @@
-//! Read-only QQ comments through the pinned client's CGI/transport boundary.
+//! QQ comments through the pinned client's CGI/transport boundary.
 use qqmusic_api::{
     models::comment::{
-        SongCommentSort, SongCommentsPage as QqCommentsPage,
+        CommentBizType, SongCommentSort, SongCommentsPage as QqCommentsPage,
         SongCommentsRequest as QqCommentsRequest,
     },
-    Client,
+    Client, Credential,
 };
 #[cfg(test)]
 use serde_json::json;
 use yaqmc_provider_api::{
-    CommentReplyTarget, CommentSort, SongComment, SongCommentsPage, SongCommentsRequest,
+    CommentReplyTarget, CommentSort, CreateSongCommentRequest, SetSongCommentLikedRequest,
+    SongComment, SongCommentsPage, SongCommentsRequest,
 };
 
 use super::cgi::map_qmapi_error;
@@ -43,6 +44,7 @@ pub(crate) async fn song_comments(
         client,
         song_id,
         request,
+        None,
         tokio_util::sync::CancellationToken::new(),
     )
     .await
@@ -52,6 +54,7 @@ pub(crate) async fn song_comments_with_cancellation(
     client: &Client,
     song_id: i64,
     request: &SongCommentsRequest,
+    credential: Option<&Credential>,
     cancellation: tokio_util::sync::CancellationToken,
 ) -> Result<SongCommentsPage, QQMusicError> {
     request
@@ -60,10 +63,48 @@ pub(crate) async fn song_comments_with_cancellation(
     let query = library_request(song_id, request)?;
     let data = client
         .comment
-        .get_song_comments_with_cancellation(&query, cancellation)
+        .get_song_comments_with_credential_and_cancellation(&query, credential, cancellation)
         .await
         .map_err(map_qmapi_error)?;
     decode_page(data, &query)
+}
+
+pub(crate) async fn create_song_comment(
+    client: &Client,
+    song_id: i64,
+    request: &CreateSongCommentRequest,
+    credential: &Credential,
+) -> Result<qqmusic_api::models::comment::AddCommentResponse, QQMusicError> {
+    request
+        .validate()
+        .map_err(|_| QQMusicError::InvalidRequest)?;
+    client
+        .comment
+        .add_comment(
+            song_id,
+            &request.content,
+            request.reply_to_comment_id.as_deref(),
+            CommentBizType::Song,
+            None,
+            Some(credential),
+        )
+        .await
+        .map_err(map_qmapi_error)
+}
+
+pub(crate) async fn set_song_comment_liked(
+    client: &Client,
+    request: &SetSongCommentLikedRequest,
+    credential: &Credential,
+) -> Result<qqmusic_api::models::comment::PraiseCommentResponse, QQMusicError> {
+    request
+        .validate()
+        .map_err(|_| QQMusicError::InvalidRequest)?;
+    client
+        .comment
+        .set_comment_praise(&request.comment_id, request.liked, Some(credential))
+        .await
+        .map_err(map_qmapi_error)
 }
 
 fn decode_page(
@@ -87,6 +128,7 @@ fn decode_page(
             avatar_url,
             time_ms,
             liked_count: u64::try_from(item.praise_num).unwrap_or(0),
+            is_liked: item.is_praised > 0,
             reply_count: Some(u64::try_from(item.reply_cnt).unwrap_or(0)),
             reply_to: item
                 .replied_comments
@@ -108,6 +150,7 @@ fn decode_page(
         },
         supported_sorts: vec![CommentSort::Hot, CommentSort::New],
         replies_supported: true,
+        writes_supported: true,
     }
     .bounded()
     .map_err(|_| QQMusicError::SchemaChanged)
@@ -126,7 +169,7 @@ mod tests {
         let cancellation = tokio_util::sync::CancellationToken::new();
         cancellation.cancel();
         assert!(matches!(
-            song_comments_with_cancellation(&client, 123, &request(), cancellation).await,
+            song_comments_with_cancellation(&client, 123, &request(), None, cancellation).await,
             Err(QQMusicError::Cancelled)
         ));
         assert!(transport.calls.lock().unwrap().is_empty());
@@ -281,7 +324,7 @@ mod tests {
         let request = request();
         let page = QqCommentsPage {
             comments: vec![
-                serde_json::from_value(json!({"CmId":"a","SeqNo":"1","Content":"Text","PubTime":-1,"PraiseNum":-5,"ReplyCnt":-2,"Avatar":"javascript:alert(1)"})).unwrap(),
+                serde_json::from_value(json!({"CmId":"a","SeqNo":"1","Content":"Text","PubTime":-1,"PraiseNum":-5,"ReplyCnt":-2,"IsPraised":1,"Avatar":"javascript:alert(1)"})).unwrap(),
                 serde_json::from_value(json!({"CmId":"image-only","SeqNo":"2","Content":""})).unwrap(),
             ], has_more:true, total:None, total_comments:None,
         };
@@ -290,6 +333,8 @@ mod tests {
         assert!(result.items[0].time_ms.is_none());
         assert!(result.items[0].avatar_url.is_none());
         assert_eq!(result.items[0].liked_count, 0);
+        assert!(result.items[0].is_liked);
+        assert!(result.writes_supported);
         assert!(result.next_cursor.is_some());
     }
 

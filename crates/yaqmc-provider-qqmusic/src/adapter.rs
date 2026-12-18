@@ -761,6 +761,24 @@ impl api::CommentsProvider for QQMusicService {
             .map_err(provider_error)?
             .bounded()
     }
+
+    async fn create_song_comment(
+        &self,
+        request: api::CreateSongCommentRequest,
+    ) -> api::ProviderResult<api::CreatedSongComment> {
+        QQMusicService::create_song_comment(self, request)
+            .await
+            .map_err(provider_error)
+    }
+
+    async fn set_song_comment_liked(
+        &self,
+        request: api::SetSongCommentLikedRequest,
+    ) -> api::ProviderResult<api::SongCommentLikeState> {
+        QQMusicService::set_song_comment_liked(self, request)
+            .await
+            .map_err(provider_error)
+    }
 }
 
 #[async_trait]

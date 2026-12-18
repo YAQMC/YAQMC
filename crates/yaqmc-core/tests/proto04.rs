@@ -39,10 +39,7 @@ struct ScopedDanmakuProvider {
 
 #[async_trait]
 impl DanmakuProvider for ScopedDanmakuProvider {
-    async fn song_danmaku(
-        &self,
-        request: SongDanmakuRequest,
-    ) -> ProviderResult<SongDanmakuWindow> {
+    async fn song_danmaku(&self, request: SongDanmakuRequest) -> ProviderResult<SongDanmakuWindow> {
         assert_eq!(request.song_id, "song-1");
         Ok(SongDanmakuWindow {
             items: vec![SongDanmaku {
@@ -84,6 +81,7 @@ impl CommentsProvider for ScopedLyricsProvider {
             total: Some(1000),
             supported_sorts: vec![CommentSort::Hot, CommentSort::New],
             replies_supported: true,
+            writes_supported: false,
         })
     }
 }

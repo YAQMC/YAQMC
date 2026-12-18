@@ -74,6 +74,8 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "provider_lyrics",
     "provider_comments",
     "provider_comments_cancel",
+    "provider_create_comment",
+    "provider_set_comment_liked",
     "provider_danmaku",
     "provider_danmaku_cancel",
     "provider_device_playback_preview",
@@ -889,6 +891,40 @@ async fn invoke_core(
                 .and_then(Value::as_str)
                 .ok_or_else(|| DispatchError::InvalidParams("missing comment request ID".into()))?;
             provider(core.comment_requests.cancel(&scope, origin, id))
+        }
+        "provider_create_comment" => {
+            let ProviderNamedRequest::<yaqmc_provider_api::CreateSongCommentRequest> {
+                provider_id,
+                request,
+                ..
+            } = parse_provider(core, &params)?;
+            let comments = require_provider_for_scope!(
+                core,
+                &params,
+                &provider_id,
+                require_comments_provider_for_profile
+            );
+            if let Err(error) = request.validate() {
+                return provider::<yaqmc_provider_api::CreatedSongComment>(Err(error));
+            }
+            provider(comments.create_song_comment(request).await)
+        }
+        "provider_set_comment_liked" => {
+            let ProviderNamedRequest::<yaqmc_provider_api::SetSongCommentLikedRequest> {
+                provider_id,
+                request,
+                ..
+            } = parse_provider(core, &params)?;
+            let comments = require_provider_for_scope!(
+                core,
+                &params,
+                &provider_id,
+                require_comments_provider_for_profile
+            );
+            if let Err(error) = request.validate() {
+                return provider::<yaqmc_provider_api::SongCommentLikeState>(Err(error));
+            }
+            provider(comments.set_song_comment_liked(request).await)
         }
         "provider_danmaku" => {
             let ProviderNamedRequest::<yaqmc_provider_api::SongDanmakuRequest> {

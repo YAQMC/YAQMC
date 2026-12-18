@@ -23,6 +23,8 @@ import type {
   ContinuationSnapshot,
   ContinuationStartRequest,
   CreatePlaylistRequest,
+  CreateSongCommentRequest,
+  CreatedSongComment,
   DebugPerfSample,
   DeletePlaylistRequest,
   DeepLinkRegistrationStatus,
@@ -78,7 +80,9 @@ import type {
   RenamePlaylistRequest,
   RepeatMode,
   SearchResult,
+  SetSongCommentLikedRequest,
   ShareTarget,
+  SongCommentLikeState,
   Song,
   StatisticsClearResult,
   StatisticsExportRequest,
@@ -143,6 +147,8 @@ export const MIGRATED_METHOD_NAMES = [
   'provider_lyrics',
   'provider_comments',
   'provider_comments_cancel',
+  'provider_create_comment',
+  'provider_set_comment_liked',
   'provider_danmaku',
   'provider_danmaku_cancel',
   'provider_device_playback_preview',
@@ -412,6 +418,16 @@ export type MethodParams = Exhaustive<{
     requestId?: string;
   };
   provider_comments_cancel: { providerId: string; profileId?: string; requestId: string };
+  provider_create_comment: {
+    providerId: string;
+    profileId?: string;
+    request: CreateSongCommentRequest;
+  };
+  provider_set_comment_liked: {
+    providerId: string;
+    profileId?: string;
+    request: SetSongCommentLikedRequest;
+  };
   provider_danmaku: {
     providerId: string;
     profileId?: string;
@@ -761,6 +777,8 @@ export type MethodResult = Exhaustive<{
   provider_lyrics: LyricDocument | null;
   provider_comments: SongCommentsPage;
   provider_comments_cancel: void;
+  provider_create_comment: CreatedSongComment;
+  provider_set_comment_liked: SongCommentLikeState;
   provider_danmaku: SongDanmakuWindow;
   provider_danmaku_cancel: void;
   provider_device_playback_preview: DevicePlaybackPreview | null;
