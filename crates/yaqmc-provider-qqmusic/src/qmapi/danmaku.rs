@@ -10,7 +10,9 @@ pub(crate) async fn song_danmaku_with_cancellation(
     request: &SongDanmakuRequest,
     cancellation: tokio_util::sync::CancellationToken,
 ) -> Result<SongDanmakuWindow, QQMusicError> {
-    request.validate().map_err(|_| QQMusicError::InvalidRequest)?;
+    request
+        .validate()
+        .map_err(|_| QQMusicError::InvalidRequest)?;
     let data = client
         .song
         .get_bullets_with_cancellation(&request.song_id, request.start_time_sec, cancellation)
@@ -19,7 +21,9 @@ pub(crate) async fn song_danmaku_with_cancellation(
     decode_window(data)
 }
 
-fn decode_window(data: qqmusic_api::models::song::GetFeedBulletsResponse) -> Result<SongDanmakuWindow, QQMusicError> {
+fn decode_window(
+    data: qqmusic_api::models::song::GetFeedBulletsResponse,
+) -> Result<SongDanmakuWindow, QQMusicError> {
     let items = data
         .normal
         .into_iter()

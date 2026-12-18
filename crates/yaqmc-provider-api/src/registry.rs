@@ -1,6 +1,5 @@
 //! Runtime-ID provider registry and legacy capability façade.
 
-use crate::{CommentsProvider, DanmakuProvider};
 use crate::{
     AccountLoginFlow, AccountLoginMethodDescriptor, AccountPlaylistDetail, AccountPlaylistSummary,
     AccountProvider, AccountSnapshot, AccountState, Album, AreaFeed, Artist, ArtistCatalogKind,
@@ -15,6 +14,7 @@ use crate::{
     RecommendationProvider, RecommendationRequest, RemotePlayHistoryItem, RenamePlaylistRequest,
     ResolvedPlaybackSource, SearchResult, ShareProvider, ShareTarget, Song, DEFAULT_PROFILE_ID,
 };
+use crate::{CommentsProvider, DanmakuProvider};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::{

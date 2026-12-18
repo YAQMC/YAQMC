@@ -55,7 +55,12 @@ pub struct SongDanmaku {
 
 impl SongDanmaku {
     fn sanitize(&mut self) {
-        self.content = self.content.trim().chars().take(MAX_CONTENT_CHARS).collect();
+        self.content = self
+            .content
+            .trim()
+            .chars()
+            .take(MAX_CONTENT_CHARS)
+            .collect();
         self.author = self.author.trim().chars().take(MAX_AUTHOR_CHARS).collect();
         self.offset_sec = self.offset_sec.min(MAX_START_TIME_SEC);
         self.hot = self.hot.min(99_999);
@@ -85,10 +90,7 @@ impl SongDanmakuWindow {
                 return false;
             }
             item.sanitize();
-            if item.id.trim().is_empty()
-                || item.id.len() > 256
-                || !ids.insert(item.id.clone())
-            {
+            if item.id.trim().is_empty() || item.id.len() > 256 || !ids.insert(item.id.clone()) {
                 return false;
             }
             true
@@ -100,8 +102,7 @@ impl SongDanmakuWindow {
 
 #[async_trait]
 pub trait DanmakuProvider: Send + Sync {
-    async fn song_danmaku(&self, request: SongDanmakuRequest)
-        -> ProviderResult<SongDanmakuWindow>;
+    async fn song_danmaku(&self, request: SongDanmakuRequest) -> ProviderResult<SongDanmakuWindow>;
 
     async fn song_danmaku_with_cancellation(
         &self,
