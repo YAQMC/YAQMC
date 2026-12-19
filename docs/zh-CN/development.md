@@ -54,7 +54,7 @@ Linux arm64 不提供 DRM 播放后端。
 
 提供器 manifest 无条件声明 crate `qqmusic-api`：
 `https://github.com/YAQMC/qm-api-rs.git`，精确 revision 为
-`a597384cc87107fed824194e1629b7244871aa9e`。
+`9ee79d074bd17cc7c4b4057027a11b975f66ae9d`。
 
 原生播放器提供需显式确认的[跨设备续播实验](cross-device-playback.md)。原设备自动暂停与精确进度迁移尚未验证。
 
