@@ -16,6 +16,7 @@
 use super::{
     account::{
         AccountCapabilities, AccountEntitlement, AccountProfile, AccountSnapshot, AccountState,
+        PhoneLoginCodeResult, PhoneLoginCodeStatus,
     },
     cache::{AccountEpoch, OpaqueAccountScope, ACCOUNT_CACHE_KIND},
     clock::Clock,
@@ -61,7 +62,7 @@ use yaqmc_provider_api::{
     SpawnBlockingCredentialStore,
 };
 
-use crate::qmapi::cgi::map_qmapi_error;
+use crate::qmapi::cgi::{map_phone_login_error, map_qmapi_error};
 
 pub(crate) const ACTIVE_SESSION: &str = "qqmusic-session";
 pub(crate) const STAGING_SESSION: &str = "qqmusic-session-staging";
@@ -127,6 +128,13 @@ pub(crate) enum AuthPollResult {
     Confirmed(SessionRecord),
     Expired,
     Rejected,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PhoneAuthCodeOutcome {
+    Sent,
+    CaptchaRequired { security_url: Option<String> },
+    FrequencyLimited,
 }
 
 struct MobileAuthWorker {
@@ -296,6 +304,24 @@ pub(crate) trait QQMusicAuthProtocol: Send + Sync {
         Err(QQMusicError::UnsupportedOperation)
     }
 
+    async fn send_phone_login_code(
+        &self,
+        _phone: &str,
+        _country_code: u32,
+        _cancellation: CancellationToken,
+    ) -> Result<PhoneAuthCodeOutcome, QQMusicError> {
+        Err(QQMusicError::UnsupportedOperation)
+    }
+
+    async fn complete_phone_login(
+        &self,
+        _phone: &str,
+        _auth_code: &str,
+        _cancellation: CancellationToken,
+    ) -> Result<SessionRecord, QQMusicError> {
+        Err(QQMusicError::UnsupportedOperation)
+    }
+
     async fn poll_challenge(
         &self,
         challenge: &AuthChallenge,
@@ -339,9 +365,17 @@ impl TransportQQMusicAuthProtocol {
     /// The label identifies the provider phase for tracing and tests; the
     /// library still selects the endpoint, method and wire contract.
     fn login_client(&self, operation: &'static str) -> qqmusic_api::Client {
+        self.login_client_for_platform(operation, qqmusic_api::Platform::Web)
+    }
+
+    fn login_client_for_platform(
+        &self,
+        operation: &'static str,
+        platform: qqmusic_api::Platform,
+    ) -> qqmusic_api::Client {
         qqmusic_api::Client::new_with_transport(
             None,
-            Some(qqmusic_api::Platform::Web),
+            Some(platform),
             Arc::new(super::transport::qmapi_bridge::HostTransport {
                 inner: Arc::clone(&self.transport),
                 operation,
@@ -543,6 +577,57 @@ impl QQMusicAuthProtocol for TransportQQMusicAuthProtocol {
         self.exchange_code(provider, code, cancellation).await
     }
 
+    async fn send_phone_login_code(
+        &self,
+        phone: &str,
+        country_code: u32,
+        cancellation: CancellationToken,
+    ) -> Result<PhoneAuthCodeOutcome, QQMusicError> {
+        use qqmusic_api::models::login::PhoneLoginEvents;
+
+        if cancellation.is_cancelled() {
+            return Err(QQMusicError::Cancelled);
+        }
+        let client =
+            self.login_client_for_platform("auth.phone.send-code", qqmusic_api::Platform::Android);
+        let country_code = i64::from(country_code);
+        let result = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(QQMusicError::Cancelled),
+            result = client.login.send_authcode(phone, false, country_code) => {
+                result.map_err(map_phone_login_error)?
+            }
+        };
+        match result.event {
+            PhoneLoginEvents::Send => Ok(PhoneAuthCodeOutcome::Sent),
+            PhoneLoginEvents::Captcha => Ok(PhoneAuthCodeOutcome::CaptchaRequired {
+                security_url: result.info,
+            }),
+            PhoneLoginEvents::Frequency => Ok(PhoneAuthCodeOutcome::FrequencyLimited),
+        }
+    }
+
+    async fn complete_phone_login(
+        &self,
+        phone: &str,
+        auth_code: &str,
+        cancellation: CancellationToken,
+    ) -> Result<SessionRecord, QQMusicError> {
+        if cancellation.is_cancelled() {
+            return Err(QQMusicError::Cancelled);
+        }
+        let client =
+            self.login_client_for_platform("auth.phone.authorize", qqmusic_api::Platform::Android);
+        let credential = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(QQMusicError::Cancelled),
+            result = client.login.phone_authorize(phone, false, auth_code) => {
+                result.map_err(map_phone_login_error)?
+            }
+        };
+        crate::qmapi::credential::session_from_login_credential(&credential, self.clock.now_ms())
+    }
+
     async fn validate_session(
         &self,
         session: &SessionRecord,
@@ -588,7 +673,13 @@ struct ActiveAttempt {
     poll_after_ms: u64,
     challenge: Option<AuthChallenge>,
     oauth: Option<OAuthAttempt>,
+    phone: Option<PhoneAttempt>,
     cancellation: CancellationToken,
+}
+
+struct PhoneAttempt {
+    phone: String,
+    completing: bool,
 }
 
 struct OAuthAttempt {
@@ -1089,6 +1180,273 @@ impl QQMusicAuthService {
             .map(|(snapshot, _)| snapshot)
     }
 
+    pub(crate) async fn send_phone_login_code(
+        self: &Arc<Self>,
+        phone: &str,
+        country_code: u32,
+    ) -> Result<PhoneLoginCodeResult, QQMusicError> {
+        let phone = normalize_phone_number(phone)?;
+        validate_country_code(country_code)?;
+
+        let (generation, cancellation) = self.begin_generation().await;
+        let attempt_id = random_opaque_id();
+        let owner_lease_id = random_opaque_id();
+        let poll_after_ms = MIN_POLL_INTERVAL_MS;
+        let expires_at_ms = self.clock.now_ms().saturating_add(MAX_ATTEMPT_MS);
+        self.install_owner_signal(OwnerSignal {
+            attempt_id: attempt_id.clone(),
+            generation,
+            cancellation: cancellation.clone(),
+        });
+        {
+            let mut active = self.active_attempt.lock().await;
+            if !self.is_current(generation) || cancellation.is_cancelled() {
+                self.clear_owner_signal(&attempt_id);
+                return Err(QQMusicError::Cancelled);
+            }
+            if let Some(previous) = active.take() {
+                previous.cancellation.cancel();
+            }
+            *active = Some(ActiveAttempt {
+                attempt_id: attempt_id.clone(),
+                owner_lease_id: owner_lease_id.clone(),
+                owner_lease_ms: MAX_ATTEMPT_MS,
+                generation,
+                owner_deadline: Instant::now() + Duration::from_millis(MAX_ATTEMPT_MS),
+                expires_at_ms,
+                poll_after_ms,
+                challenge: None,
+                oauth: None,
+                phone: Some(PhoneAttempt {
+                    phone: phone.clone(),
+                    completing: false,
+                }),
+                cancellation: cancellation.clone(),
+            });
+        }
+        if !self
+            .publish_if_current(
+                generation,
+                AccountState::StartingLogin {
+                    attempt_id: attempt_id.clone(),
+                    owner_lease_id: owner_lease_id.clone(),
+                    poll_after_ms,
+                    profile: (),
+                    entitlement: (),
+                },
+            )
+            .await
+        {
+            self.take_attempt(generation, &attempt_id, true).await;
+            return Err(QQMusicError::Cancelled);
+        }
+
+        let outcome = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err(QQMusicError::Cancelled),
+            result = self
+                .protocol
+                .send_phone_login_code(&phone, country_code, cancellation.clone()) => result,
+        };
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                if self.is_current(generation) {
+                    self.finish_attempt_with_error(generation, &attempt_id, &error)
+                        .await;
+                }
+                return Err(error);
+            }
+        };
+
+        match outcome {
+            PhoneAuthCodeOutcome::Sent => {
+                if !self
+                    .publish_if_current(
+                        generation,
+                        AccountState::WaitingForConfirmation {
+                            attempt_id: attempt_id.clone(),
+                            owner_lease_id,
+                            expires_at_ms,
+                            poll_after_ms,
+                            profile: (),
+                            entitlement: (),
+                        },
+                    )
+                    .await
+                {
+                    self.take_attempt(generation, &attempt_id, true).await;
+                    return Err(QQMusicError::Cancelled);
+                }
+                let weak = Arc::downgrade(self);
+                let watched_attempt = attempt_id.clone();
+                tokio::spawn(async move {
+                    if let Some(service) = weak.upgrade() {
+                        service
+                            .phone_attempt_expiry_loop(generation, watched_attempt)
+                            .await;
+                    }
+                });
+                tracing::info!(
+                    target: "qqmusic.auth",
+                    attempt_tag = %attempt_id,
+                    generation,
+                    stage = "phone-code-sent",
+                    credential_committed = false,
+                    "phone login code accepted"
+                );
+                Ok(PhoneLoginCodeResult {
+                    status: PhoneLoginCodeStatus::Sent,
+                    attempt_id: Some(attempt_id),
+                    security_url: None,
+                    expires_at_ms: Some(expires_at_ms),
+                })
+            }
+            PhoneAuthCodeOutcome::CaptchaRequired { security_url } => {
+                let security_url = match security_url
+                    .as_deref()
+                    .map(validate_phone_security_url)
+                    .transpose()
+                {
+                    Ok(security_url) => security_url,
+                    Err(error) => {
+                        self.finish_attempt_with_error(generation, &attempt_id, &error)
+                            .await;
+                        return Err(error);
+                    }
+                };
+                self.finish_attempt(generation, &attempt_id, guest_state())
+                    .await;
+                Ok(PhoneLoginCodeResult {
+                    status: PhoneLoginCodeStatus::CaptchaRequired,
+                    attempt_id: None,
+                    security_url,
+                    expires_at_ms: None,
+                })
+            }
+            PhoneAuthCodeOutcome::FrequencyLimited => {
+                self.finish_attempt(generation, &attempt_id, guest_state())
+                    .await;
+                Ok(PhoneLoginCodeResult {
+                    status: PhoneLoginCodeStatus::FrequencyLimited,
+                    attempt_id: None,
+                    security_url: None,
+                    expires_at_ms: None,
+                })
+            }
+        }
+    }
+
+    pub(crate) async fn complete_phone_login(
+        &self,
+        attempt_id: &str,
+        auth_code: &str,
+    ) -> Result<AccountSnapshot, QQMusicError> {
+        let auth_code = normalize_phone_auth_code(auth_code)?;
+        let (generation, cancellation, phone) = {
+            let mut active = self.active_attempt.lock().await;
+            let current = active
+                .as_mut()
+                .filter(|current| {
+                    current.attempt_id == attempt_id
+                        && self.is_current(current.generation)
+                        && !current.cancellation.is_cancelled()
+                })
+                .ok_or(QQMusicError::Cancelled)?;
+            let phone = current.phone.as_mut().ok_or(QQMusicError::Protocol)?;
+            if phone.completing {
+                return Err(QQMusicError::MutationInProgress);
+            }
+            phone.completing = true;
+            (
+                current.generation,
+                current.cancellation.clone(),
+                phone.phone.clone(),
+            )
+        };
+
+        let session = match tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => Err(QQMusicError::Cancelled),
+            result = self
+                .protocol
+                .complete_phone_login(&phone, &auth_code, cancellation.clone()) => result,
+        } {
+            Ok(session) => session,
+            Err(error) => {
+                if should_retry_phone_attempt(&error) {
+                    self.reset_phone_completing(generation, attempt_id).await;
+                } else if self.is_current(generation) {
+                    self.finish_attempt_with_error(generation, attempt_id, &error)
+                        .await;
+                }
+                return Err(error);
+            }
+        };
+
+        if !self.take_attempt(generation, attempt_id, false).await {
+            return Err(QQMusicError::Cancelled);
+        }
+        let promotion = self
+            .promote_session_observed(generation, cancellation, session, Some(attempt_id))
+            .await;
+        self.clear_owner_signal(attempt_id);
+        if let Err(error) = &promotion {
+            if self.is_current(generation)
+                && self.snapshot().await.state_name() != "secure-store-unavailable"
+            {
+                self.publish_if_current(generation, error_state(attempt_id, error))
+                    .await;
+            }
+        }
+        promotion
+    }
+
+    async fn reset_phone_completing(&self, generation: u64, attempt_id: &str) {
+        let mut active = self.active_attempt.lock().await;
+        if let Some(current) = active.as_mut().filter(|current| {
+            current.generation == generation
+                && current.attempt_id == attempt_id
+                && self.is_current(generation)
+        }) {
+            if let Some(phone) = current.phone.as_mut() {
+                phone.completing = false;
+            }
+        }
+    }
+
+    async fn phone_attempt_expiry_loop(self: Arc<Self>, generation: u64, attempt_id: String) {
+        let (cancellation, expires_at_ms) = {
+            let active = self.active_attempt.lock().await;
+            let Some(current) = active.as_ref().filter(|current| {
+                current.generation == generation
+                    && current.attempt_id == attempt_id
+                    && current.phone.is_some()
+                    && self.is_current(generation)
+            }) else {
+                return;
+            };
+            (current.cancellation.clone(), current.expires_at_ms)
+        };
+        let remaining_ms = expires_at_ms.saturating_sub(self.clock.now_ms());
+        tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => {}
+            _ = tokio::time::sleep(Duration::from_millis(remaining_ms)) => {
+                self.finish_attempt(
+                    generation,
+                    &attempt_id,
+                    AccountState::Expired {
+                        attempt_id: Some(attempt_id.clone()),
+                        profile: (),
+                        entitlement: (),
+                    },
+                )
+                .await;
+            }
+        }
+    }
+
     async fn start_with_mode(
         self: &Arc<Self>,
         mode: AuthChallengeMode,
@@ -1129,6 +1487,7 @@ impl QQMusicAuthService {
                 poll_after_ms,
                 challenge: None,
                 oauth: None,
+                phone: None,
                 cancellation: cancellation.clone(),
             });
         }
@@ -1295,6 +1654,7 @@ impl QQMusicAuthService {
                     deadline: Instant::now() + Duration::from_millis(MAX_ATTEMPT_MS),
                     completing: false,
                 }),
+                phone: None,
                 cancellation: cancellation.clone(),
             });
         }
@@ -2737,6 +3097,65 @@ impl QQMusicAuthService {
     }
 }
 
+fn normalize_phone_number(phone: &str) -> Result<String, QQMusicError> {
+    let mut digits = String::with_capacity(phone.len());
+    for character in phone.chars() {
+        if character.is_whitespace() || character == '-' {
+            continue;
+        }
+        if !character.is_ascii_digit() {
+            return Err(QQMusicError::InvalidRequest);
+        }
+        digits.push(character);
+    }
+    if !(5..=20).contains(&digits.len()) {
+        return Err(QQMusicError::InvalidRequest);
+    }
+    Ok(digits)
+}
+
+fn validate_country_code(country_code: u32) -> Result<(), QQMusicError> {
+    if (1..=999).contains(&country_code) {
+        Ok(())
+    } else {
+        Err(QQMusicError::InvalidRequest)
+    }
+}
+
+fn normalize_phone_auth_code(auth_code: &str) -> Result<String, QQMusicError> {
+    let code = auth_code.trim();
+    if !(4..=8).contains(&code.len()) || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(QQMusicError::InvalidRequest);
+    }
+    Ok(code.to_owned())
+}
+
+fn validate_phone_security_url(raw: &str) -> Result<String, QQMusicError> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.len() > 2_048 {
+        return Err(QQMusicError::MalformedResponse);
+    }
+    let url = Url::parse(raw).map_err(|_| QQMusicError::MalformedResponse)?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(QQMusicError::MalformedResponse);
+    }
+    Ok(raw.to_owned())
+}
+
+fn should_retry_phone_attempt(error: &QQMusicError) -> bool {
+    matches!(
+        error,
+        QQMusicError::VerificationCodeInvalid
+            | QQMusicError::Offline
+            | QQMusicError::Timeout
+            | QQMusicError::RateLimited
+    )
+}
+
 fn validate_challenge(challenge: &AuthChallenge) -> Result<(), QQMusicError> {
     if challenge.qr_bytes.is_empty()
         || challenge.qr_bytes.len() > MAX_QR_BYTES
@@ -2797,7 +3216,7 @@ fn error_state(attempt_id: &str, error: &QQMusicError) -> AccountState {
                 entitlement: (),
             }
         }
-        QQMusicError::AuthorizationRejected => AccountState::Rejected {
+        QQMusicError::AuthorizationRejected | QQMusicError::DeviceLimit => AccountState::Rejected {
             attempt_id,
             profile: (),
             entitlement: (),
@@ -3059,6 +3478,10 @@ mod tests {
         poll_errors: StdMutex<VecDeque<QQMusicError>>,
         validation_errors: StdMutex<VecDeque<QQMusicError>>,
         oauth_exchange: StdMutex<Option<(OAuthLoginProvider, String)>>,
+        phone_send_calls: StdMutex<Vec<(String, u32)>>,
+        phone_code_outcomes: StdMutex<VecDeque<Result<PhoneAuthCodeOutcome, QQMusicError>>>,
+        phone_authorize_calls: StdMutex<Vec<(String, String)>>,
+        phone_authorize_results: StdMutex<VecDeque<Result<SessionRecord, QQMusicError>>>,
         refresh_count: AtomicUsize,
         refresh_result: StdMutex<Option<Result<qqmusic_api::Credential, QQMusicError>>>,
     }
@@ -3079,6 +3502,10 @@ mod tests {
                 poll_errors: StdMutex::new(VecDeque::new()),
                 validation_errors: StdMutex::new(VecDeque::new()),
                 oauth_exchange: StdMutex::new(None),
+                phone_send_calls: StdMutex::new(Vec::new()),
+                phone_code_outcomes: StdMutex::new(VecDeque::new()),
+                phone_authorize_calls: StdMutex::new(Vec::new()),
+                phone_authorize_results: StdMutex::new(VecDeque::new()),
                 refresh_count: AtomicUsize::new(0),
                 refresh_result: StdMutex::new(None),
             }
@@ -3116,6 +3543,20 @@ mod tests {
                 .expect("validation error lock")
                 .extend(errors);
         }
+
+        fn push_phone_code_outcome(&self, outcome: Result<PhoneAuthCodeOutcome, QQMusicError>) {
+            self.phone_code_outcomes
+                .lock()
+                .expect("phone code outcome lock")
+                .push_back(outcome);
+        }
+
+        fn push_phone_authorize_result(&self, result: Result<SessionRecord, QQMusicError>) {
+            self.phone_authorize_results
+                .lock()
+                .expect("phone authorize result lock")
+                .push_back(result);
+        }
     }
 
     #[async_trait]
@@ -3148,6 +3589,40 @@ mod tests {
                     .to_owned(),
             );
             Ok(challenge)
+        }
+
+        async fn send_phone_login_code(
+            &self,
+            phone: &str,
+            country_code: u32,
+            _cancellation: CancellationToken,
+        ) -> Result<PhoneAuthCodeOutcome, QQMusicError> {
+            self.phone_send_calls
+                .lock()
+                .expect("phone send call lock")
+                .push((phone.to_owned(), country_code));
+            self.phone_code_outcomes
+                .lock()
+                .expect("phone code outcome lock")
+                .pop_front()
+                .unwrap_or(Ok(PhoneAuthCodeOutcome::Sent))
+        }
+
+        async fn complete_phone_login(
+            &self,
+            phone: &str,
+            auth_code: &str,
+            _cancellation: CancellationToken,
+        ) -> Result<SessionRecord, QQMusicError> {
+            self.phone_authorize_calls
+                .lock()
+                .expect("phone authorize call lock")
+                .push((phone.to_owned(), auth_code.to_owned()));
+            self.phone_authorize_results
+                .lock()
+                .expect("phone authorize result lock")
+                .pop_front()
+                .unwrap_or_else(|| Ok(session("phone")))
         }
 
         async fn poll_challenge(
@@ -3411,6 +3886,201 @@ mod tests {
             }
         }
         panic!("notification did not arrive");
+    }
+
+    #[tokio::test]
+    async fn phone_login_sends_normalized_number_and_promotes_verified_session() {
+        let protocol = Arc::new(FakeProtocol::new(Vec::new()));
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::Sent));
+        protocol.push_phone_authorize_result(Ok(session("phone-success")));
+        let credentials = Arc::new(RecordingCredentialStore::default());
+        let service = auth_service(Arc::clone(&protocol), Arc::clone(&credentials));
+
+        let sent = service
+            .send_phone_login_code("138 0013-8000", 86)
+            .await
+            .expect("send phone code");
+        assert_eq!(sent.status, PhoneLoginCodeStatus::Sent);
+        let attempt_id = sent.attempt_id.expect("attempt");
+        assert!(sent.expires_at_ms.is_some());
+        assert_eq!(
+            service.snapshot().await.state_name(),
+            "waiting-for-confirmation"
+        );
+        assert_eq!(
+            protocol
+                .phone_send_calls
+                .lock()
+                .expect("phone send call lock")
+                .as_slice(),
+            &[("13800138000".to_owned(), 86)]
+        );
+
+        let verified = service
+            .complete_phone_login(&attempt_id, " 123456 ")
+            .await
+            .expect("verify phone code");
+        assert_eq!(verified.state_name(), "authenticated");
+        assert_eq!(
+            protocol
+                .phone_authorize_calls
+                .lock()
+                .expect("phone authorize call lock")
+                .as_slice(),
+            &[("13800138000".to_owned(), "123456".to_owned())]
+        );
+        assert!(credentials.load(ACTIVE_SESSION).unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn phone_login_keeps_attempt_for_invalid_code_retry() {
+        let protocol = Arc::new(FakeProtocol::new(Vec::new()));
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::Sent));
+        protocol.push_phone_authorize_result(Err(QQMusicError::VerificationCodeInvalid));
+        protocol.push_phone_authorize_result(Ok(session("phone-retry")));
+        let service = auth_service(
+            Arc::clone(&protocol),
+            Arc::new(RecordingCredentialStore::default()),
+        );
+
+        let sent = service
+            .send_phone_login_code("13800138000", 86)
+            .await
+            .expect("send phone code");
+        let attempt_id = sent.attempt_id.expect("attempt");
+
+        assert!(matches!(
+            service.complete_phone_login(&attempt_id, "000000").await,
+            Err(QQMusicError::VerificationCodeInvalid)
+        ));
+        assert_eq!(
+            service.snapshot().await.state_name(),
+            "waiting-for-confirmation"
+        );
+        let verified = service
+            .complete_phone_login(&attempt_id, "123456")
+            .await
+            .expect("retry verification");
+        assert_eq!(verified.state_name(), "authenticated");
+    }
+
+    #[tokio::test]
+    async fn phone_login_validates_inputs_before_contacting_the_protocol() {
+        let protocol = Arc::new(FakeProtocol::new(Vec::new()));
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::Sent));
+        let service = auth_service(
+            Arc::clone(&protocol),
+            Arc::new(RecordingCredentialStore::default()),
+        );
+
+        for phone in ["", "12ab", "1234", "123456789012345678901"] {
+            assert!(matches!(
+                service.send_phone_login_code(phone, 86).await,
+                Err(QQMusicError::InvalidRequest)
+            ));
+        }
+        assert!(matches!(
+            service.send_phone_login_code("13800138000", 0).await,
+            Err(QQMusicError::InvalidRequest)
+        ));
+        assert!(protocol
+            .phone_send_calls
+            .lock()
+            .expect("phone send call lock")
+            .is_empty());
+
+        let sent = service
+            .send_phone_login_code("13800138000", 86)
+            .await
+            .expect("send phone code");
+        let attempt_id = sent.attempt_id.expect("attempt");
+        for code in ["", "123", "12ab", "123456789"] {
+            assert!(matches!(
+                service.complete_phone_login(&attempt_id, code).await,
+                Err(QQMusicError::InvalidRequest)
+            ));
+        }
+        assert!(protocol
+            .phone_authorize_calls
+            .lock()
+            .expect("phone authorize call lock")
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn phone_login_surfaces_captcha_and_frequency_without_creating_an_attempt() {
+        let protocol = Arc::new(FakeProtocol::new(Vec::new()));
+        let service = auth_service(
+            Arc::clone(&protocol),
+            Arc::new(RecordingCredentialStore::default()),
+        );
+
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::CaptchaRequired {
+            security_url: Some("https://captcha.example.test/verify".to_owned()),
+        }));
+        let captcha = service
+            .send_phone_login_code("13800138000", 86)
+            .await
+            .expect("captcha result");
+        assert_eq!(captcha.status, PhoneLoginCodeStatus::CaptchaRequired);
+        assert_eq!(
+            captcha.security_url.as_deref(),
+            Some("https://captcha.example.test/verify")
+        );
+        assert!(captcha.attempt_id.is_none());
+        assert_eq!(service.snapshot().await.state_name(), "guest");
+
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::FrequencyLimited));
+        let frequency = service
+            .send_phone_login_code("13800138000", 86)
+            .await
+            .expect("frequency result");
+        assert_eq!(frequency.status, PhoneLoginCodeStatus::FrequencyLimited);
+        assert!(frequency.attempt_id.is_none());
+        assert_eq!(service.snapshot().await.state_name(), "guest");
+
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::CaptchaRequired {
+            security_url: Some("http://captcha.example.test/verify".to_owned()),
+        }));
+        assert!(matches!(
+            service.send_phone_login_code("13800138000", 86).await,
+            Err(QQMusicError::MalformedResponse)
+        ));
+        assert_eq!(service.snapshot().await.state_name(), "protocol-error");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn phone_login_attempt_expires_without_verification() {
+        let protocol = Arc::new(FakeProtocol::new(Vec::new()));
+        protocol.push_phone_code_outcome(Ok(PhoneAuthCodeOutcome::Sent));
+        let service = auth_service(
+            Arc::clone(&protocol),
+            Arc::new(RecordingCredentialStore::default()),
+        );
+
+        let sent = service
+            .send_phone_login_code("13800138000", 86)
+            .await
+            .expect("send phone code");
+        assert_eq!(sent.status, PhoneLoginCodeStatus::Sent);
+        tokio::time::advance(Duration::from_millis(MAX_ATTEMPT_MS + 1)).await;
+        wait_for_state(&service, "expired").await;
+    }
+
+    #[test]
+    fn phone_security_url_accepts_only_bounded_https_targets() {
+        assert_eq!(
+            validate_phone_security_url(" https://captcha.example.test/verify ").unwrap(),
+            "https://captcha.example.test/verify"
+        );
+        for rejected in [
+            "",
+            "http://captcha.example.test/verify",
+            "javascript:alert(1)",
+            "https://user:pass@captcha.example.test/verify",
+        ] {
+            assert!(validate_phone_security_url(rejected).is_err(), "{rejected}");
+        }
     }
 
     #[tokio::test]

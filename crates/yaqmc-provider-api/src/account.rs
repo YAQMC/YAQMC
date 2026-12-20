@@ -605,6 +605,34 @@ pub struct AccountCapabilities {
     pub recent_history_read: bool,
 }
 
+/// Outcome of asking the provider to deliver an SMS login code.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhoneLoginCodeStatus {
+    /// The code was accepted for delivery; `attempt_id` authorizes verification.
+    Sent,
+    /// The provider requires a security (slider) challenge before retrying.
+    CaptchaRequired,
+    /// Delivery was throttled; the caller should wait before retrying.
+    FrequencyLimited,
+}
+
+/// Non-secret result of an SMS code delivery request.
+///
+/// Phone numbers and verification codes are deliberately absent from this DTO
+/// so hosts can render the result without retaining sensitive input.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneLoginCodeResult {
+    pub status: PhoneLoginCodeStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<u64>,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum AccountState {
@@ -745,6 +773,8 @@ pub enum ProviderErrorCode {
     Timeout,
     AuthenticationExpired,
     AuthorizationRejected,
+    VerificationCodeInvalid,
+    DeviceLimit,
     EntitlementUnavailable,
     EntitlementUnknown,
     ClientUnsupported,
@@ -771,6 +801,8 @@ impl ProviderErrorCode {
             Self::Timeout => "timeout",
             Self::AuthenticationExpired => "authentication-expired",
             Self::AuthorizationRejected => "authorization-rejected",
+            Self::VerificationCodeInvalid => "verification-code-invalid",
+            Self::DeviceLimit => "device-limit",
             Self::EntitlementUnavailable => "entitlement-unavailable",
             Self::EntitlementUnknown => "entitlement-unknown",
             Self::ClientUnsupported => "client-unsupported",

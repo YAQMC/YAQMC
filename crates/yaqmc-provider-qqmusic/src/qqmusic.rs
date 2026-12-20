@@ -70,8 +70,8 @@ use account::{
     AccountListeningStatisticsDetailRequest, AccountPlaylistDetail, AccountPlaylistSummary,
     AccountSnapshot, CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest,
     EntitlementTier, FavoriteMutationRequest, FavoriteMutationResult, MembershipState, Page,
-    PlaylistMutationResult, PlaylistTrackMutationRequest, ProviderErrorCode, QQMusicAccountService,
-    RemotePlayHistoryItem, RemotePlayHistorySource, RenamePlaylistRequest,
+    PhoneLoginCodeResult, PlaylistMutationResult, PlaylistTrackMutationRequest, ProviderErrorCode,
+    QQMusicAccountService, RemotePlayHistoryItem, RemotePlayHistorySource, RenamePlaylistRequest,
 };
 use auth::{QQMusicAuthService, TransportQQMusicAuthProtocol};
 use clock::{Clock, SystemClock};
@@ -251,6 +251,10 @@ pub enum QQMusicError {
     AuthenticationExpired,
     #[error("QQ Music rejected this authorization request")]
     AuthorizationRejected,
+    #[error("the phone verification code is invalid")]
+    VerificationCodeInvalid,
+    #[error("QQ Music has reached the login device limit")]
+    DeviceLimit,
     #[error("the QQ Music protocol response was invalid")]
     Protocol,
     #[error("the requested QQ Music playlist is not accessible to this account")]
@@ -288,6 +292,8 @@ impl QQMusicError {
             Self::UnsupportedOperation => ProviderErrorCode::UnsupportedOperation,
             Self::AuthenticationExpired => ProviderErrorCode::AuthenticationExpired,
             Self::AuthorizationRejected => ProviderErrorCode::AuthorizationRejected,
+            Self::VerificationCodeInvalid => ProviderErrorCode::VerificationCodeInvalid,
+            Self::DeviceLimit => ProviderErrorCode::DeviceLimit,
             Self::OutcomeUnknown => ProviderErrorCode::ProviderFailure,
             Self::Cancelled => ProviderErrorCode::Cancelled,
             Self::MutationInProgress => ProviderErrorCode::MutationInProgress,
@@ -809,6 +815,22 @@ impl QQMusicService {
 
     pub async fn start_mobile_login(&self) -> Result<AccountSnapshot, QQMusicError> {
         self.auth.start_mobile().await
+    }
+
+    pub async fn send_phone_login_code(
+        &self,
+        phone: String,
+        country_code: u32,
+    ) -> Result<PhoneLoginCodeResult, QQMusicError> {
+        self.auth.send_phone_login_code(&phone, country_code).await
+    }
+
+    pub async fn complete_phone_login(
+        &self,
+        attempt_id: &str,
+        auth_code: String,
+    ) -> Result<AccountSnapshot, QQMusicError> {
+        self.auth.complete_phone_login(attempt_id, &auth_code).await
     }
 
     #[doc(hidden)]
@@ -2426,9 +2448,10 @@ fn map_provider_source_error(error: QQMusicError) -> PlaybackSourceError {
         QQMusicError::Offline | QQMusicError::Timeout | QQMusicError::RateLimited => {
             PlaybackSourceError::Network
         }
-        QQMusicError::AuthenticationExpired | QQMusicError::AuthorizationRejected => {
-            PlaybackSourceError::AuthenticationExpired
-        }
+        QQMusicError::AuthenticationExpired
+        | QQMusicError::AuthorizationRejected
+        | QQMusicError::VerificationCodeInvalid
+        | QQMusicError::DeviceLimit => PlaybackSourceError::AuthenticationExpired,
         QQMusicError::EntitlementUnavailable => PlaybackSourceError::EntitlementInsufficient,
         QQMusicError::EntitlementUnknown => PlaybackSourceError::EntitlementUnknown,
         QQMusicError::ClientUnsupported => PlaybackSourceError::DecoderUnsupported,

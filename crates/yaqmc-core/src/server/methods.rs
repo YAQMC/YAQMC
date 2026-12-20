@@ -37,13 +37,14 @@ use super::types::{
     PrimaryModeParams, ProviderAreaParams, ProviderArtistCatalogParams, ProviderAttemptParams,
     ProviderAuthHeartbeatParams, ProviderAuthStartParams, ProviderCursorPageParams,
     ProviderEntityParams, ProviderIdParams, ProviderNamedRequest, ProviderOAuthCompleteParams,
-    ProviderOAuthPrepareParams, ProviderOptionalAttemptParams, ProviderPlaylistTracksParams,
-    ProviderProfileCreateParams, ProviderProfileMutationParams, ProviderQualityParams,
-    ProviderRefreshParams, ProviderSearchParams, ProviderUrlParams, QualityParams,
-    RecordErrorRequest, ReferenceParams, ReorderParams, RepeatParams, SampleParams, SearchParams,
-    SeekParams, SettingKeyParams, SettingWriteParams, ShareSongParams, SongIdParams,
-    StatisticsRangeParams, SurfaceInteractionParams, TokenParams, TrackParams, TracksParams,
-    UrlParams, ValueParams, VolumeParams,
+    ProviderOAuthPrepareParams, ProviderOptionalAttemptParams, ProviderPhoneSendParams,
+    ProviderPhoneVerifyParams, ProviderPlaylistTracksParams, ProviderProfileCreateParams,
+    ProviderProfileMutationParams, ProviderQualityParams, ProviderRefreshParams,
+    ProviderSearchParams, ProviderUrlParams, QualityParams, RecordErrorRequest, ReferenceParams,
+    ReorderParams, RepeatParams, SampleParams, SearchParams, SeekParams, SettingKeyParams,
+    SettingWriteParams, ShareSongParams, SongIdParams, StatisticsRangeParams,
+    SurfaceInteractionParams, TokenParams, TrackParams, TracksParams, UrlParams, ValueParams,
+    VolumeParams,
 };
 use super::HostDispatchHooks;
 
@@ -101,6 +102,8 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "provider_delete_playlist",
     "provider_set_playlist_collected",
     "provider_auth_start",
+    "provider_auth_phone_send",
+    "provider_auth_phone_verify",
     "provider_auth_heartbeat",
     "provider_auth_cancel",
     "provider_auth_refresh",
@@ -1326,6 +1329,53 @@ async fn invoke_core(
             } else {
                 provider(capability.provider_account().start_qr_login().await)
             }
+        }
+        "provider_auth_phone_send" => {
+            let ProviderPhoneSendParams {
+                provider_id,
+                phone,
+                country_code,
+                ..
+            } = parse_provider(core, &params)?;
+            let profile = provider_scope(core, &params)?;
+            core.continuation()
+                .end_for_profile(&profile, ContinuationTerminalReason::AccountChanged)
+                .await;
+            let capability = require_provider_for_scope!(
+                core,
+                &params,
+                &provider_id,
+                require_account_provider_for_profile
+            );
+            provider(
+                capability
+                    .provider_account()
+                    .send_phone_login_code(phone, country_code)
+                    .await,
+            )
+        }
+        "provider_auth_phone_verify" => {
+            let ProviderPhoneVerifyParams {
+                provider_id,
+                attempt_id,
+                auth_code,
+                ..
+            } = parse_provider(core, &params)?;
+            let profile = provider_scope(core, &params)?;
+            let capability = require_provider_for_scope!(
+                core,
+                &params,
+                &provider_id,
+                require_account_provider_for_profile
+            );
+            let result = capability
+                .provider_account()
+                .complete_phone_login(&attempt_id, auth_code)
+                .await;
+            core.continuation()
+                .validate_account_generation_for_profile(&profile)
+                .await;
+            provider(result)
         }
         "provider_auth_heartbeat" => {
             let ProviderAuthHeartbeatParams {

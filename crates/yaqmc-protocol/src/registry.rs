@@ -340,6 +340,16 @@ const METHODS: &[MethodSpec] = &[
     ),
     spec("provider_auth_start", MethodOwner::Core, OriginClass::Main),
     spec(
+        "provider_auth_phone_send",
+        MethodOwner::Core,
+        OriginClass::Host,
+    ),
+    spec(
+        "provider_auth_phone_verify",
+        MethodOwner::Core,
+        OriginClass::Host,
+    ),
+    spec(
         "provider_auth_oauth_start",
         MethodOwner::Host,
         OriginClass::Main,

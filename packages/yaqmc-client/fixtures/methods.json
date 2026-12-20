@@ -742,6 +742,30 @@
   },
   {
     "allowedOrigins": [
+      "host"
+    ],
+    "mainWindowOnly": false,
+    "name": "provider_auth_phone_send",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "standard",
+    "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
+      "host"
+    ],
+    "mainWindowOnly": false,
+    "name": "provider_auth_phone_verify",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "standard",
+    "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
       "host",
       "main"
     ],

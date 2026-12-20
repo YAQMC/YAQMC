@@ -8,9 +8,9 @@ use crate::{
     CatalogSearchKind, CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest,
     DiscoverFeed, FavoriteMutationRequest, FavoriteMutationResult, HomeFeed, LibrarySnapshot,
     LyricDocument, MvPlaybackSource, OAuthLoginProvider, OAuthPrepareResult, Page,
-    PlaybackSourceResolver, Playlist, PlaylistMutationResult, PlaylistTrackMutationRequest,
-    ProviderResult, ProviderStatus, RemotePlayHistoryItem, RenamePlaylistRequest, SearchResult,
-    ShareTarget, Song,
+    PhoneLoginCodeResult, PlaybackSourceResolver, Playlist, PlaylistMutationResult,
+    PlaylistTrackMutationRequest, ProviderResult, ProviderStatus, RemotePlayHistoryItem,
+    RenamePlaylistRequest, SearchResult, ShareTarget, Song,
 };
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -129,6 +129,33 @@ pub trait ProviderAccount: Send + Sync {
         Err(crate::ProviderCommandError {
             code: "unsupported-operation".to_owned(),
             message: "this provider does not support native mobile login".to_owned(),
+            retryable: false,
+        })
+    }
+    /// Send an SMS verification code for an unencrypted phone number.
+    ///
+    /// A successful `Sent` result carries the opaque attempt id that must be
+    /// passed to [`ProviderAccount::complete_phone_login`].
+    async fn send_phone_login_code(
+        &self,
+        _phone: String,
+        _country_code: u32,
+    ) -> ProviderResult<PhoneLoginCodeResult> {
+        Err(crate::ProviderCommandError {
+            code: "unsupported-operation".to_owned(),
+            message: "this provider does not support phone login".to_owned(),
+            retryable: false,
+        })
+    }
+    /// Exchange an SMS verification code for the provider's authenticated account.
+    async fn complete_phone_login(
+        &self,
+        _attempt_id: &str,
+        _auth_code: String,
+    ) -> ProviderResult<AccountSnapshot> {
+        Err(crate::ProviderCommandError {
+            code: "unsupported-operation".to_owned(),
+            message: "this provider does not support phone login".to_owned(),
             retryable: false,
         })
     }

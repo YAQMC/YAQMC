@@ -107,6 +107,33 @@ pub struct ProviderAuthStartParams {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderPhoneSendParams {
+    pub provider_id: String,
+    #[serde(default)]
+    #[allow(dead_code)] // validated from the raw provider envelope before typed parsing
+    pub profile_id: Option<String>,
+    pub phone: String,
+    #[serde(default = "default_phone_country_code")]
+    pub country_code: u32,
+}
+
+const fn default_phone_country_code() -> u32 {
+    86
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderPhoneVerifyParams {
+    pub provider_id: String,
+    #[serde(default)]
+    #[allow(dead_code)] // validated from the raw provider envelope before typed parsing
+    pub profile_id: Option<String>,
+    pub attempt_id: String,
+    pub auth_code: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderEntityParams {
     pub provider_id: String,

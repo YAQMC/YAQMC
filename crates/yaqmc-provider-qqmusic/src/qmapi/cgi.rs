@@ -5,6 +5,23 @@ use qqmusic_api::{NetworkErrorKind, QmError, QrLoginReason};
 
 use crate::qqmusic::QQMusicError;
 
+pub(crate) fn map_phone_login_error(error: QmError) -> QQMusicError {
+    match error {
+        QmError::Login { code: 20271, .. } => QQMusicError::VerificationCodeInvalid,
+        QmError::Login { code: 20279, .. } => QQMusicError::DeviceLimit,
+        QmError::Login { code: 104604, .. } => QQMusicError::RateLimited,
+        QmError::Login {
+            code: 20272 | 20277 | 20278 | 20450,
+            ..
+        } => QQMusicError::AuthorizationRejected,
+        QmError::Login {
+            code: 20261 | 20274,
+            ..
+        } => QQMusicError::InvalidRequest,
+        other => map_qmapi_error(other),
+    }
+}
+
 pub(crate) fn map_qmapi_error(error: QmError) -> QQMusicError {
     match error {
         QmError::Network(network) => match network.kind {
@@ -53,6 +70,49 @@ mod tests {
     use qqmusic_api::{NetworkError, NetworkErrorKind, QmError, QrLoginReason};
 
     use super::*;
+    #[test]
+    fn map_phone_login_error_preserves_business_codes() {
+        assert!(matches!(
+            map_phone_login_error(QmError::Login {
+                message: "invalid code".into(),
+                code: 20271,
+            }),
+            QQMusicError::VerificationCodeInvalid
+        ));
+        assert!(matches!(
+            map_phone_login_error(QmError::Login {
+                message: "device limit".into(),
+                code: 20279,
+            }),
+            QQMusicError::DeviceLimit
+        ));
+        assert!(matches!(
+            map_phone_login_error(QmError::Login {
+                message: "rate limited".into(),
+                code: 104604,
+            }),
+            QQMusicError::RateLimited
+        ));
+        for code in [20272, 20277, 20278, 20450] {
+            assert!(matches!(
+                map_phone_login_error(QmError::Login {
+                    message: "restricted".into(),
+                    code,
+                }),
+                QQMusicError::AuthorizationRejected
+            ));
+        }
+        for code in [20261, 20274] {
+            assert!(matches!(
+                map_phone_login_error(QmError::Login {
+                    message: "invalid request".into(),
+                    code,
+                }),
+                QQMusicError::InvalidRequest
+            ));
+        }
+    }
+
     #[test]
     fn map_qmapi_error_preserves_timeout_cancel_rate_limit_and_auth() {
         assert!(matches!(

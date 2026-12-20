@@ -360,6 +360,27 @@ impl api::ProviderAccount for QQMusicService {
         Ok(value.into_scoped(self.profile_key()))
     }
 
+    async fn send_phone_login_code(
+        &self,
+        phone: String,
+        country_code: u32,
+    ) -> api::ProviderResult<api::PhoneLoginCodeResult> {
+        QQMusicService::send_phone_login_code(self, phone, country_code)
+            .await
+            .map_err(provider_error)
+    }
+
+    async fn complete_phone_login(
+        &self,
+        attempt_id: &str,
+        auth_code: String,
+    ) -> api::ProviderResult<api::AccountSnapshot> {
+        let value = QQMusicService::complete_phone_login(self, attempt_id, auth_code)
+            .await
+            .map_err(provider_error)?;
+        Ok(value.into_scoped(self.profile_key()))
+    }
+
     async fn prepare_oauth_login(
         &self,
         provider: api::OAuthLoginProvider,

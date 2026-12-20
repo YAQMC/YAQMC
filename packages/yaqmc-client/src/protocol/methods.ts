@@ -53,6 +53,7 @@ import type {
   NamedRequest,
   OAuthPrepareResult,
   PingResult,
+  PhoneLoginCodeResult,
   PlatformDiagnostics,
   PlayReportStatus,
   PlayTracksRequest,
@@ -174,6 +175,8 @@ export const MIGRATED_METHOD_NAMES = [
   'provider_delete_playlist',
   'provider_set_playlist_collected',
   'provider_auth_start',
+  'provider_auth_phone_send',
+  'provider_auth_phone_verify',
   'provider_auth_oauth_start',
   'provider_auth_heartbeat',
   'provider_auth_cancel',
@@ -519,6 +522,18 @@ export type MethodParams = Exhaustive<{
     request: CollectPlaylistRequest;
   };
   provider_auth_start: { providerId: string; profileId?: string; mobile?: boolean };
+  provider_auth_phone_send: {
+    providerId: string;
+    profileId?: string;
+    phone: string;
+    countryCode?: number;
+  };
+  provider_auth_phone_verify: {
+    providerId: string;
+    profileId?: string;
+    attemptId: string;
+    authCode: string;
+  };
   provider_auth_oauth_start: {
     providerId: string;
     profileId?: string;
@@ -804,6 +819,8 @@ export type MethodResult = Exhaustive<{
   provider_delete_playlist: PlaylistMutationResult;
   provider_set_playlist_collected: PlaylistMutationResult;
   provider_auth_start: AccountSnapshot;
+  provider_auth_phone_send: PhoneLoginCodeResult;
+  provider_auth_phone_verify: AccountSnapshot;
   provider_auth_oauth_start: AccountSnapshot;
   provider_auth_heartbeat: AccountSnapshot;
   provider_auth_cancel: AccountSnapshot;

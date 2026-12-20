@@ -75,8 +75,8 @@ pub use yaqmc_provider_api::{
     AccountProfile, CollectPlaylistRequest, CreatePlaylistRequest, DeletePlaylistRequest,
     EntitlementFeature, EntitlementRestriction, EntitlementRestrictionReason,
     FavoriteMutationRequest, FavoriteMutationResult, MembershipState, MutationStatus, Page,
-    PlaylistCapabilities, PlaylistOwnership, PlaylistTrackMutationRequest, ProviderErrorCode,
-    RenamePlaylistRequest, SecondaryEntitlement,
+    PhoneLoginCodeResult, PhoneLoginCodeStatus, PlaylistCapabilities, PlaylistOwnership,
+    PlaylistTrackMutationRequest, ProviderErrorCode, RenamePlaylistRequest, SecondaryEntitlement,
 };
 use yaqmc_provider_api::{
     Artwork, AudioQuality, ProviderCacheMutation, ProviderStorage, ProviderStorageExt, Song,

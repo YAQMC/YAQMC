@@ -7,12 +7,13 @@ use crate::{
     CatalogProviderCapabilities, CatalogSearchKind, CollectPlaylistRequest, CreatePlaylistRequest,
     DeletePlaylistRequest, DiscoverFeed, FavoriteMutationRequest, FavoriteMutationResult, HomeFeed,
     LibrarySnapshot, LyricDocument, LyricsProvider, MusicProvider, OAuthLoginProvider,
-    OAuthPrepareResult, Page, PlaybackSourceError, PlaybackSourceProvider, PlaybackSourceResolver,
-    PlaybackSourceSelection, Playlist, PlaylistMutationResult, PlaylistTrackMutationRequest,
-    ProviderAccount, ProviderCommandError, ProviderProfileKey, ProviderProfileKeyError,
-    ProviderResult, ProviderScopedOutput, ProviderStatus, RecommendationBatch,
-    RecommendationProvider, RecommendationRequest, RemotePlayHistoryItem, RenamePlaylistRequest,
-    ResolvedPlaybackSource, SearchResult, ShareProvider, ShareTarget, Song, DEFAULT_PROFILE_ID,
+    OAuthPrepareResult, Page, PhoneLoginCodeResult, PlaybackSourceError, PlaybackSourceProvider,
+    PlaybackSourceResolver, PlaybackSourceSelection, Playlist, PlaylistMutationResult,
+    PlaylistTrackMutationRequest, ProviderAccount, ProviderCommandError, ProviderProfileKey,
+    ProviderProfileKeyError, ProviderResult, ProviderScopedOutput, ProviderStatus,
+    RecommendationBatch, RecommendationProvider, RecommendationRequest, RemotePlayHistoryItem,
+    RenamePlaylistRequest, ResolvedPlaybackSource, SearchResult, ShareProvider, ShareTarget, Song,
+    DEFAULT_PROFILE_ID,
 };
 use crate::{CommentsProvider, DanmakuProvider};
 use async_trait::async_trait;
@@ -567,6 +568,27 @@ impl ProviderAccount for LegacyCapabilityAdapter {
     async fn start_mobile_login(&self) -> ProviderResult<AccountSnapshot> {
         self.provider
             .start_mobile_login()
+            .await
+            .and_then(|value| self.validate(value))
+    }
+
+    async fn send_phone_login_code(
+        &self,
+        phone: String,
+        country_code: u32,
+    ) -> ProviderResult<PhoneLoginCodeResult> {
+        self.provider
+            .send_phone_login_code(phone, country_code)
+            .await
+    }
+
+    async fn complete_phone_login(
+        &self,
+        attempt_id: &str,
+        auth_code: String,
+    ) -> ProviderResult<AccountSnapshot> {
+        self.provider
+            .complete_phone_login(attempt_id, auth_code)
             .await
             .and_then(|value| self.validate(value))
     }

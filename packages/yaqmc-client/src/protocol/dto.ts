@@ -936,6 +936,15 @@ export interface AccountCapabilities {
 
 export type AccountLoginMethod = 'qq' | 'wechat';
 
+export type PhoneLoginCodeStatus = 'sent' | 'captcha-required' | 'frequency-limited';
+
+export interface PhoneLoginCodeResult {
+  status: PhoneLoginCodeStatus;
+  attemptId?: string;
+  securityUrl?: string;
+  expiresAtMs?: number;
+}
+
 export interface AccountLoginMethodDescriptor {
   id: string;
   label: string;
