@@ -42,6 +42,10 @@ import {
   type OAuthWindowCreateOptions,
   type OAuthWindowLike,
 } from '../windows/oauth-window';
+import {
+  openPhoneSecurityWindow,
+  type PhoneSecurityWindowLike,
+} from '../windows/phone-security-window';
 import type { HostHandler } from './router';
 import { PluginFilesHost } from '../plugin-files';
 
@@ -959,6 +963,23 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
 
   if (deps.oauth) {
     const oauth = deps.oauth;
+    handlers.qqmusic_auth_phone_security = async (params) => {
+      const securityUrl =
+        params &&
+        typeof params === 'object' &&
+        typeof (params as { securityUrl?: unknown }).securityUrl === 'string'
+          ? (params as { securityUrl: string }).securityUrl
+          : '';
+      return openPhoneSecurityWindow(
+        { securityUrl },
+        {
+          createWindow: (options) =>
+            oauth.createWindow(options) as unknown as PhoneSecurityWindowLike,
+          fromPartition: oauth.fromPartition,
+          isPackaged: oauth.isPackaged,
+        },
+      );
+    };
     handlers.qqmusic_auth_oauth_start = async (params) => {
       const loginProvider = loginProviderFromParams(params);
       if (!loginProvider) {

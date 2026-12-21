@@ -876,6 +876,84 @@ describe('IpcRouter host intercepts', () => {
     });
   });
 
+  it('intercepts qqmusic_auth_phone_security with an isolated verification window', async () => {
+    let navigate: ((event: { preventDefault(): void }, url: string) => void) | undefined;
+    const session = { clearStorageData: vi.fn().mockResolvedValue(undefined) };
+    const securityWindow = {
+      webContents: {
+        on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+          if (event === 'will-navigate') {
+            navigate = listener as (event: { preventDefault(): void }, url: string) => void;
+          }
+        }),
+        setWindowOpenHandler: vi.fn(),
+        executeJavaScript: vi.fn().mockResolvedValue(undefined),
+      },
+      loadURL: vi.fn(),
+      close: vi.fn(),
+      on: vi.fn(),
+    };
+    const createWindow = vi.fn<OAuthHostDeps['createWindow']>(() => securityWindow as never);
+    const fromPartition = vi.fn<OAuthHostDeps['fromPartition']>(() => session);
+    const handlers = createHostHandlers({
+      openExternal: vi.fn(),
+      lyrics: mockLyrics(),
+      unlock: mockUnlock(),
+      capabilities: () => lyricsSurfaceCapabilities({ platform: 'win32', nativeWayland: false }),
+      showMainAndOpenSettings: vi.fn(),
+      oauth: {
+        createWindow,
+        fromPartition,
+        isPackaged: true,
+        invoke: vi.fn<OAuthHostDeps['invoke']>(async () => ({ ok: true })),
+      },
+    });
+    const router = new IpcRouter({ methods, hostHandlers: handlers });
+    router.registerWindow(1, 'main');
+    router.registerWindow(2, 'lyrics-desktop');
+
+    const verification = router.invoke(1, {
+      method: 'qqmusic_auth_phone_security',
+      params: { securityUrl: 'https://captcha.example.test/verify' },
+    });
+    await vi.waitFor(() =>
+      expect(securityWindow.loadURL).toHaveBeenCalledWith('https://captcha.example.test/verify'),
+    );
+    expect(String(fromPartition.mock.calls[0]?.[0]).startsWith('phone-security:')).toBe(true);
+    expect(fromPartition.mock.calls[0]?.[1]).toEqual({ cache: false });
+    expect(createWindow).toHaveBeenCalledOnce();
+    expect(securityWindow.loadURL).toHaveBeenCalledWith('https://captcha.example.test/verify');
+    const bridge = `qqmusic://qq.com/ui/setSecureVerificationStatus?p=${encodeURIComponent(
+      JSON.stringify({ status: 0 }),
+    )}`;
+    navigate?.({ preventDefault: vi.fn() }, bridge);
+    await expect(verification).resolves.toEqual({
+      ok: true,
+      result: { status: 'verified' },
+    });
+
+    createWindow.mockClear();
+    await expect(
+      router.invoke(1, {
+        method: 'qqmusic_auth_phone_security',
+        params: { securityUrl: 'http://captcha.example.test/verify' },
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { message: 'phone security verification requires a valid HTTPS URL' },
+    });
+    expect(createWindow).not.toHaveBeenCalled();
+    await expect(
+      router.invoke(2, {
+        method: 'qqmusic_auth_phone_security',
+        params: { securityUrl: 'https://captcha.example.test/verify' },
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: hostDenied('qqmusic_auth_phone_security', 'lyrics-desktop'),
+    });
+  });
+
   it('intercepts qqmusic_auth_oauth_start with an injected OAuth popup', async () => {
     const prepared = {
       attemptId: 'attempt-0',

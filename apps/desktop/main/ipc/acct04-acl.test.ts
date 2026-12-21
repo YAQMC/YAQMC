@@ -27,6 +27,7 @@ const SURFACE_ORIGINS = [
 
 const REQUIRED_ACCOUNT_METHODS = [
   'qqmusic_auth_start',
+  'qqmusic_auth_phone_security',
   'qqmusic_auth_oauth_start',
   'qqmusic_auth_heartbeat',
   'qqmusic_auth_cancel',
@@ -41,6 +42,8 @@ const REQUIRED_ACCOUNT_METHODS = [
   'qqmusic_account_recently_played',
   'qqmusic_account_listening_statistics',
   'qqmusic_account_listening_statistics_detail',
+  'provider_auth_phone_send',
+  'provider_auth_phone_verify',
 ] as const;
 
 function isMainOnlyAccountMethod(row: MethodAclRow): boolean {
@@ -49,7 +52,9 @@ function isMainOnlyAccountMethod(row: MethodAclRow): boolean {
     name.startsWith('qqmusic_auth_') ||
     name.startsWith('auth_oauth_') ||
     name === 'qqmusic_sign_out' ||
-    name.startsWith('qqmusic_account_')
+    name.startsWith('qqmusic_account_') ||
+    name === 'provider_auth_phone_send' ||
+    name === 'provider_auth_phone_verify'
   );
 }
 
