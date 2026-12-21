@@ -370,6 +370,19 @@ impl PlaybackSourceResolver for LegacyCapabilityAdapter {
         self.provider.resolve(song).await
     }
 
+    async fn resolve_unavailable_fallback(
+        &self,
+        song: &Song,
+        failed: &PlaybackSourceSelection,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        if self.validate(song.clone()).is_err() {
+            return Err(PlaybackSourceError::TrackUnavailable);
+        }
+        self.provider
+            .resolve_unavailable_fallback(song, failed)
+            .await
+    }
+
     async fn resolve_client_fallback(
         &self,
         song: &Song,
@@ -1751,6 +1764,16 @@ impl PlaybackSourceResolver for ProviderRegistry {
         self.playback_for_song(song)?.resolve(song).await
     }
 
+    async fn resolve_unavailable_fallback(
+        &self,
+        song: &Song,
+        failed: &PlaybackSourceSelection,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        self.playback_for_song(song)?
+            .resolve_unavailable_fallback(song, failed)
+            .await
+    }
+
     async fn resolve_client_fallback(
         &self,
         song: &Song,
@@ -1824,6 +1847,25 @@ mod tests {
                 },
                 epoch_guard: PlaybackEpochGuard::unrestricted(),
             })
+        }
+
+        async fn resolve_unavailable_fallback(
+            &self,
+            song: &Song,
+            failed: &PlaybackSourceSelection,
+        ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+            let mut source = self.resolve(song).await?;
+            source.cache_key = format!("{}-fallback:{}", self.label, song.id);
+            source.selection.requested_quality = failed.requested_quality;
+            source.selection.fallback_reason =
+                Some(crate::PlaybackFallbackReason::SourceUnavailable);
+            source.selection.resolved_quality = match failed.resolved_quality {
+                AudioQuality::Master => AudioQuality::HiRes,
+                AudioQuality::HiRes => AudioQuality::Lossless,
+                AudioQuality::Lossless => AudioQuality::High,
+                AudioQuality::High | AudioQuality::Standard => AudioQuality::Standard,
+            };
+            Ok(source)
         }
     }
 
@@ -2224,6 +2266,41 @@ mod tests {
         assert_eq!(default.cache_key, "default:same-track");
         assert_eq!(work.cache_key, "work:same-track");
         assert_eq!(legacy.cache_key, "default:same-track");
+
+        let failed = PlaybackSourceSelection {
+            requested_quality: AudioQualityPreference::Automatic,
+            resolved_quality: AudioQuality::HiRes,
+            fallback_reason: None,
+            preview: false,
+            quality_capabilities: Vec::new(),
+        };
+        let fallback = runtime
+            .block_on(registry.resolve_unavailable_fallback(&scoped_song(Some("work")), &failed))
+            .expect("work fallback route");
+        assert_eq!(fallback.cache_key, "work-fallback:same-track");
+        assert_eq!(fallback.selection.resolved_quality, AudioQuality::Lossless);
+        assert_eq!(
+            fallback.selection.fallback_reason,
+            Some(crate::PlaybackFallbackReason::SourceUnavailable)
+        );
+
+        let explicit_failed = PlaybackSourceSelection {
+            requested_quality: AudioQualityPreference::HiRes,
+            ..failed
+        };
+        let explicit_fallback = runtime
+            .block_on(
+                registry.resolve_unavailable_fallback(&scoped_song(Some("work")), &explicit_failed),
+            )
+            .expect("explicit work fallback route");
+        assert_eq!(
+            explicit_fallback.selection.requested_quality,
+            AudioQualityPreference::HiRes
+        );
+        assert_eq!(
+            explicit_fallback.selection.resolved_quality,
+            AudioQuality::Lossless
+        );
     }
 
     #[test]

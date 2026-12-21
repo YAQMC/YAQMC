@@ -37,10 +37,11 @@ An excluded paid quality is removed before the single batched vkey request. Miss
 distinct native errors when no lower or preview source can be selected.
 
 Hi-Res uses the clear `RS01…flac` candidate. A successful vkey result makes it eligible for preparation, but the CDN
-can still reject the file. After one URL refresh, Automatic descends through lower entitled qualities if the CDN
-continues to return an unavailable/expired response (401, 403, 404, or 410). Each lower quality is tried once; the
-selection retains Automatic and reports `source-unavailable` without marking the decoder unsupported. Explicit
-preferences, network failures, and account cancellation do not trigger this recovery.
+can still reject the file. After one URL refresh, both Automatic and explicit requests descend through lower
+entitled qualities if the CDN continues to return an unavailable/expired response (401, 403, 404, or 410) or a
+quality-specific transport/5xx failure. Each lower quality is tried once; the selection retains the requested
+preference and reports `source-unavailable` without marking the decoder unsupported. Account cancellation,
+authentication expiry, and decoder failures do not trigger this recovery.
 
 Master and encrypted lossless candidates use the account-bound `GetEVkey/CgiGetEVkey` path. A membership label is
 not sufficient proof: YAQMC only reports the selected quality after both the normalized entitlement and the live

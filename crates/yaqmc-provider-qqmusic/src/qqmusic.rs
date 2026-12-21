@@ -2348,7 +2348,7 @@ impl PlaybackSourceResolver for QQMusicService {
             self.session_invalid.store(true, Ordering::Release);
         }
         let mut source = source.map_err(map_provider_source_error)?;
-        source.selection.requested_quality = AudioQualityPreference::Automatic;
+        source.selection.requested_quality = failed.requested_quality;
         if !source.selection.preview {
             source.selection.fallback_reason = Some(PlaybackFallbackReason::SourceUnavailable);
         }
@@ -2431,7 +2431,7 @@ impl PlaybackSourceResolver for QQMusicService {
 fn unavailable_fallback_preference(
     failed: &PlaybackSourceSelection,
 ) -> Option<AudioQualityPreference> {
-    if failed.requested_quality != AudioQualityPreference::Automatic || failed.preview {
+    if failed.preview {
         return None;
     }
     match failed.resolved_quality {

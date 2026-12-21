@@ -60,10 +60,10 @@ mod tests {
     use std::sync::Arc;
     use yaqmc_core::{credentials::MemoryCredentialStore, storage::StorageService};
     use yaqmc_provider_api::{
-        AlbumSummary, Artwork, AudioQuality, CredentialStore, PlaybackSourceError,
-        PlaybackSourceResolver, ProviderCapabilities, ProviderProfileKey, ProviderRegistry,
-        ProviderRegistryError, ProviderTrackReference, RecommendationBatch, RecommendationProvider,
-        RecommendationRequest, Song, SongAvailability,
+        AlbumSummary, Artwork, AudioQuality, AudioQualityPreference, CredentialStore,
+        PlaybackSourceError, PlaybackSourceResolver, PlaybackSourceSelection, ProviderCapabilities,
+        ProviderProfileKey, ProviderRegistry, ProviderRegistryError, ProviderTrackReference,
+        RecommendationBatch, RecommendationProvider, RecommendationRequest, Song, SongAvailability,
     };
 
     struct StaticRecommendations;
@@ -257,6 +257,80 @@ mod tests {
             registry.resolve(&song).await,
             Err(PlaybackSourceError::ProviderUnavailable)
         ));
+
+        let failed = PlaybackSourceSelection {
+            requested_quality: AudioQualityPreference::Automatic,
+            resolved_quality: AudioQuality::HiRes,
+            fallback_reason: None,
+            preview: false,
+            quality_capabilities: Vec::new(),
+        };
+        assert!(matches!(
+            registry.resolve_unavailable_fallback(&song, &failed).await,
+            Err(PlaybackSourceError::ProviderUnavailable)
+        ));
+    }
+
+    #[tokio::test]
+    async fn registry_forwards_unavailable_quality_fallback_to_the_builtin_provider() {
+        let root = tempfile::tempdir().expect("temporary provider root");
+        let storage = Arc::new(
+            StorageService::open(root.path().join("data"), root.path().join("cache"))
+                .expect("provider storage"),
+        );
+        let credentials: Arc<dyn CredentialStore> = Arc::new(MemoryCredentialStore::default());
+        let provider =
+            create_intree_provider(storage, credentials, root.path().join("fixture-media"))
+                .expect("built-in provider");
+        let registry = ProviderRegistry::new("qqmusic", [provider]).expect("runtime registry");
+        let song = Song {
+            id: "qqmusic:track:001X3HEN1oK0Jr".to_owned(),
+            title: "Fallback route".to_owned(),
+            subtitle: None,
+            is_original: false,
+            artists: Vec::new(),
+            album: AlbumSummary {
+                id: String::new(),
+                title: String::new(),
+            },
+            artwork: Artwork {
+                src: String::new(),
+                alt: String::new(),
+                dominant_color: String::new(),
+                variants: Vec::new(),
+            },
+            duration_ms: 120_000,
+            track_number: 1,
+            is_favorite: false,
+            quality: AudioQuality::Standard,
+            availability: SongAvailability::Available,
+            audio_formats: Vec::new(),
+            unavailable_qualities: Vec::new(),
+            playback_capability: None,
+            provider: None,
+        };
+        for (requested_quality, resolved_quality) in [
+            (AudioQualityPreference::Automatic, AudioQuality::Master),
+            (AudioQualityPreference::HiRes, AudioQuality::HiRes),
+        ] {
+            let failed = PlaybackSourceSelection {
+                requested_quality,
+                resolved_quality,
+                fallback_reason: None,
+                preview: false,
+                quality_capabilities: Vec::new(),
+            };
+
+            let error = registry
+                .resolve_unavailable_fallback(&song, &failed)
+                .await
+                .expect_err("a provider-less legacy track must remain unavailable");
+            assert_eq!(
+                error,
+                PlaybackSourceError::TrackUnavailable,
+                "the provider saw the request instead of the trait's default UrlExpired result"
+            );
+        }
     }
 
     #[tokio::test]

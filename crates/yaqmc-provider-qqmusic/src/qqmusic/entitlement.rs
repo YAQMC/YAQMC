@@ -679,30 +679,47 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_fallback_stops_at_standard_and_preserves_explicit_or_preview_requests() {
-        for (requested_quality, resolved_quality, preview) in [
-            (
-                AudioQualityPreference::Automatic,
-                AudioQuality::Standard,
+    fn unavailable_fallback_descends_for_explicit_requests_and_skips_standard_or_preview() {
+        let selection = |requested_quality, resolved_quality, preview| PlaybackSourceSelection {
+            requested_quality,
+            resolved_quality,
+            fallback_reason: None,
+            preview,
+            quality_capabilities: Vec::new(),
+        };
+
+        assert_eq!(
+            super::super::unavailable_fallback_preference(&selection(
+                AudioQualityPreference::HiRes,
+                AudioQuality::HiRes,
                 false,
-            ),
-            (AudioQualityPreference::HiRes, AudioQuality::HiRes, false),
-            (
+            )),
+            Some(AudioQualityPreference::Lossless)
+        );
+        assert_eq!(
+            super::super::unavailable_fallback_preference(&selection(
                 AudioQualityPreference::Lossless,
                 AudioQuality::Lossless,
                 false,
-            ),
-            (AudioQualityPreference::Automatic, AudioQuality::High, true),
-        ] {
-            let failed = PlaybackSourceSelection {
-                requested_quality,
-                resolved_quality,
-                fallback_reason: None,
-                preview,
-                quality_capabilities: Vec::new(),
-            };
-            assert!(super::super::unavailable_fallback_preference(&failed).is_none());
-        }
+            )),
+            Some(AudioQualityPreference::High)
+        );
+        assert_eq!(
+            super::super::unavailable_fallback_preference(&selection(
+                AudioQualityPreference::Automatic,
+                AudioQuality::Standard,
+                false,
+            )),
+            None
+        );
+        assert_eq!(
+            super::super::unavailable_fallback_preference(&selection(
+                AudioQualityPreference::Automatic,
+                AudioQuality::High,
+                true,
+            )),
+            None
+        );
     }
 
     #[test]

@@ -1746,13 +1746,13 @@ impl PlayerService {
         };
         // A successful vkey response does not prove the CDN file is readable.
         // A media host can also fail with a transport/5xx error for just one quality.
-        // Refresh expired links once above, then descend through automatic qualities only.
-        // Strict descent bounds recovery even if a provider returns a bad fallback.
+        // Refresh expired links once above, then descend through lower qualities for
+        // both automatic and explicit requests. Strict descent bounds recovery even
+        // if a provider returns a bad fallback.
         while matches!(
             &preparation,
             Err(PlaybackSourceError::UrlExpired | PlaybackSourceError::Network)
-        ) && failed_selection.requested_quality == AudioQualityPreference::Automatic
-            && !failed_selection.preview
+        ) && !failed_selection.preview
             && failed_selection.resolved_quality != AudioQuality::Standard
         {
             if generation != self.load_generation.load(Ordering::Acquire) {
@@ -1764,8 +1764,9 @@ impl PlayerService {
             tracing::warn!(
                 target: "player.source",
                 failed_quality = ?failed_selection.resolved_quality,
+                requested_quality = ?failed_selection.requested_quality,
                 error = ?preparation.as_ref().err(),
-                "automatic media source failed; trying a lower quality"
+                "media source failed; trying a lower quality"
             );
             let preparation_error = preparation.as_ref().unwrap_err().clone();
             let fallback = match self
@@ -1786,7 +1787,7 @@ impl PlayerService {
             if let Err(error) = source_guard.validate() {
                 return self.fail_load(generation, &error).await;
             }
-            if fallback.selection.requested_quality != AudioQualityPreference::Automatic
+            if fallback.selection.requested_quality != failed_selection.requested_quality
                 || quality_rank(fallback.selection.resolved_quality)
                     >= quality_rank(failed_selection.resolved_quality)
             {
@@ -3722,6 +3723,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(120)).await;
             }
             let mut source = resolved(song);
+            source.selection.requested_quality = failed.requested_quality;
             source.selection.resolved_quality = quality;
             source.selection.fallback_reason = Some(PlaybackFallbackReason::SourceUnavailable);
             Ok(source)
@@ -5762,7 +5764,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn explicit_hires_url_rejection_is_not_hidden_by_a_lower_quality() {
+    async fn explicit_hires_url_rejection_falls_back_to_lossless() {
         let (player, resolver_calls, preparer_calls) = unavailable_quality_runtime(
             AudioQualityPreference::HiRes,
             Some(AudioQuality::Lossless),
@@ -5771,25 +5773,28 @@ mod tests {
         );
         let mut track = song("explicit-hires", 10_000);
         track.quality = AudioQuality::HiRes;
-        let mut events = player.subscribe();
-        assert!(player
+        let snapshot = player
             .play_tracks(PlayTracksRequest {
                 tracks: vec![track],
                 start_at_id: None,
                 shuffle: None,
             })
             .await
-            .is_err());
-        let expected = vec![AudioQuality::HiRes, AudioQuality::HiRes];
-        let failed = player.snapshot().await;
+            .expect("explicit Hi-Res recovers with Lossless");
+
+        assert_eq!(snapshot.playback_state, PlaybackState::Playing);
+        let selection = snapshot.source_selection.expect("actual selection");
+        assert_eq!(selection.requested_quality, AudioQualityPreference::HiRes);
+        assert_eq!(selection.resolved_quality, AudioQuality::Lossless);
         assert_eq!(
-            failed.source_selection.unwrap().resolved_quality,
-            AudioQuality::HiRes
+            selection.fallback_reason,
+            Some(PlaybackFallbackReason::SourceUnavailable)
         );
-        assert!(std::iter::from_fn(|| events.try_recv().ok())
-            .any(|event| event.event_type == "player.playback"
-                && event.data["playbackState"] == "buffering"
-                && event.data["sourceSelection"]["resolvedQuality"] == "hi-res"));
+        let expected = vec![
+            AudioQuality::HiRes,
+            AudioQuality::HiRes,
+            AudioQuality::Lossless,
+        ];
         assert_eq!(*resolver_calls.lock().unwrap(), expected);
         assert_eq!(*preparer_calls.lock().unwrap(), expected);
     }
@@ -5842,7 +5847,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn explicit_quality_network_failure_does_not_downgrade() {
+    async fn explicit_quality_network_failure_falls_back_to_high() {
         let (player, resolver_calls, preparer_calls) = unavailable_quality_runtime(
             AudioQualityPreference::HiRes,
             Some(AudioQuality::High),
@@ -5851,16 +5856,30 @@ mod tests {
         );
         let mut track = song("explicit-quality-network-error", 10_000);
         track.quality = AudioQuality::HiRes;
-        assert!(player
+        let snapshot = player
             .play_tracks(PlayTracksRequest {
                 tracks: vec![track],
                 start_at_id: None,
                 shuffle: None,
             })
             .await
-            .is_err());
-        assert_eq!(*resolver_calls.lock().unwrap(), vec![AudioQuality::HiRes]);
-        assert_eq!(*preparer_calls.lock().unwrap(), vec![AudioQuality::HiRes]);
+            .expect("explicit Hi-Res recovers from a quality-specific network failure");
+
+        assert_eq!(snapshot.playback_state, PlaybackState::Playing);
+        let selection = snapshot.source_selection.expect("actual selection");
+        assert_eq!(selection.requested_quality, AudioQualityPreference::HiRes);
+        assert_eq!(selection.resolved_quality, AudioQuality::High);
+        assert_eq!(
+            selection.fallback_reason,
+            Some(PlaybackFallbackReason::SourceUnavailable)
+        );
+        let expected = vec![
+            AudioQuality::HiRes,
+            AudioQuality::Lossless,
+            AudioQuality::High,
+        ];
+        assert_eq!(*resolver_calls.lock().unwrap(), expected);
+        assert_eq!(*preparer_calls.lock().unwrap(), expected);
     }
 
     #[tokio::test]
