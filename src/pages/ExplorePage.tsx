@@ -313,6 +313,7 @@ function DiscoverTabContent({
                 title={podcast.title}
                 subtitle={podcast.subtitle}
                 cover={podcast.cover}
+                onOpen={() => onNavigate({ page: 'album', id: podcast.id })}
               />
             ))}
           </div>

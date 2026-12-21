@@ -12,6 +12,10 @@ use yaqmc_provider_api::ArtistCatalogKind;
 const TOP_ENTITY_LIMIT: i64 = 20;
 const ALBUM_TRACK_PAGE_SIZE: i64 = 100;
 const MAX_ALBUM_TRACK_PAGES: u32 = 100;
+// Podcasts and audiobooks are returned as `人声音频` albums with thousands of
+// episodes. Their detail page only needs a bounded first page instead of an
+// eager full album crawl.
+const AUDIO_ALBUM_TRACK_LIMIT: usize = ALBUM_TRACK_PAGE_SIZE as usize;
 const SONGLIST_TRACK_PAGE_SIZE: i64 = 100;
 const MAX_SONGLIST_TRACK_PAGES: u32 = 100;
 
@@ -232,6 +236,7 @@ pub(crate) async fn album(client: &Client, mid: &str) -> Result<AlbumCatalog, QQ
         return Err(QQMusicError::NotFound);
     }
 
+    let audio_album = detail.album_type.trim() == "人声音频";
     let mut tracks = Vec::new();
     let mut page = 1_u32;
     loop {
@@ -244,10 +249,15 @@ pub(crate) async fn album(client: &Client, mid: &str) -> Result<AlbumCatalog, QQ
             .await
             .map_err(map_qmapi_error)?;
         let total = response.total_num.max(0) as usize;
+        let target_tracks = if audio_album {
+            total.min(AUDIO_ALBUM_TRACK_LIMIT)
+        } else {
+            total
+        };
         let page_len = response.song_list.len();
         tracks.extend(response.song_list);
 
-        if total == 0 || tracks.len() >= total {
+        if target_tracks == 0 || tracks.len() >= target_tracks {
             break;
         }
         if page_len == 0 {
@@ -576,5 +586,96 @@ mod tests {
         );
         assert_eq!(requests[13]["req_0"]["param"]["song_begin"], 0);
         assert_eq!(requests[14]["req_0"]["param"]["song_begin"], 100);
+    }
+
+    struct PodcastAlbumTransport {
+        requests: Mutex<Vec<serde_json::Value>>,
+    }
+
+    #[async_trait]
+    impl ApiTransport for PodcastAlbumTransport {
+        async fn execute(
+            &self,
+            request: TransportRequest,
+        ) -> qqmusic_api::Result<TransportResponse> {
+            let qqmusic_api::HttpBody::Json(payload) = request.body else {
+                panic!("podcast album request must use JSON body");
+            };
+            let req = &payload["req_0"];
+            let data = match (
+                req["module"].as_str().unwrap_or_default(),
+                req["method"].as_str().unwrap_or_default(),
+            ) {
+                ("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail") => serde_json::json!({
+                    "basicInfo": {
+                        "albumID": 28_857_504,
+                        "albumMid": "000098i824SH2s",
+                        "albumName": "Long audio podcast",
+                        "albumType": "人声音频",
+                        "publishDate": "2022-07-05"
+                    },
+                    "singer": {
+                        "singerList": [{"singerMid": "ANCHOR_MID", "singerName": "Anchor"}]
+                    }
+                }),
+                ("music.musichallAlbum.AlbumSongList", "GetAlbumSongList") => {
+                    assert_eq!(req["param"]["begin"], 0);
+                    serde_json::json!({
+                        "albumMid": "000098i824SH2s",
+                        "totalNum": 23_194,
+                        "songList": (0..100).map(|index| serde_json::json!({
+                            "songInfo": {
+                                "id": index + 1,
+                                "mid": format!("EPISODE_{index}"),
+                                "name": format!("Episode {index}"),
+                                "interval": 60,
+                                "singer": [{"mid": "ANCHOR_MID", "name": "Anchor"}],
+                                "album": {"mid": "000098i824SH2s", "name": "Long audio podcast"},
+                                "file": {"media_mid": format!("MEDIA_{index}")}
+                            }
+                        })).collect::<Vec<_>>()
+                    })
+                }
+                (module, method) => panic!("unexpected podcast album request {module}/{method}"),
+            };
+            self.requests
+                .lock()
+                .expect("podcast request lock")
+                .push(payload);
+            Ok(TransportResponse {
+                status: 200,
+                final_url: request.url,
+                headers: Vec::new(),
+                body: serde_json::to_vec(&serde_json::json!({
+                    "code": 0,
+                    "req_0": {"code": 0, "data": data}
+                }))
+                .expect("podcast album fixture encodes"),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn audio_albums_load_a_bounded_first_page_instead_of_failing_on_large_totals() {
+        let transport = Arc::new(PodcastAlbumTransport {
+            requests: Mutex::new(Vec::new()),
+        });
+        let client = Client::new_with_transport(None, Some(Platform::Web), transport.clone());
+
+        let album = super::album(&client, "28857504")
+            .await
+            .expect("podcast album detail");
+
+        assert_eq!(album.detail.base.mid, "000098i824SH2s");
+        assert_eq!(album.tracks.len(), super::AUDIO_ALBUM_TRACK_LIMIT);
+        let requests = transport.requests.lock().expect("podcast request lock");
+        assert_eq!(
+            requests.len(),
+            2,
+            "long audio must stop after the first page"
+        );
+        assert_eq!(requests[0]["req_0"]["param"]["albumId"], 28_857_504);
+        assert_eq!(requests[1]["req_0"]["param"]["albumId"], 28_857_504);
+        assert_eq!(requests[1]["req_0"]["param"]["begin"], 0);
     }
 }

@@ -131,6 +131,16 @@ describe('ExplorePage', () => {
     expect(onNavigate).toHaveBeenCalledWith({ page: 'mv', id: mv.id });
   });
 
+  it('opens podcast cards through their album-backed detail page', async () => {
+    const { onNavigate } = renderExplore(providerWithId('fake.podcasts'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Podcasts' }));
+
+    const podcast = discoverFeed.podcasts[0]!;
+    fireEvent.click(screen.getByRole('button', { name: `Open ${podcast.title}` }));
+
+    expect(onNavigate).toHaveBeenCalledWith({ page: 'album', id: podcast.id });
+  });
+
   it('uses roving focus and immediate keyboard activation', async () => {
     renderExplore(providerWithId('fake.keyboard'));
     const featured = await screen.findByRole('tab', { name: 'Featured' });

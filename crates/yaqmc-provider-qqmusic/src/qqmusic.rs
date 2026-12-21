@@ -1245,7 +1245,7 @@ impl QQMusicService {
 
     pub async fn album(&self, id: String) -> Result<Album, QQMusicError> {
         let mid = catalog_entity_mid(&id, "qqmusic:album:")?;
-        let key = format!("qqmusic:album:{mid}");
+        let key = album_cache_key(mid);
         if let Some(album) = self
             .storage
             .get_json::<Album>(&key, false)
@@ -4099,6 +4099,7 @@ fn normalize_qm_album(
     mid: &str,
     catalog: crate::qmapi::catalog::AlbumCatalog,
 ) -> Result<Album, QQMusicError> {
+    let album_mid = valid_mid(&catalog.detail.base.mid).unwrap_or_else(|| mid.to_owned());
     let title = clean_text(if catalog.detail.base.name.trim().is_empty() {
         &catalog.detail.base.title
     } else {
@@ -4122,13 +4123,13 @@ fn normalize_qm_album(
         .filter_map(|(index, song)| normalize_qm_song(song, index as u32 + 1))
         .collect::<Vec<_>>();
     Ok(Album {
-        id: album_id(mid),
+        id: album_id(&album_mid),
         title: title.clone(),
         artist: ArtistSummary {
             id: entity_id("qqmusic:artist:", &artist_mid),
             name: clean_text(&singer.name),
         },
-        artwork: artwork_for_album(mid, &title),
+        artwork: artwork_for_album(&album_mid, &title),
         release_year: parse_year(&catalog.detail.time_public),
         genre: non_empty(clean_text(&catalog.detail.genre)).unwrap_or_else(|| "Music".to_owned()),
         description: clean_text(&catalog.detail.desc),
@@ -4960,6 +4961,11 @@ fn artist_catalog_cache_key(mid: &str, kind: ArtistCatalogKind, page: u32, limit
 
 fn artist_cache_key(mid: &str) -> String {
     format!("qqmusic:artist:v2:{mid}")
+}
+
+fn album_cache_key(mid: &str) -> String {
+    // v2 invalidates numeric-ID entries whose artwork was built from the album ID instead of its MID.
+    format!("qqmusic:album:v2:{mid}")
 }
 
 fn artist_catalog_result_matches(
@@ -6382,6 +6388,36 @@ mod tests {
     }
 
     #[test]
+    fn numeric_album_ids_use_detail_mid_for_identity_and_artwork() {
+        let mut detail = qqmusic_api::models::album::AlbumDetail::default();
+        detail.base.id = 67_421_058;
+        detail.base.mid = "003ryYZm47hg1r".to_owned();
+        detail.base.name = "LIVE Album".to_owned();
+        let singer = qqmusic_api::models::base::Singer {
+            mid: "ARTIST_MID".to_owned(),
+            name: "Fixture Artist".to_owned(),
+            ..Default::default()
+        };
+
+        let album = normalize_qm_album(
+            "67421058",
+            crate::qmapi::catalog::AlbumCatalog {
+                detail,
+                singers: vec![singer],
+                tracks: Vec::new(),
+            },
+        )
+        .expect("album normalizes");
+
+        assert_eq!(album.id, "qqmusic:album:003ryYZm47hg1r");
+        assert!(album
+            .artwork
+            .src
+            .contains("T002R300x300M000003ryYZm47hg1r.jpg"));
+        assert!(!album.artwork.src.contains("67421058"));
+    }
+
+    #[test]
     fn artist_normalization_uses_the_homepage_avatar_when_singer_pic_is_empty() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../tests/fixtures/qqmusic/catalog/artist-info.json"
@@ -6451,6 +6487,12 @@ mod tests {
         );
         assert_ne!(song, artist);
         assert_ne!(song, playlist);
+    }
+
+    #[test]
+    fn album_cache_key_invalidates_numeric_id_artwork_entries() {
+        assert_eq!(album_cache_key("67421058"), "qqmusic:album:v2:67421058");
+        assert_ne!(album_cache_key("67421058"), "qqmusic:album:67421058");
     }
 
     #[test]
