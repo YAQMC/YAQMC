@@ -2906,7 +2906,7 @@ dependencies = [
 [[package]]
 name = "qqmusic-api"
 version = "0.1.0"
-source = "git+https://github.com/YAQMC/qm-api-rs.git?rev=840d584f085b65e67a4d919eeb8dc26add149254#840d584f085b65e67a4d919eeb8dc26add149254"
+source = "git+https://github.com/YAQMC/qm-api-rs.git?rev=2ebb8d6324e72a3130890831fa0d6b6c750a89fe#2ebb8d6324e72a3130890831fa0d6b6c750a89fe"
 dependencies = [
  "aes",
  "async-trait",
@@ -2922,6 +2922,7 @@ dependencies = [
  "rand 0.8.7",
  "reqwest 0.12.28",
  "rsa",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
@@ -2931,6 +2932,7 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
+ "webpki-roots 0.26.11",
  "zeroize",
 ]
 

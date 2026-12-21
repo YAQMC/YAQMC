@@ -481,12 +481,15 @@ impl QQMusicAuthProtocol for TransportQQMusicAuthProtocol {
         if cancellation.is_cancelled() {
             return Err(QQMusicError::Cancelled);
         }
-        let client = crate::qmapi::qmapi_client_with(None, Some(Platform::Android))
+        // The desktop QR is scanned with the QQ Music app, but it must be
+        // created and exchanged under the official Windows client profile so
+        // the server issues a PC login session instead of a mobile one.
+        let client = crate::qmapi::qmapi_client_with(None, Some(Platform::Desktop))
             .map_err(crate::qmapi::cgi::map_qmapi_error)?;
         let qr = tokio::select! {
             biased;
             _ = cancellation.cancelled() => return Err(QQMusicError::Cancelled),
-            result = client.login.get_qrcode(QRLoginType::Mobile) => {
+            result = client.login.get_qrcode(QRLoginType::Pc) => {
                 result.map_err(crate::qmapi::cgi::map_qmapi_error)?
             }
         };
