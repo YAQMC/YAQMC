@@ -4,7 +4,7 @@ import { initialPlayerState, usePlayerStore } from '../application/player-store'
 import { ProviderContext } from '../application/provider-context';
 import type { DiscoverFeed } from '../domain/music';
 import { FakeMusicProvider } from '../providers/fake/fake-music-provider';
-import { discoverFeed } from '../providers/fake/fixtures';
+import { albums, discoverFeed, playlists } from '../providers/fake/fixtures';
 import type { MusicProvider } from '../providers/music-provider';
 import { ExplorePage } from './ExplorePage';
 
@@ -66,6 +66,28 @@ describe('ExplorePage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: `Open ${chart.title}` })[0]!);
 
     expect(onNavigate).toHaveBeenCalledWith({ page: 'playlist', id: chart.id });
+  });
+
+  it('opens featured cards through their structured targets', async () => {
+    const { onNavigate } = renderExplore(providerWithId('fake.featured-targets'));
+    const openWindow = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open 春日特辑' }));
+    expect(onNavigate).toHaveBeenLastCalledWith({ page: 'album', id: albums[0]!.id });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open 深夜书房' }));
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      page: 'playlist',
+      id: playlists[0]!.id,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open 新声集结' }));
+    expect(openWindow).toHaveBeenCalledWith(
+      'https://y.qq.com/forest/focus/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openWindow.mockRestore();
   });
 
   it('opens the area page from the categories tab', async () => {

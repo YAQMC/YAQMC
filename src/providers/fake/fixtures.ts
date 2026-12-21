@@ -345,9 +345,27 @@ export const discoverFeed: DiscoverFeed = {
     },
   ],
   featured: [
-    { id: 'focus-1', title: '春日特辑', subtitle: '编辑推荐', cover: albums[0]!.artwork.src },
-    { id: 'focus-2', title: '深夜书房', subtitle: '安静时光', cover: albums[1]!.artwork.src },
-    { id: 'focus-3', title: '新声集结', subtitle: '新人精选', cover: albums[2]!.artwork.src },
+    {
+      id: 'focus-1',
+      title: '春日特辑',
+      subtitle: '编辑推荐',
+      cover: albums[0]!.artwork.src,
+      target: { kind: 'album', id: albums[0]!.id },
+    },
+    {
+      id: 'focus-2',
+      title: '深夜书房',
+      subtitle: '安静时光',
+      cover: albums[1]!.artwork.src,
+      target: { kind: 'playlist', id: playlists[0]!.id },
+    },
+    {
+      id: 'focus-3',
+      title: '新声集结',
+      subtitle: '新人精选',
+      cover: albums[2]!.artwork.src,
+      target: { kind: 'url', url: 'https://y.qq.com/forest/focus/' },
+    },
   ],
 };
 

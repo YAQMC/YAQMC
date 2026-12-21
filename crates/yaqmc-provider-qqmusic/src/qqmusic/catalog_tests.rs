@@ -261,7 +261,13 @@ impl qqmusic_api::ApiTransport for DiscoveryTransport {
             {"id":"7654322","title":"Songlist","type":700}
         ]}]});
         let data = match method {
-            "getCategoryAreaInCategoryPlaylist" | "GetFocus" => json!({"shelf":shelf}),
+            "getCategoryAreaInCategoryPlaylist" => json!({"shelf":shelf}),
+            "GetFocus" => json!({"shelf":{"id":1,"v_niche":[{"v_card":[
+                {"id":"67421058","title":"Album focus","type":0,
+                 "scheme":"qqmusic://qq.com/ui/album?p=%7B%22id%22%3A%2267421058%22%7D"},
+                {"id":"https://y.qq.com/forest/focus/","title":"Web focus","type":0,"jumptype":3001,
+                 "scheme":"qqmusic://qq.com/ui/openUrl?p=%7B%22url%22%3A%22https%3A%2F%2Fy.qq.com%2Fforest%2Ffocus%2F%22%7D"}
+            ]}]}}),
             "getRadioList" => json!({"radioList":[card]}),
             "GetNewMv" => json!({"list":[{"mvid":42,"vid":"VIDEO42","title":"Video","duration":180,
                 "singers":[{"name":"Artist"}],"cover":"https://example.invalid/untrusted.jpg"}]}),
@@ -334,7 +340,20 @@ async fn discovery_typed_mapping_preserves_sections_and_host_artwork_policy() {
     assert_eq!(mvs[0].duration_ms, 180_000);
     assert_eq!(mvs[0].artist, "Artist");
     assert!(mvs[0].cover.is_empty());
-    assert_eq!(client.featured_cards().await.unwrap().len(), 4);
+    let featured = client.featured_cards().await.unwrap();
+    assert_eq!(featured.len(), 2);
+    assert_eq!(
+        featured[0].target,
+        Some(yaqmc_provider_api::FeaturedCardTarget::Album {
+            id: "67421058".into()
+        })
+    );
+    assert_eq!(
+        featured[1].target,
+        Some(yaqmc_provider_api::FeaturedCardTarget::Url {
+            url: "https://y.qq.com/forest/focus/".into()
+        })
+    );
     let area = client.area_home("abc%2Fdef").await.unwrap();
     assert_eq!(area.title, "Area");
     assert_eq!(area.playlists.len(), 1);

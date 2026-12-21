@@ -48,6 +48,7 @@ export type {
   EntityId,
   FavoriteMutationRequest,
   FeaturedCard,
+  FeaturedCardTarget,
   FeaturedRelease,
   HomeFeed,
   LibrarySnapshot,

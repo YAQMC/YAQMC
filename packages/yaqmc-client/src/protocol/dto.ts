@@ -314,11 +314,20 @@ export interface MusicVideo extends MvPreview {
   streamUrl: string;
 }
 
+export type FeaturedCardTarget =
+  | { kind: 'album'; id: string }
+  | { kind: 'playlist'; id: string }
+  | { kind: 'artist'; id: string }
+  | { kind: 'song'; id: string }
+  | { kind: 'mv'; id: string }
+  | { kind: 'url'; url: string };
+
 export interface FeaturedCard {
   id: string;
   title: string;
   subtitle: string;
   cover: string;
+  target?: FeaturedCardTarget | null;
 }
 
 export interface AreaFeed {

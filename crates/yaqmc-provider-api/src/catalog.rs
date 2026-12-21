@@ -191,6 +191,29 @@ mod catalog_shape_tests {
     }
 
     #[test]
+    fn featured_card_target_serializes_as_a_tagged_wire_value() {
+        let card = FeaturedCard {
+            id: "67421058".to_owned(),
+            title: "Focus album".to_owned(),
+            subtitle: String::new(),
+            cover: "https://y.qq.com/focus.jpg".to_owned(),
+            target: Some(FeaturedCardTarget::Album {
+                id: "67421058".to_owned(),
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(card).expect("featured card serializes"),
+            json!({
+                "id": "67421058",
+                "title": "Focus album",
+                "subtitle": "",
+                "cover": "https://y.qq.com/focus.jpg",
+                "target": {"kind": "album", "id": "67421058"}
+            })
+        );
+    }
+
+    #[test]
     fn typed_search_result_serializes_all_item_tags() {
         let artist = SearchResult::Artist {
             query: "artist".to_owned(),
@@ -425,6 +448,17 @@ pub struct NewMv {
     pub artist: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum FeaturedCardTarget {
+    Album { id: String },
+    Playlist { id: String },
+    Artist { id: String },
+    Song { id: String },
+    Mv { id: String },
+    Url { url: String },
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturedCard {
@@ -432,6 +466,8 @@ pub struct FeaturedCard {
     pub title: String,
     pub subtitle: String,
     pub cover: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<FeaturedCardTarget>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -2,10 +2,22 @@
 
 use super::*;
 use crate::qmapi::cgi::map_qmapi_error;
-use qqmusic_api::models::discovery::{FeedCard, FeedCardKind};
+use qqmusic_api::models::discovery::{FeedCard, FeedCardKind, FeedCardTarget as QmFeedCardTarget};
+use yaqmc_provider_api::FeaturedCardTarget;
 
 fn cover(value: &str) -> String {
     artwork::normalize_provider_artwork_url(value).unwrap_or_default()
+}
+
+fn featured_card_target(target: Option<QmFeedCardTarget>) -> Option<FeaturedCardTarget> {
+    target.map(|target| match target {
+        QmFeedCardTarget::Album { id } => FeaturedCardTarget::Album { id },
+        QmFeedCardTarget::Playlist { id } => FeaturedCardTarget::Playlist { id },
+        QmFeedCardTarget::Artist { id } => FeaturedCardTarget::Artist { id },
+        QmFeedCardTarget::Song { id } => FeaturedCardTarget::Song { id },
+        QmFeedCardTarget::Mv { id } => FeaturedCardTarget::Mv { id },
+        QmFeedCardTarget::Url { url } => FeaturedCardTarget::Url { url },
+    })
 }
 
 pub(super) fn playlist_card(card: FeedCard) -> Option<Playlist> {
@@ -203,6 +215,7 @@ impl QQMusicClient {
                     title,
                     subtitle: clean_text(&card.subtitle),
                     cover: cover(&card.cover_url),
+                    target: featured_card_target(card.target),
                 })
             })
             .collect())

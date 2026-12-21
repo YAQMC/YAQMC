@@ -6,10 +6,10 @@ use std::sync::Arc;
 use yaqmc_provider_api::{
     Album, AlbumPreview, AreaFeed, Artist, ArtistCatalogKind, ArtistCatalogPage, ArtistPreview,
     AudioQualityPreference, CacheStats, CatalogProvider, CatalogProviderCapabilities,
-    CatalogSearchKind, DiscoverFeed, FeaturedCard, FeaturedRelease, HomeFeed, LibrarySnapshot,
-    LyricsProvider, MediaCollection, MvPreview, PlaybackSourceError, PlaybackSourceProvider,
-    PlaybackSourceResolver, PlaybackSourceSelection, Playlist, PlaylistPreview,
-    ProviderCapabilities, ProviderCommandError, ProviderResult, ProviderStatus,
+    CatalogSearchKind, DiscoverFeed, FeaturedCard, FeaturedCardTarget, FeaturedRelease, HomeFeed,
+    LibrarySnapshot, LyricsProvider, MediaCollection, MvPreview, PlaybackSourceError,
+    PlaybackSourceProvider, PlaybackSourceResolver, PlaybackSourceSelection, Playlist,
+    PlaylistPreview, ProviderCapabilities, ProviderCommandError, ProviderResult, ProviderStatus,
     ProviderTrackReference, ResolvedPlaybackSource, SearchResult, Song,
 };
 use yaqmc_provider_api::{CommentsProvider, SongCommentsPage, SongCommentsRequest};
@@ -406,6 +406,18 @@ impl FederatedProvider {
             .into_iter()
             .map(|mut item: FeaturedCard| {
                 item.id = encode_id(member, &item.id);
+                if let Some(target) = item.target.as_mut() {
+                    match target {
+                        FeaturedCardTarget::Album { id }
+                        | FeaturedCardTarget::Playlist { id }
+                        | FeaturedCardTarget::Artist { id }
+                        | FeaturedCardTarget::Song { id }
+                        | FeaturedCardTarget::Mv { id } => {
+                            *id = encode_id(member, id);
+                        }
+                        FeaturedCardTarget::Url { .. } => {}
+                    }
+                }
                 item
             })
             .collect();
@@ -1127,10 +1139,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use yaqmc_provider_api::{
         Album, Artist, ArtistCatalogPage, ArtistSummary, Artwork, AudioQualityPreference,
-        CatalogProvider, DiscoverFeed, LibrarySnapshot, LyricDocument, LyricMetadata,
-        LyricSyncMode, LyricsProvider, MvPreview, PlaybackSourceError, PlaybackSourceProvider,
-        PlaybackSourceResolver, PlaybackSourceSelection, Playlist, PlaylistOwner, ProviderResult,
-        ProviderStatus, ResolvedPlaybackSource, Song,
+        CatalogProvider, DiscoverFeed, FeaturedCardTarget, LibrarySnapshot, LyricDocument,
+        LyricMetadata, LyricSyncMode, LyricsProvider, MvPreview, PlaybackSourceError,
+        PlaybackSourceProvider, PlaybackSourceResolver, PlaybackSourceSelection, Playlist,
+        PlaylistOwner, ProviderResult, ProviderStatus, ResolvedPlaybackSource, Song,
     };
 
     #[test]
@@ -1156,6 +1168,13 @@ mod tests {
         );
         let feed: DiscoverFeed = serde_json::from_value(serde_json::json!({
             "charts": [],
+            "featured": [{
+                "id": "focus-1",
+                "title": "Focus",
+                "subtitle": "",
+                "cover": "",
+                "target": {"kind": "album", "id": "qqmusic:album:42"}
+            }],
             "newMvs": [{
                 "id": "qqmusic:mv:42",
                 "title": "Fixture MV",
@@ -1171,6 +1190,13 @@ mod tests {
         assert_eq!(route.provider_id, "org.example.qqmusic");
         assert_eq!(route.profile_id, "work");
         assert_eq!(route.track_id, "qqmusic:mv:42");
+        let Some(FeaturedCardTarget::Album { id }) = mapped.featured[0].target.as_ref() else {
+            panic!("featured album target must survive federation")
+        };
+        let route = decode_id(id).expect("featured target route");
+        assert_eq!(route.provider_id, "org.example.qqmusic");
+        assert_eq!(route.profile_id, "work");
+        assert_eq!(route.track_id, "qqmusic:album:42");
     }
 
     #[test]

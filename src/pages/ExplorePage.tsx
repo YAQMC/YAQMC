@@ -1,6 +1,7 @@
 import { Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { openExternalUrl } from '../application/external-links';
 import type { AppRoute } from '../application/navigation';
 import { usePlayerStore } from '../application/player-store';
 import { useMusicProvider } from '../application/provider-context';
@@ -10,7 +11,7 @@ import { MediaCard } from '../components/MediaCard';
 import { PageHeading } from '../components/ui/PageHeading';
 import { SectionHeading } from '../components/ui/SectionHeading';
 import { Tabs } from '../components/ui/Tabs';
-import type { DiscoverFeed } from '../domain/music';
+import type { DiscoverFeed, FeaturedCard, FeaturedCardTarget } from '../domain/music';
 
 type DiscoverTab =
   'featured' | 'charts' | 'newSongs' | 'newAlbums' | 'categories' | 'newMvs' | 'podcasts';
@@ -45,6 +46,31 @@ function discoverTabs(feed: DiscoverFeed): DiscoverTab[] {
         return feed.podcasts.length > 0;
     }
   });
+}
+
+function internalFeaturedRoute(target: Exclude<FeaturedCardTarget, { kind: 'url' }>): AppRoute {
+  switch (target.kind) {
+    case 'album':
+      return { page: 'album', id: target.id };
+    case 'playlist':
+      return { page: 'playlist', id: target.id };
+    case 'artist':
+      return { page: 'artist', id: target.id };
+    case 'song':
+      return { page: 'song', id: target.id };
+    case 'mv':
+      return { page: 'mv', id: target.id };
+  }
+}
+
+function openFeaturedCard(card: FeaturedCard, onNavigate: (route: AppRoute) => void): void {
+  const target = card.target;
+  if (!target) return;
+  if (target.kind === 'url') {
+    void openExternalUrl(target.url).catch(() => undefined);
+    return;
+  }
+  onNavigate(internalFeaturedRoute(target));
 }
 
 interface ExplorePageProps {
@@ -151,6 +177,7 @@ function DiscoverTabContent({
                     title={card.title}
                     subtitle={card.subtitle}
                     cover={card.cover}
+                    onOpen={card.target ? () => openFeaturedCard(card, onNavigate) : undefined}
                   />
                 ))}
               </div>
