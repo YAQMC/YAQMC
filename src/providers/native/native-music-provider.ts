@@ -24,6 +24,8 @@ import type {
   LyricDocument,
   MusicVideo,
   Page,
+  PhoneLoginCodeResult,
+  PhoneSecurityVerificationResult,
   Playlist,
   PlaylistMutationResult,
   PlaylistTrackMutationRequest,
@@ -178,7 +180,35 @@ class NativeAccountMusicProvider extends NativeMusicProvider implements AccountM
   }
 
   startQrLogin(signal?: AbortSignal): Promise<AccountSnapshot> {
-    return this.request('provider_auth_start', {}, signal);
+    return this.request('provider_auth_start', { mobile: true }, signal);
+  }
+
+  sendPhoneLoginCode(
+    phone: string,
+    countryCode: number,
+    signal?: AbortSignal,
+  ): Promise<PhoneLoginCodeResult> {
+    return this.request('provider_auth_phone_send', { phone, countryCode }, signal);
+  }
+
+  verifyPhoneLogin(
+    attemptId: string,
+    authCode: string,
+    signal?: AbortSignal,
+  ): Promise<AccountSnapshot> {
+    return this.request('provider_auth_phone_verify', { attemptId, authCode }, signal);
+  }
+
+  verifyPhoneLoginSecurity(
+    securityUrl: string,
+    signal?: AbortSignal,
+  ): Promise<PhoneSecurityVerificationResult> {
+    return nativeProviderRequest(
+      'qqmusic_auth_phone_security',
+      { securityUrl },
+      signal,
+      this.displayName,
+    );
   }
 
   heartbeatQrLogin(

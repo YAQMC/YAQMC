@@ -83,4 +83,40 @@ describe('QQMusicProvider', () => {
       id: 'song-1',
     });
   });
+
+  it('advertises QQ Music QR login separately and forwards phone verification calls', async () => {
+    await expect(provider.getLoginMethods()).resolves.toEqual([
+      { id: 'qq', label: 'QQ', flow: 'oauth' },
+      { id: 'qqmusic', label: 'QQ Music', flow: 'qr' },
+      { id: 'wechat', label: 'WeChat', flow: 'oauth' },
+    ]);
+
+    await provider.startQrLogin();
+    expect(invoke).toHaveBeenLastCalledWith('provider_auth_start', {
+      providerId: 'qqmusic',
+      profileId: 'default',
+      mobile: true,
+    });
+
+    await provider.sendPhoneLoginCode('13800138000', 86);
+    expect(invoke).toHaveBeenLastCalledWith('provider_auth_phone_send', {
+      providerId: 'qqmusic',
+      profileId: 'default',
+      phone: '13800138000',
+      countryCode: 86,
+    });
+
+    await provider.verifyPhoneLogin('attempt-phone', '123456');
+    expect(invoke).toHaveBeenLastCalledWith('provider_auth_phone_verify', {
+      providerId: 'qqmusic',
+      profileId: 'default',
+      attemptId: 'attempt-phone',
+      authCode: '123456',
+    });
+
+    await provider.verifyPhoneLoginSecurity('https://captcha.example.test/verify');
+    expect(invoke).toHaveBeenLastCalledWith('qqmusic_auth_phone_security', {
+      securityUrl: 'https://captcha.example.test/verify',
+    });
+  });
 });

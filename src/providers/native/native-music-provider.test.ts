@@ -216,6 +216,60 @@ describe('NativeMusicProvider', () => {
     ]);
   });
 
+  it('routes QQ Music phone login through scoped Core commands and the host security window', async () => {
+    const provider = createNativeMusicProvider(
+      { ...descriptor({ account: true }), providerId: 'qqmusic', displayName: 'QQ Music' },
+      'work',
+    );
+    if (!isAccountMusicProvider(provider)) throw new Error('account capability projection failed');
+
+    expect(provider.sendPhoneLoginCode).toBeTypeOf('function');
+    expect(provider.verifyPhoneLogin).toBeTypeOf('function');
+    expect(provider.verifyPhoneLoginSecurity).toBeTypeOf('function');
+
+    await provider.sendPhoneLoginCode!('13800138000', 86);
+    await provider.verifyPhoneLogin!('attempt-1', '123456');
+    await provider.verifyPhoneLoginSecurity!('https://captcha.example.test/verify');
+
+    expect(invoke.mock.calls).toEqual([
+      [
+        'provider_auth_phone_send',
+        {
+          providerId: 'qqmusic',
+          profileId: 'work',
+          phone: '13800138000',
+          countryCode: 86,
+        },
+      ],
+      [
+        'provider_auth_phone_verify',
+        {
+          providerId: 'qqmusic',
+          profileId: 'work',
+          attemptId: 'attempt-1',
+          authCode: '123456',
+        },
+      ],
+      ['qqmusic_auth_phone_security', { securityUrl: 'https://captcha.example.test/verify' }],
+    ]);
+  });
+
+  it('starts the QQ Music app QR flow for the QR login method', async () => {
+    const provider = createNativeMusicProvider(
+      { ...descriptor({ account: true }), providerId: 'qqmusic', displayName: 'QQ Music' },
+      'work',
+    );
+    if (!isAccountMusicProvider(provider)) throw new Error('account capability projection failed');
+
+    await provider.startQrLogin!();
+
+    expect(invoke).toHaveBeenCalledWith('provider_auth_start', {
+      providerId: 'qqmusic',
+      profileId: 'work',
+      mobile: true,
+    });
+  });
+
   it('never exposes unknown native error details and honors pre-aborted calls', async () => {
     const provider = createNativeMusicProvider(descriptor());
     invoke.mockRejectedValueOnce(new Error('https://secret.example/?token=raw-secret'));

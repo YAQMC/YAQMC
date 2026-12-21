@@ -23,6 +23,8 @@ import type {
   LyricDocument,
   MusicVideo,
   Page,
+  PhoneLoginCodeResult,
+  PhoneSecurityVerificationResult,
   Playlist,
   PlaylistMutationResult,
   PlaylistTrackMutationRequest,
@@ -104,6 +106,20 @@ export interface AccountMusicProvider {
   getLoginMethods?(signal?: AbortSignal): Promise<AccountLoginMethodDescriptor[]>;
   startWebLogin(method: AccountLoginMethod, signal?: AbortSignal): Promise<AccountSnapshot>;
   startQrLogin(signal?: AbortSignal): Promise<AccountSnapshot>;
+  sendPhoneLoginCode?(
+    phone: string,
+    countryCode: number,
+    signal?: AbortSignal,
+  ): Promise<PhoneLoginCodeResult>;
+  verifyPhoneLogin?(
+    attemptId: string,
+    authCode: string,
+    signal?: AbortSignal,
+  ): Promise<AccountSnapshot>;
+  verifyPhoneLoginSecurity?(
+    securityUrl: string,
+    signal?: AbortSignal,
+  ): Promise<PhoneSecurityVerificationResult>;
   heartbeatQrLogin(
     attemptId: string,
     ownerLeaseId: string,

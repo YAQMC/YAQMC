@@ -25,6 +25,8 @@ import {
   type LyricDocument,
   type MusicVideo,
   type Page,
+  type PhoneLoginCodeResult,
+  type PhoneSecurityVerificationResult,
   type Playlist,
   type PlaylistMutationResult,
   type PlaylistTrackMutationRequest,
@@ -169,6 +171,7 @@ export class QQMusicProvider implements MusicProvider, AccountMusicProvider {
   getLoginMethods(): Promise<AccountLoginMethodDescriptor[]> {
     return Promise.resolve([
       { id: 'qq', label: 'QQ', flow: 'oauth' },
+      { id: 'qqmusic', label: 'QQ Music', flow: 'qr' },
       { id: 'wechat', label: 'WeChat', flow: 'oauth' },
     ]);
   }
@@ -178,7 +181,45 @@ export class QQMusicProvider implements MusicProvider, AccountMusicProvider {
   }
 
   startQrLogin(signal?: AbortSignal): Promise<AccountSnapshot> {
-    return nativeRequest('qqmusic_auth_start', undefined, signal);
+    return nativeRequest(
+      'provider_auth_start',
+      { providerId: this.id, profileId: this.profileId, mobile: true },
+      signal,
+      this.displayName,
+    );
+  }
+
+  sendPhoneLoginCode(
+    phone: string,
+    countryCode: number,
+    signal?: AbortSignal,
+  ): Promise<PhoneLoginCodeResult> {
+    return nativeRequest(
+      'provider_auth_phone_send',
+      { providerId: this.id, profileId: this.profileId, phone, countryCode },
+      signal,
+      this.displayName,
+    );
+  }
+
+  verifyPhoneLogin(
+    attemptId: string,
+    authCode: string,
+    signal?: AbortSignal,
+  ): Promise<AccountSnapshot> {
+    return nativeRequest(
+      'provider_auth_phone_verify',
+      { providerId: this.id, profileId: this.profileId, attemptId, authCode },
+      signal,
+      this.displayName,
+    );
+  }
+
+  verifyPhoneLoginSecurity(
+    securityUrl: string,
+    signal?: AbortSignal,
+  ): Promise<PhoneSecurityVerificationResult> {
+    return nativeRequest('qqmusic_auth_phone_security', { securityUrl }, signal, this.displayName);
   }
 
   heartbeatQrLogin(
