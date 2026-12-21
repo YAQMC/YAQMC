@@ -29,7 +29,7 @@ implicitly modify lyric text colors or lyric-window opacity. Compact previews ex
 Lyrics, and Lyrics Island settings without becoming decorative hero content.
 
 The desktop target opens at 1280×800 with a 1000×680 minimum Electron `BrowserWindow`. Layouts also tighten at 1120px and reduced-height
-windows. Windows and Linux should share information hierarchy and interaction behavior even when later
+windows. Windows, Linux, and macOS should share information hierarchy and interaction behavior even when later
 native integrations differ.
 
 ## Immersive lyrics

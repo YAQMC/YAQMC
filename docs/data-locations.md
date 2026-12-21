@@ -41,9 +41,10 @@ name, and keeps Chromium session data there by default. See the
 
 Secrets are stored by the operating-system credential service under service
 name `org.yaqmc.desktop`, including the local API bearer token and QQ Music
-session slots. The legacy `qqmusic-session` entry is still a bounded
-cross-release migration/rollback fallback; `qqmusic-credential-v2` is the
-production primary. Credential values are never copied into the directories
+session slots. QQ Music uses profile-scoped records such as
+`qqmusic:session:v3:<profile_id>:active`, `qqmusic:session:v3:<profile_id>:staging`, and
+`qqmusic:credential:v3:<profile_id>`; the `default` profile performs a one-time migration from earlier global logical
+slots. The local API token remains `local-api-bearer-token`. Credential values are never copied into the directories
 above or into diagnostics.
 
 ## Upgrade and uninstall behavior

@@ -34,32 +34,43 @@ third-party QQ Music SDK contract.
 
 The implemented guest provider therefore uses the same public web compatibility surfaces currently reachable by
 QQ Music pages. They are undocumented/unstable from this application's perspective and may change without notice.
-YAQMC does not render password fields, inspect credentials typed into the hosted page, import/scrape browser cookies,
-bypass DRM or entitlements, or embed private first-party client secrets. OAuth/account code is implemented, but live
-account acceptance remains pending.
+The desktop compatibility surface now includes typed catalog search/details with song subtitles and the original-version
+badge, MV metadata and playback through Core's `MvStreamProxy`, desktop PC QR login, QQ/WeChat OAuth, phone
+verification-code login with an isolated security-check window, comments and writes, dedicated `GetFeedBullets`
+danmaku, account library/playlist mutations, home and Discover recommendations, official listening statistics,
+optional `imusic_tj` playback-time reporting, and cross-device playback preview/reporting. YAQMC does not render
+password fields, inspect credentials typed into a hosted page, import browser cookies or session data, bypass DRM or
+entitlements, or embed private first-party client secrets. Deterministic tests and targeted live observations are kept
+separate from a complete real-account acceptance claim.
 
 ## Current endpoint map
 
-| Capability            | Compatibility surface                                                 | Normalized result           |
-| --------------------- | --------------------------------------------------------------------- | --------------------------- |
-| typed catalog search  | pinned `qm-api-rs` `search.search_by_type`                            | paginated catalog results   |
-| typed catalog details | pinned `qm-api-rs` song/album/singer methods                          | song/album/artist details   |
-| artist catalog pages  | pinned `qm-api-rs` `singer.get_songs_list/get_album_list/get_mv_list` | paginated songs/albums/MVs  |
-| guest playlist detail | `c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`             | playlist and tracks         |
-| current toplist       | `u.y.qq.com/cgi-bin/musicu.fcg`                                       | home feed/toplist tracks    |
-| QRC lyrics            | `musicu.fcg`, `GetPlayLyricInfo`                                      | word-timed `LyricDocument`  |
-| LRC fallback          | `c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg`                   | line/plain lyrics           |
-| clear playback source | `musicu.fcg` vkey response                                            | allowlisted HTTPS media URL |
-| encrypted source      | `musics.fcg`, `GetEVkey/CgiGetEVkey`                                  | URL + in-memory ekey        |
-| artwork               | `y.gtimg.cn` / `qpic.y.qq.com`                                        | cached data URI             |
+| Capability             | Compatibility surface                                                 | Normalized result             |
+| ---------------------- | --------------------------------------------------------------------- | ----------------------------- |
+| typed catalog search   | pinned `qm-api-rs` `search.search_by_type`                            | paginated catalog results     |
+| typed catalog details  | pinned `qm-api-rs` song/album/singer methods                          | song/album/artist details     |
+| artist catalog pages   | pinned `qm-api-rs` `singer.get_songs_list/get_album_list/get_mv_list` | paginated songs/albums/MVs    |
+| guest playlist detail  | `c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg`             | playlist and tracks           |
+| current toplist        | `u.y.qq.com/cgi-bin/musicu.fcg`                                       | home feed/toplist tracks      |
+| QRC lyrics             | `musicu.fcg`, `GetPlayLyricInfo`                                      | word-timed `LyricDocument`    |
+| LRC fallback           | `c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg`                   | line/plain lyrics             |
+| clear playback source  | `musicu.fcg` vkey response                                            | allowlisted HTTPS media URL   |
+| encrypted source       | `musics.fcg`, `GetEVkey/CgiGetEVkey`                                  | URL + in-memory ekey          |
+| MV detail and playback | pinned `qm-api-rs` MV methods + Core `MvStreamProxy`                  | playable `MusicVideo`         |
+| comments and writes    | pinned `qm-api-rs` comment APIs                                       | paged comments/replies/likes  |
+| lyrics danmaku         | `GetFeedBullets`                                                      | time-windowed bullets         |
+| account statistics     | `UserMusicProfileSvr`, `SoundPowerSvr`, `ListenReportSvr`             | official profile/report       |
+| cross-device playback  | `GetOtherPlatCurrentPlaylist`, `ListeningMusicReport`, device list    | preview/device match/report   |
+| optional time report   | `imusic_tj`                                                           | explicit local-seconds report |
+| artwork                | `y.gtimg.cn` / `qpic.y.qq.com`                                        | cached data URI               |
 
 Search is category-tagged (`song`, `artist`, `album`, `playlist`, or `mv`) and uses the pinned `qm-api-rs` typed
 boundary. Playlist search uses the typed songlist search, while playlist detail is supplied through the direct
 playlist lookup path. Artist pages request their full song, album and MV sections through the pinned typed singer methods;
 the React and Electron layers do not construct upstream API routes. Search snapshots the active profile's session
 for its CGI identity when one is available and falls back to the guest identity otherwise; its result cache remains
-public catalog data. A business-code rate limit is retried once after a bounded delay, while input cancellation
-stops the pending request.
+public catalog data. Search songs preserve a cleaned provider subtitle and the original-version (`原唱`) flag. A
+business-code rate limit is retried once after a bounded delay, while input cancellation stops the pending request.
 
 Requests use a five-second connect timeout and fifteen-second total timeout. Retryable transport/rate-limit cases
 are retried at most once. Partial DTOs use explicit defaults, but missing identity or impossible response structure
@@ -96,20 +107,22 @@ implementation is original, and no source was copied or vendored.
 | new song recommend            | music.recommend.RecommendFeed/get_recommend_feed card 500/511 disstid then music.srfDissInfo.DissInfo/CgiGetDiss (authenticated) or newsong.NewSongServer/get_new_song_info (guest fallback) | account-read  | feed: direction, page, s_num, v_cache; CgiGetDiss: disstid, dirid, tag, song_begin, song_num, userinfo, orderlist, onlysonglist; fallback: type           | session credential, UIN         | Cookie              | 0                                                                                                                   | official QQ Music Linux client (app.asar) recommend page "为你打造" shelf; the 500/511 card is the "新歌推荐" entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                | live-validated 2026-08-15; the 500/511 card's disstid resolves to a 30-song list of recent releases; falls back to general new songs when signed out or the card is absent       | high       |
 | radar (listen-else also like) | music.recommend.TrackRelationServer/GetRadarSong                                                                                                                                             | account-read  | Page, ReqType, FavSongs, EntranceSongs; pagination: Page                                                                                                  | session credential, UIN         | Cookie              | 0                                                                                                                   | L-1124/QQMusicApi@108617ffe80abefec6358717b9f4d3677550db10:qqmusic_api/modules/recommend.py                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | live-validated 2026-08-15; songs are under $.VecSongs[*].Track                                                                                                                   | medium     |
 
-The selected authorization path opens Tencent's QQ (`graph.qq.com`) or WeChat (`open.weixin.qq.com`) authorization
-page in a restricted incognito Electron `BrowserWindow`. Only the registered `y.qq.com/portal/wx_redirect.html` callback is accepted;
-the callback's provider type, return URL, unique CSRF state, and bounded code are checked before Rust exchanges the
-code through `QQConnectLogin.LoginServer/QQLogin` (QQ) or `music.login.LoginServer/Login` (WeChat). The OAuth window
-has no account-command capability, popups are denied, and neither its cookies nor password fields are read. SMS/phone login
-and imported browser sessions remain unsupported. The older QQ QR implementation remains internal fallback code but
-is not exposed as the primary login path.
+Desktop QR login requests an official PC QR session (`QRLoginType::Pc` under the Desktop profile), so scanning with
+the QQ Music app yields a desktop session rather than a mobile session. The older mobile QR helper remains internal
+compatibility code and is not the selected desktop path. QQ and WeChat OAuth open Tencent's authorization page in a
+restricted incognito Electron `BrowserWindow`. Only the registered `y.qq.com/portal/wx_redirect.html` callback is
+accepted; the provider type, return URL, unique CSRF state, and bounded code are checked before Rust exchanges the
+code through `QQConnectLogin.LoginServer/QQLogin` (QQ) or `music.login.LoginServer/Login` (WeChat). Phone login sends
+a verification code and verifies it through the Android-profile CGI boundary; a required security check opens in a
+temporary isolated window with no account-command capability. OAuth windows deny popups and never expose their
+cookies or password fields to YAQMC. Browser session/cookie import remains unsupported.
 
-The dedicated authenticated transport is limited to these exact HTTPS hosts: `u.y.qq.com`, `c.y.qq.com`,
-`c6.y.qq.com`, `ssl.ptlogin2.qq.com`, `ssl.ptlogin2.graph.qq.com`, `xui.ptlogin2.qq.com`, `graph.qq.com`, and
-`y.qq.com`. It treats response-side `Set-Cookie` as secret even though the table intentionally lists only secret
-request-header names. Current observed behavior overrides reference code; every authenticated row stays
-`reference-correlated; live acceptance pending` until the deterministic preflight and explicit live acceptance gate
-complete.
+The production transport allowlist is limited to these exact HTTPS hosts: `u.y.qq.com`, `c.y.qq.com`,
+`c6.y.qq.com`, `api.tencentmusic.com`, `stat6.y.qq.com`, `ssl.ptlogin2.qq.com`, `ssl.ptlogin2.graph.qq.com`,
+`xui.ptlogin2.qq.com`, `graph.qq.com`, and `y.qq.com`; OAuth navigation additionally scopes to the selected
+`open.weixin.qq.com` / `lp.open.weixin.qq.com` hosts where required. It treats response-side `Set-Cookie` as secret
+even though the table intentionally lists only secret request-header names. Live observations do not turn this
+compatibility surface into a supported public SDK contract.
 
 ### Pinned research inventory
 
@@ -193,7 +206,8 @@ Metadata responses are cached for 15 minutes (home/search) or 24 hours (entities
 metadata fallback during an outage. Account pages use short session-scoped TTLs and never stale-fallback across
 authentication errors. Deterministic account/auth/mutation/entitlement tests use sanitized fixtures. Existing live
 ignored tests cover guest search, album, toplist, lyrics, artwork, source resolution, download, decode, actual clock
-advance, pause, seek, and native output; the owner-controlled live QR/account matrix has not yet been run.
+advance, pause, seek, and native output; targeted live observations cover selected account, comment, statistics, and
+cross-device paths. A complete owner-controlled live matrix for every login and mutation path remains a separate gate.
 
 If an endpoint changes, update the boundary DTO/parser and its sanitized fixture; do not push raw compatibility
 fields into React.

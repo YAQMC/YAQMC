@@ -17,7 +17,7 @@ entitlement bypass, and build/update supply-chain defects. Tencent compatibility
 regional restrictions, Wayland compositor limitations, and ordinary bugs without security impact are not security
 vulnerabilities.
 
-The `0.1.x` beta line receives security fixes. Earlier development snapshots are not guaranteed backports. No fixed
+The `0.1.x` release line receives security fixes. Earlier development snapshots are not guaranteed backports. No fixed
 response SLA is promised, but valid reports will be triaged and addressed without unnecessarily widening exposure.
 
 ## External URIs

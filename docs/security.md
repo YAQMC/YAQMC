@@ -9,10 +9,26 @@ automated test.
 
 ## Runtime privacy contract
 
-- **Zero telemetry.** The application never phones home. There is no analytics
-  ID, no crash reporter beacon, no "usage statistics" toggle. The only network
-  activity is the user-facing music provider and, when the user explicitly
-  opens an Issue, the browser they launched.
+- **No YAQMC analytics or crash telemetry.** YAQMC does not send analytics IDs,
+  crash reports, or "usage statistics" to the project. Network activity is
+  limited to the configured music provider and the specific user-facing paths
+  below:
+  - QQ Music catalog, account, playback, comment, danmaku, statistics, and
+    cross-device requests made by the selected provider.
+  - The optional **Report listening time** switch, off by default, which submits
+    only actually played local seconds to QQ Music's `imusic_tj` endpoint. It
+    excludes previews and per-track history; disabling it stops and clears
+    pending reports.
+  - Background app-update checks against the official GitHub Releases, starting
+    about 30 seconds after launch and recurring daily. The isolated update
+    session carries no music credentials; downloads and installation require
+    an explicit user action.
+  - The plugin store, plugin update feeds, and provider network origins that a
+    plugin was explicitly granted.
+  - The isolated QQ Music phone-login security-verification window, opened only
+    when the service requires verification.
+  - External links and the prefilled GitHub Issue page that the user explicitly
+    opens in their default browser.
 - **No credential storage outside the OS keyring.** QQ Music cookies live in
   the platform credential store (`credentials/PlatformCredentialStore`) and
   never touch the log file, the diagnostic snapshot, or any bundled file.

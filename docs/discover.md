@@ -22,11 +22,12 @@ section empty instead of breaking the page.
   `music.area.CategoryArea/getCategoryAreaInCategoryPlaylist`, listing 25+ music areas (国潮, 经典, 轻音乐,
   影视, …). Tapping a category opens its dedicated **area page**.
 - **New MVs** (`newMvs`) — recent music videos from `MvService.MvInfoProServer/GetNewMv`, shown as cover cards; each card uses the response's playable string `vid`, not the numeric catalogue `mvid`
-  (MV playback is not yet wired up).
+  and opens the dedicated MV player through the provider/Core `MvStreamProxy`.
 - **Podcasts** (`podcasts`) — radio/podcast shows from `music.longRadio.recommend/getRadioList`, shown as cover
   cards.
 - **Featured** (`featured`) — the music hall spotlight shelf from
-  `music.musicHall.MusicHallPlatformSvr/GetFocus`.
+  `music.musicHall.MusicHallPlatformSvr/GetFocus`. Cards carry a structured `FeaturedCardTarget` and can navigate to an
+  album, playlist, artist, song, MV, or external URL.
 - **Popular playlists** (`popularSonglists`) — non-personalized songlists from
   `music.playlist.PlaylistSquare/GetRecommendFeed`.
 
@@ -58,7 +59,7 @@ content for every user.
 
 ## Caching and refresh
 
-The discover feed is cached under `qqmusic:discover:v2` for 15 minutes and rebuilt when refreshed. The frontend
+The discover feed is cached under `qqmusic:discover:v3` for 15 minutes and rebuilt when refreshed. The frontend
 loads the cached feed first for a fast first paint, then issues one forced refresh (`qqmusic_discover` with
 `refresh=true`), and continues a periodic 15-minute refresh while the page is mounted. A failed background refresh
 keeps the current feed and retries on the next interval.

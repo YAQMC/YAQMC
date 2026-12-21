@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Yet Another Q Music Client</strong><br>
-  A native, unofficial QQ Music client for Windows and Linux, sharing a Rust Core with a separate native Android client.
+  A native, unofficial QQ Music client for Windows, Linux and macOS, sharing a Rust Core with a separate native Android client.
 </p>
 
 <p align="center">
@@ -29,30 +29,68 @@
 
 ## Release status
 
-`v0.1.0` is the target stable release line. Once tagged, the release workflow builds Windows and Linux artifacts from
-the same Git commit; Linux packages include SHA-256 checksums. Hardware acceptance still varies by platform, so read
-the release notes before downloading and confirm the architecture and tested scope. The native Android client is
-maintained separately in [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android).
+`v0.1.3` is the current stable release line. The release workflow builds Windows, Linux, and macOS artifacts from the
+same Git commit and includes SHA-256 checksums. macOS packages are ad-hoc signed unless the release notes state that
+Developer ID signing and notarization were used. Hardware acceptance still varies by platform, so read the release
+notes before downloading and confirm the architecture and tested scope. The native Android client is maintained
+separately in [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android).
 
-## Highlights
+## What it can do
+
+### Listening and discovery
 
 - Native playback owned by one Rust `PlayerService`; React, MPRIS/SMTC, tray controls, shortcuts, and the local API
   are projections over the same state machine.
-- QQ Music discovery, search, albums, playlists/toplists, normalized QRC/LRC lyrics, and account-aware playback
-  quality.
-- Restricted, embedded Tencent OAuth for QQ and WeChat. Passwords and OAuth-window cookies are never copied into the
-  application; durable credentials stay in the operating-system secure store.
+- Browse QQ Music home, Discover, search results, albums, artists, playlists, and MVs.
+- Typed search covers songs, artists, albums, playlists, and MVs; song rows show the provider subtitle and an
+  Original (原唱) badge where supplied. MV cards open a dedicated player backed by the provider and Core MV stream
+  proxy.
+- Account-aware audio quality, seekable HTTP Range streaming, bounded caching, queue persistence, one-time signed URL
+  recovery, and an optional authenticated loopback API bound to `127.0.0.1`.
+- A current-track quality menu in PlayerBar, with Settings remaining the default for later tracks. Account-entitled
+  QQ Music `mflac` is decrypted as a seekable stream; only encrypted bytes are retained in the disk cache.
+- Mobile-feed home recommendations, including poster-style **For You** cards, official entry cards such as Top Fav
+  and Star Mix, a 36-track personalized shelf, and twelve recommended playlists. Manual refresh is available, and
+  startup refresh requests are coalesced so overlapping loads do not stack.
+- The non-personalized Discover page adds charts, new songs, new albums, categories, new MVs, podcasts, featured
+  cards, and popular playlists. Featured cards can navigate to albums, playlists, artists, songs, MVs, or external
+  URLs.
+
+### Sign-in and account
+
+- QQ Music desktop PC QR login, restricted incognito QQ and WeChat OAuth pages, and phone verification-code login.
+- When QQ Music requires a phone-login security check, YAQMC opens a temporary isolated Electron window, verifies
+  completion, and continues the login attempt without reading browser cookies or passwords.
+- Profile, membership, favorites, owned playlists, recent playback, and account-aware catalog data are normalized
+  from the configured provider. Durable credentials stay in the operating-system secure store.
+
+### Comments and danmaku
+
+- Song comments support hot/latest sorting, pagination with automatic load-more while scrolling, posting, replies,
+  likes, and IP-region labels. Reply threads keep pagination manual.
+- The lyrics danmaku overlay uses QQ Music's dedicated `GetFeedBullets` endpoint, loads time windows on demand, and
+  can be toggled independently of the lyrics.
+
+### Listening insights and cross-device playback
+
+- Local listening statistics are calculated from actual playback progress. The separate Official listening profile
+  tab reads QQ Music's listening profile, Sound Power, and listening report.
+- An optional **Report listening time** switch is off by default. When enabled, it reports only actual local playback
+  seconds, excludes previews, and does not send a per-track history.
+- Experimental cross-device playback previews snapshots from another client on the same account, correlates them
+  with QQ Music's device list, and can replace the local queue after confirmation. Playback sharing is off by
+  default; automatic pause on the original device remains unverified.
+
+### Lyrics, appearance, and extensibility
+
 - Desktop Lyrics and Lyrics Island with word timing, translation/romanization, click-through lock mode, and a
   dedicated on-surface unlock control.
-- English and Simplified Chinese UI, light/dark themes, configurable primary and secondary colors, custom
-  backgrounds, native output-device selection, and optional local [example plugins](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/plugin-examples.md), including
+- English, Simplified Chinese, and Traditional Chinese UI; a system-language option; light/dark themes; configurable
+  primary and secondary colors; custom backgrounds; per-language fonts; native output-device selection; sleep timer;
+  lyric excerpt copying; and optional local [example plugins](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/plugin-examples.md), including
   capability-sandboxed API v3 music-platform Components. All examples are disabled by default and are unverified local
   sideloads.
 - In **Plugins → Plugin Management**, select **Configuration** on an installed plugin's card to edit its settings. Plugins without settings show **Details** instead.
-- Seekable HTTP Range streaming, bounded cache, queue persistence, one-time signed-URL recovery, and an optional
-  authenticated loopback API bound to `127.0.0.1`.
-- A current-track quality menu in PlayerBar, with Settings remaining the default for later tracks. Account-entitled
-  QQ Music `mflac` is decrypted as a seekable stream; only encrypted bytes are retained in the disk cache.
 
 ## Downloads
 
@@ -86,19 +124,20 @@ resolution still requires QQ Music to issue a URL and ekey for the active accoun
 forge the proprietary QQ Music client VMP signer, so that uncompleted entitled-account gate is not reported as
 verified.
 
-| Area                            | Windows                                    | Linux                                                      |
-| ------------------------------- | ------------------------------------------ | ---------------------------------------------------------- |
-| Desktop client and native audio | Implemented (Electron/Chromium, CPAL)      | Implemented (Electron/Chromium, ALSA/CPAL)                 |
-| Media session                   | SMTC                                       | MPRIS 2.2                                                  |
-| Tray and close-to-tray          | Implemented                                | Implemented; presentation depends on desktop environment   |
-| Lyric overlays                  | Full positioning and interaction semantics | X11/XWayland supported; native Wayland reports limitations |
-| Global shortcuts                | Implemented                                | X11 only; disabled on native Wayland                       |
+| Area                            | Windows                                    | Linux                                                      | macOS                                                                        |
+| ------------------------------- | ------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Desktop client and native audio | Implemented (Electron/Chromium, CPAL)      | Implemented (Electron/Chromium, ALSA/CPAL)                 | Implemented (Electron/Chromium, CoreAudio/CPAL); hardware acceptance pending |
+| Media session                   | SMTC                                       | MPRIS 2.2                                                  | Not implemented yet                                                          |
+| Tray and close-to-tray          | Implemented                                | Implemented; presentation depends on desktop environment   | Menu-bar item and Dock behavior implemented                                  |
+| Lyric overlays                  | Full positioning and interaction semantics | X11/XWayland supported; native Wayland reports limitations | Electron APIs wired; hardware behavior not validated                         |
+| Global shortcuts                | Implemented                                | X11 only; disabled on native Wayland                       | Implemented; media keys may require Accessibility permission                 |
 
 ## Install prerequisites
 
 - Node.js 26.7.0 exactly, with its bundled npm
 - Rust 1.88 or newer
 - Windows: MSVC build tools
+- macOS: Xcode Command Line Tools
 - Debian/Ubuntu: ALSA development files for native audio; `rpm` and `fakeroot` when producing RPM bundles
 
 ## Development
@@ -175,6 +214,14 @@ autofill/devtools, validate an
 unpredictable state value, and accept only the registered QQ Music callback. Lyric unlock controls use a separate,
 single-command capability and cannot access account or player state.
 
+## Privacy and network access
+
+YAQMC has no first-party analytics IDs or crash-reporting telemetry. Network activity is limited to the configured
+music provider; the optional, off-by-default QQ Music listening-time report; background app-update checks against
+GitHub Releases in an isolated session; the plugin store and plugin network origins that were explicitly granted;
+the isolated phone-login security-check window; and external links that the user opens. See
+[security and privacy](docs/security.md) for the complete redaction, storage, and network boundaries.
+
 ## Repository map
 
 - `src/domain` — provider-independent music models
@@ -193,8 +240,13 @@ Start with [architecture](docs/architecture.md), [playback](docs/playback.md),
 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android),
 [development](docs/development.md), [data locations and uninstall](docs/data-locations.md),
 [streaming](docs/streaming.md), [platform integration](docs/platform-integration.md),
-[Linux runtime](docs/linux.md), [QQ Music provider](docs/qqmusic-provider.md),
+[Linux runtime](docs/linux.md), [macOS](docs/macos.md), [app updates](docs/app-updates.md),
+[QQ Music provider](docs/qqmusic-provider.md),
 [authentication](docs/authentication.md), [account library](docs/account-library.md),
+[home recommendations](docs/home-recommendations.md), [Discover](docs/discover.md),
+[song comments and danmaku](docs/song-comments.md),
+[listening statistics](docs/listening-statistics.md),
+[cross-device playback](docs/cross-device-playback.md),
 [entitlement](docs/entitlement.md), [lyrics surfaces](docs/lyrics-surfaces.md),
 [lyrics presets](docs/lyrics-presets.md),
 [lyrics composer](docs/lyrics-composer.md),

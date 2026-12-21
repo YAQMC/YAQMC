@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Yet Another Q Music Client</strong><br>
-  一个适用于 Windows 和 Linux 的非官方 QQ 音乐客户端，并共享 Rust Core 驱动独立的原生 Android 客户端。
+  一个适用于 Windows、Linux 和 macOS 的非官方 QQ 音乐客户端，共享 Rust Core 驱动独立的原生 Android 客户端。
 </p>
 
 <p align="center">
@@ -28,8 +28,9 @@
 
 ## 发布状态
 
-`v0.1.0` 是当前目标正式发布线。Tag 发布后，发布工作流将从同一个 Git commit 构建 Windows 和 Linux
-产物；Linux 包提供 SHA-256 校验。各平台的真机验收范围并不相同，下载前仍应阅读对应 Release 说明并确认架构与已验证范围。
+`v0.1.3` 是当前正式发布线。发布工作流会从同一个 Git commit 构建 Windows、Linux 和 macOS 产物，
+并随发布物提供 SHA-256 校验；macOS 默认使用 ad-hoc 签名，除非 Release 说明另行注明 Developer ID 公证。
+各平台的真机验收范围并不相同，下载前仍应阅读对应 Release 说明并确认架构与已验证范围。
 原生 Android 客户端由独立的 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 仓库提供。
 
 ## 安装
@@ -78,19 +79,40 @@ Android 用户请前往 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 
 
 ### 听歌
 
-- 浏览 QQ 音乐首页、搜索结果、专辑和歌单。
+- 浏览 QQ 音乐首页、发现页、搜索结果、专辑、歌手、歌单和 MV 页面。
+- 搜索按歌曲、歌手、专辑、歌单和 MV 分类，歌曲条目显示副标题与“原唱”标签。
+- MV 在独立播放页通过提供器与 Rust Core 的 MV 流代理播放。
 - 使用原生音频引擎播放、暂停、拖动进度和管理队列。
 - 根据访客或账号实际拥有的权限选择音质，不伪造会员能力。
 - 可以在播放器右侧的音符菜单中临时切换当前歌曲音质；设置页仍负责之后歌曲的默认音质。
 - 支持账号已获授权的 QQ Music `mflac` 流式解密、边下边播和随机拖动；磁盘缓存只保存密文。
 - 支持媒体快捷键、系统媒体面板、托盘和可选的本地控制 API。
 
+### 发现与推荐
+
+- 首页使用移动端推荐源呈现海报式“为你推荐”、官方入口卡（百万收藏、歌手漫游等）、36 首个性化推荐和推荐歌单；推荐歌单会补齐为 12 张卡片。
+- 支持手动刷新首页；启动刷新会合并重复请求，定时刷新不会叠加未完成的加载。
+- 发现页独立提供排行榜、新歌、新专辑、分类专区、新 MV、播客、焦点与热门歌单，风格卡支持跳转到专辑、歌单、歌手、歌曲或 MV。
+
 ### 登录与账号
 
-- 支持内嵌的 QQ 和微信官方 OAuth 登录页面。
+- 支持 QQ 音乐桌面端 PC 扫码登录、内嵌 QQ/微信 OAuth 登录，以及 QQ 音乐手机号验证码登录。
+- 手机号登录需要安全验证时，会在隔离的临时 Electron 窗口中完成验证，再继续发送验证码。
 - 显示 QQ 音乐昵称、头像和已确认的会员信息。
 - 支持收藏、账号歌单和最近播放等账号页面。
 - 登录凭据保存在操作系统安全存储中，不写入项目文件或普通配置文件。
+
+### 评论与弹幕
+
+- 支持歌曲评论的热门/最新排序、分页与向下滚动自动加载更多、发布评论、回复和点赞，并显示 IP 属地。
+- 评论回复线程支持手动点击“查看更多回复”，不会自动展开全部回复。
+- 歌词弹幕通过 QQ 音乐专用 `GetFeedBullets` 接口按时间窗口加载，可与歌词显示分别开关。
+
+### 收听统计与跨设备续播
+
+- 提供本地收听统计，以及来自 QQ 音乐账号的官方听歌档案、音响力与听歌报告。
+- 可在“设置 → 播放”中开启默认关闭的听歌时长上报；只上报真实本地播放秒数，不上报试听片段或逐条播放历史。
+- 支持实验性的跨设备续播预览与接管，并会结合设备列表识别来源设备；播放共享默认关闭。
 
 ### 歌词
 
@@ -104,7 +126,8 @@ Android 用户请前往 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 
 - 支持浅色、深色和跟随系统主题。
 - 可以分别设置主色与副色，应用内标志会自动跟随这两种颜色。
 - 托盘、任务栏和安装包使用固定的 YAQMC 原生标志。
-- 支持自定义背景、字体和歌词样式。
+- 支持自定义背景、界面字体、分语言字体和歌词样式，也可跟随系统语言切换界面。
+- 支持睡眠定时、歌词片段筛选后复制和完整的键盘/媒体快捷键。
 - 可从[示例插件](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/zh-CN/plugin-examples.md)安装本地 `*.yaqmc-plugin`：旧版样式/歌词场景/隔离脚本，以及受 Wasmtime
   能力沙箱约束的 API v3 音乐平台 Component。全部默认不启用，当前均为未验证发行方的本地旁加载包。
 - 在「插件 → 插件管理」中，点已安装插件卡片上的「配置」即可调整它提供的选项；没有可配置项的插件只显示「详情」入口。
@@ -113,8 +136,9 @@ Android 用户请前往 [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android) 
 
 启动后会先以访客模式加载公开音乐目录。
 
-需要账号内容时，点击左下角的用户区域，再选择 QQ 或微信登录。登录过程发生在受限制的腾讯页面
-窗口中；YAQMC 不会读取你输入的密码。
+需要账号内容时，点击左下角的用户区域，可选择 QQ 音乐 PC 扫码、QQ/微信 OAuth 或手机号验证码登录。
+OAuth 发生在受限制的腾讯页面窗口中；手机号安全验证使用隔离的临时窗口；YAQMC 不读取浏览器 Cookie，
+也不读取你输入到腾讯页面的密码。
 
 登录成功后，左下角会显示 QQ 音乐昵称、头像和会员状态。如果网络暂时失败，应用不会擅自删除已经
 保存在系统安全存储中的会话。
@@ -161,8 +185,9 @@ chmod +x YAQMC*.AppImage
 ## 安全与隐私
 
 - 账号命令只允许主窗口调用，歌词窗口没有账号权限。
-- OAuth 窗口只允许经过审核的腾讯域名和回调地址。
+- OAuth 与手机号安全验证窗口只允许经过审核的 HTTPS 地址和回调，并禁止弹窗与 Node/preload 权限。
 - 跨域重定向会移除认证信息；写操作不会自动重试。
+- 应用不向 YAQMC 上传分析 ID 或崩溃遥测。除音乐服务请求外，网络行为仅包括默认关闭的听歌时长上报、更新检查、插件商店或插件显式获准的请求，以及用户主动打开的外部链接。
 - 日志与诊断包在写入磁盘前就会脱敏 Cookie、token、签名 URL 与账号秘密；导出诊断包时还会
   再扫一次。详见 [安全与隐私](docs/zh-CN/security.md)。
 - 报告问题走内置 Reporter，仅在浏览器打开预填的 GitHub Issue；YAQMC 不索要令牌，也不会自动
@@ -189,6 +214,7 @@ QMC/MFLAC 解密与随机拖动已经通过外部样本验证。线上“臻品�
 - 精确使用 Node.js 26.7.0 与其自带 npm
 - Rust 1.88 或更高版本
 - Windows：MSVC 构建工具
+- macOS：Xcode Command Line Tools
 - Debian / Ubuntu：Rust 原生音频所需的 ALSA 开发包；生成 `.rpm` 时还需 `rpm` 与 `fakeroot`
 
 ### 运行
@@ -244,14 +270,21 @@ cargo test --workspace -- --ignored --nocapture
 - [Android 客户端（独立仓库）](https://github.com/YAQMC/YAQMC-Android)
 - [开发环境](docs/zh-CN/development.md)
 - [数据位置、升级与卸载](docs/zh-CN/data-locations.md)
+- [应用内更新与 Release 提交概述](docs/zh-CN/app-updates.md)
 - [架构](docs/zh-CN/architecture.md)
 - [播放](docs/zh-CN/playback.md)
 - [流式传输](docs/zh-CN/streaming.md)
 - [平台集成](docs/zh-CN/platform-integration.md)
 - [Linux 运行环境](docs/zh-CN/linux.md)
+- [macOS](docs/zh-CN/macos.md)
 - [QQ 音乐提供器](docs/zh-CN/qqmusic-provider.md)
 - [登录与安全存储](docs/zh-CN/authentication.md)
 - [账号资料库](docs/zh-CN/account-library.md)
+- [首页推荐](docs/zh-CN/home-recommendations.md)
+- [发现页](docs/zh-CN/discover.md)
+- [评论与弹幕](docs/zh-CN/song-comments.md)
+- [收听统计](docs/zh-CN/listening-statistics.md)
+- [跨设备续播](docs/zh-CN/cross-device-playback.md)
 - [歌词窗口](docs/zh-CN/lyrics-surfaces.md)
 - [歌词预设](docs/zh-CN/lyrics-presets.md)
 - [插件平台](https://github.com/YAQMC/yaqmc-plugins/blob/main/docs/zh-CN/plugin-platform.md)

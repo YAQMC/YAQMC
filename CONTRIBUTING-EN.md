@@ -15,7 +15,7 @@ npm run dev
 
 The full Electron desktop and Rust workspace declare the `qm-api-rs` crate (`qqmusic-api`) as an unconditional
 production dependency, pinned at
-`9ee79d074bd17cc7c4b4057027a11b975f66ae9d`. A sibling checkout at `../qm-api-rs`
+`2ebb8d6324e72a3130890831fa0d6b6c750a89fe`. A sibling checkout at `../qm-api-rs`
 is checked against that pin by `node scripts/ci/qm-api-rs-access.mjs --check`.
 See [release requirements](docs/release/README.md) and [CI](docs/ci.md) for the production boundary and
 release gates.
@@ -48,9 +48,10 @@ Keep changes focused, add regression coverage, update both documentation languag
 in the pull request. Never commit cookies, OAuth codes, tokens, vkeys/ekeys, signed media URLs, real profile data,
 or unredacted diagnostics. Do not implement subscription, regional, copyright, or proprietary VMP bypasses.
 
-CI (`.github/workflows/ci.yml`) packages Electron for Windows x64 and Linux x64 on pull requests, and expands to
-the Windows/Linux x64/arm64 matrix on `main` pushes and manual dispatch. Artifacts are retained for 14 days. CI uses ThinLTO;
-`v*` Windows and Linux production drafts come from `electron-release.yml`; desktop Core packages use the repository Fat LTO profile. Events, caches,
+CI (`.github/workflows/ci.yml`) validates Electron builds for Linux, Windows, and macOS on pull requests, and expands
+to the Windows/Linux x64/arm64 and macOS x64/arm64 packaging matrix on `main` pushes and manual dispatch. Artifacts
+are retained for 14 days. CI uses ThinLTO; `v*` Windows, Linux, and macOS production drafts come from
+`electron-release.yml`; desktop Core packages use the repository Fat LTO profile. Events, caches,
 artifact names, and build-accepted vs runtime-tested are documented in [CI](docs/ci.md). You can also run **CI**
 manually on the current branch from the Actions tab.
 

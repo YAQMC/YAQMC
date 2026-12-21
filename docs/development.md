@@ -13,6 +13,7 @@ substitutes the deterministic fake provider.
 - Node.js **26.7.0 exactly** and the npm version bundled with it;
 - Rust **1.88.0 or newer** (CI verifies the workspace on 1.88.0);
 - Windows: MSVC build tools;
+- macOS: Xcode Command Line Tools;
 - Debian/Ubuntu: ALSA development headers for native audio, plus `rpm` and
   `fakeroot` when producing every Linux package format.
 
@@ -61,7 +62,7 @@ proxy; private Fake-IP destinations are not permitted as direct update endpoints
 
 The provider manifest declares the `qqmusic-api` crate
 unconditionally from `https://github.com/YAQMC/qm-api-rs.git`, revision
-`9ee79d074bd17cc7c4b4057027a11b975f66ae9d`.
+`2ebb8d6324e72a3130890831fa0d6b6c750a89fe`.
 
 The native player includes an opt-in [cross-device playback experiment](cross-device-playback.md).
 Remote pause and exact-position transfer remain unverified.

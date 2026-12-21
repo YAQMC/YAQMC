@@ -177,18 +177,20 @@ if (englishReadme.includes('](docs/zh-CN/')) {
 }
 
 if (
-  !chineseReadme.includes('`v0.1.0`') ||
-  !chineseReadme.includes('Windows 和 Linux') ||
+  !chineseReadme.includes('`v0.1.3`') ||
+  !chineseReadme.includes('Windows、Linux 和 macOS') ||
   chineseReadme.includes('v0.1.0-beta.6')
 ) {
-  errors.push('README.md: must describe the current unified v0.1.0 release line');
+  errors.push('README.md: must describe the current v0.1.3 Windows, Linux, and macOS release line');
 }
 if (
-  !englishReadme.includes('`v0.1.0`') ||
-  !englishReadme.includes('Windows and Linux') ||
+  !englishReadme.includes('`v0.1.3`') ||
+  !englishReadme.includes('Windows, Linux and macOS') ||
   englishReadme.includes('v0.1.0-beta.6')
 ) {
-  errors.push('README-EN.md: must describe the current unified v0.1.0 release line');
+  errors.push(
+    'README-EN.md: must describe the current v0.1.3 Windows, Linux, and macOS release line',
+  );
 }
 
 const englishLyrics = await readFile(path.join(repositoryRoot, 'docs/lyrics.md'), 'utf8');

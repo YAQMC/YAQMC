@@ -128,7 +128,7 @@ Signing configuration is checked before toolchain installation and frontend buil
 missing secrets are reported by name, never by value. Tagged releases require the
 complete Windows, Linux and macOS x64/arm64 matrix, both Windows setup and portable EXEs,
 all four Linux formats, the macOS dmg and zip, and x64 Windows/Linux updater feeds (macOS has no in-app updater). Manual
-Windows/Linux rehearsals may limit desktop targets.
+rehearsals may limit desktop targets.
 Do not create a stable tag until the required release configuration is ready. Old releases
 and tags are removed separately after checking their exact names; CI does not delete
 release history automatically.

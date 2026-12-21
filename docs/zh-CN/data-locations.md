@@ -37,9 +37,10 @@ Electron 将 `userData` 默认定义为平台 `appData` 加应用名，Chromium 
 ## 凭据
 
 秘密由操作系统凭据服务保存，服务名为 `org.yaqmc.desktop`，包括本地 API
-bearer token 与 QQ 音乐 session 槽。`qqmusic-credential-v2` 是生产主槽；旧
-`qqmusic-session` 仍作为有界的跨版本迁移/回滚备用。凭据值不会复制进上述
-目录或诊断包。
+bearer token 与 QQ 音乐 session 槽。QQ 音乐使用按 profile 隔离的记录，例如
+`qqmusic:session:v3:<profile_id>:active`、`qqmusic:session:v3:<profile_id>:staging` 与
+`qqmusic:credential:v3:<profile_id>`；`default` profile 会从早期全局逻辑槽执行一次迁移。本地 API token 仍为
+`local-api-bearer-token`。凭据值不会复制进上述目录或诊断包。
 
 ## 升级与卸载
 

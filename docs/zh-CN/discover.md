@@ -19,9 +19,10 @@
 - **分类**（`categories`）——来自 `music.area.CategoryArea/getCategoryAreaInCategoryPlaylist` 的官方分类
   楼层，列出 25+ 个音乐专区（国潮、经典、轻音乐、影视等）。点击分类会打开对应的**专区详情页**。
 - **新MV**（`newMvs`）——来自 `MvService.MvInfoProServer/GetNewMv` 的近期音乐视频，以封面卡片呈现；卡片使用响应中可播放的字符串 `vid`，数字 `mvid` 仅作为目录标识
-  （MV 播放暂未接入）。
+  并通过提供器与 Core 的 `MvStreamProxy` 打开独立 MV 播放页。
 - **播客**（`podcasts`）——来自 `music.longRadio.recommend/getRadioList` 的电台/播客节目，以封面卡片呈现。
-- **焦点**（`featured`）——来自 `music.musicHall.MusicHallPlatformSvr/GetFocus` 的音乐馆焦点推荐楼层。
+- **焦点**（`featured`）——来自 `music.musicHall.MusicHallPlatformSvr/GetFocus` 的音乐馆焦点推荐楼层。卡片带结构化
+  `FeaturedCardTarget`，可跳转到专辑、歌单、歌手、歌曲、MV 或外部 URL。
 - **热门歌单**（`popularSonglists`）——来自 `music.playlist.PlaylistSquare/GetRecommendFeed` 的非个性化歌单。
 
 ### 专区详情页
@@ -50,6 +51,6 @@
 
 ## 缓存与刷新
 
-发现页数据缓存在 `qqmusic:discover:v2` 下，有效期 15 分钟，刷新时重建。前端先读取缓存以获得快速首屏，
+发现页数据缓存在 `qqmusic:discover:v3` 下，有效期 15 分钟，刷新时重建。前端先读取缓存以获得快速首屏，
 然后发起一次强制刷新（`qqmusic_discover` 传 `refresh=true`），并在页面挂载期间每 15 分钟周期刷新一次。
 后台刷新失败会保留当前数据，并在下一个周期重试。

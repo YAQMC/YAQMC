@@ -7,14 +7,16 @@ This directory contains the public user, tester, contributor, and release docume
 ## Users
 
 - Getting started: [data locations, upgrades, and uninstall](data-locations.md),
-  [appearance](appearance.md), and [Linux runtime](linux.md). The native Android client lives in
+  [app updates](app-updates.md), [appearance](appearance.md), [Linux runtime](linux.md), and
+  [macOS](macos.md). The native Android client lives in
   [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android)
-- [Application updates and release commits](app-updates.md)
 - Browsing and accounts: [authentication](authentication.md), [account library](account-library.md),
   [membership](account-membership.md), [home recommendations](home-recommendations.md), and
   [Discover](discover.md)
 - Listening: [playback](playback.md), [progressive streaming](streaming.md),
-  [audio quality](audio-quality.md), [listening statistics](listening-statistics.md), and [artwork](artwork.md)
+  [audio quality](audio-quality.md), [listening statistics](listening-statistics.md),
+  [cross-device playback](cross-device-playback.md), [song comments and danmaku](song-comments.md), and
+  [artwork](artwork.md)
 - Lyrics: [lyrics](lyrics.md), [desktop surfaces](lyrics-surfaces.md),
   [presets](lyrics-presets.md), and [composer](lyrics-composer.md)
 - Help: [Issue reporting](issue-reporting.md), [diagnostics](diagnostics.md), and

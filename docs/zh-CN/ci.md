@@ -94,7 +94,7 @@ identity-only 校验；该测试包不会混入 Release 草稿资产。
 
 版本 tag 只通过受保护的手动发布工作流组装；确认本地门禁后，稳定版标记 latest，预发布标记 prerelease 且不标记 latest。手动运行选择合法版本 tag 时沿用该 tag，默认保留草稿，开启 `publish` 才发布。手动分支运行使用 `electron-draft-<run-id>`，始终保留为源码构建草稿。重跑不会覆盖已有 Release 或资产；审核后发布已有草稿，内容变更则递增版本。
 
-签名配置在安装工具链及构建前端之前检查；缺失项只输出名称，不输出值。正式 tag 必须包含 Windows/Linux 的 x64、arm64 完整矩阵、Windows 安装器和便携 EXE、Linux 四种格式和 x64 更新源。手动 Windows/Linux 演练可缩小桌面目标。必需配置未就绪时不要创建正式 tag。历史 Release 和 tag 单独核对名称后清理，CI 不会自动删除发布历史。
+签名配置在安装工具链及构建前端之前检查；缺失项只输出名称，不输出值。正式 tag 必须包含 Windows、Linux 和 macOS 的 x64/arm64 完整矩阵、Windows 安装器和便携 EXE、Linux 四种格式、macOS dmg 与 zip，以及 Windows/Linux 的 x64 更新源（macOS 不支持应用内更新）。手动演练可缩小桌面目标。必需配置未就绪时不要创建正式 tag。历史 Release 和 tag 单独核对名称后清理，CI 不会自动删除发布历史。
 
 打包后的 renderer 使用 AGPL 许可的 AMLL 包。组装器会核对精确包版本、许可证、revision、源码入口、
 归档 hash 以及[对应源代码交付政策](../../CORRESPONDING_SOURCE_POLICY.md)中的要求。

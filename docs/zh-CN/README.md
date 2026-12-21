@@ -6,14 +6,14 @@
 
 ## 用户
 
-- 开始使用：[数据位置、升级及卸载](data-locations.md)、[外观个性化](appearance.md)和
-  [Linux 运行环境](linux.md)。原生 Android 客户端位于
+- 开始使用：[数据位置、升级及卸载](data-locations.md)、[应用内更新与 Release 提交概述](app-updates.md)、
+  [外观个性化](appearance.md)、[Linux 运行环境](linux.md)和 [macOS](macos.md)。原生 Android 客户端位于
   [YAQMC-Android](https://github.com/YAQMC/YAQMC-Android)
-- [应用内更新与 Release 提交概述](app-updates.md)
 - 浏览与账号：[登录与安全存储](authentication.md)、[账号音乐库](account-library.md)、
   [会员模型](account-membership.md)、[首页推荐](home-recommendations.md)和[发现页](discover.md)
 - 播放：[播放系统](playback.md)、[渐进式流媒体](streaming.md)、[音质分类](audio-quality.md)和
-  [收听统计](listening-statistics.md)、[封面选择](artwork.md)
+  [收听统计](listening-statistics.md)、[跨设备续播](cross-device-playback.md)、
+  [评论与弹幕](song-comments.md)、[封面选择](artwork.md)
 - 歌词：[歌词架构](lyrics.md)、[桌面歌词 / 歌词岛](lyrics-surfaces.md)、
   [歌词预设](lyrics-presets.md)和[歌词编排器](lyrics-composer.md)
 - 求助：[GitHub Issue 报告](issue-reporting.md)、[诊断快照与诊断包](diagnostics.md)和

@@ -15,7 +15,7 @@ missing metadata are omitted and indicated as an incomplete queue. An unavailabl
 
 ## What is and is not verified
 
-The current integration uses qm-api-rs `9ee79d074bd17cc7c4b4057027a11b975f66ae9d` and its
+The current integration uses qm-api-rs `2ebb8d6324e72a3130890831fa0d6b6c750a89fe` and its
 `GetOtherPlatCurrentPlaylist` / `ListeningMusicReport` calls. Android uses the Android CGI profile with QIMEI and
 GetSession. A live check on 2026-12-18 showed that a Desktop-profile report (`ct=19`) returns `code=0` without
 changing the snapshot, so desktop clients publish through the same mobile profile while overriding the logical

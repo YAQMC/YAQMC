@@ -12,6 +12,7 @@ Main/preload 与受监管的 Core 子进程。原生 Android 客户端由独立�
 - 精确使用 Node.js **26.7.0** 及其自带 npm；
 - Rust **1.88.0 或更高版本**（CI 使用 1.88.0 验证 workspace）；
 - Windows：MSVC 构建工具；
+- macOS：Xcode Command Line Tools；
 - Debian/Ubuntu：原生音频所需 ALSA 开发头；若生成全部 Linux 包格式，还需
   `rpm` 与 `fakeroot`。
 
@@ -54,7 +55,7 @@ Linux arm64 不提供 DRM 播放后端。
 
 提供器 manifest 无条件声明 crate `qqmusic-api`：
 `https://github.com/YAQMC/qm-api-rs.git`，精确 revision 为
-`9ee79d074bd17cc7c4b4057027a11b975f66ae9d`。
+`2ebb8d6324e72a3130890831fa0d6b6c750a89fe`。
 
 原生播放器提供需显式确认的[跨设备续播实验](cross-device-playback.md)。原设备自动暂停与精确进度迁移尚未验证。
 

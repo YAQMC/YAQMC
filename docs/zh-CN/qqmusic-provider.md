@@ -21,22 +21,28 @@ QQ 的 endpoint、请求参数、响应别名和时间单位统一归到 `qm-api
 不是受支持的第三方 SDK。
 
 YAQMC 不渲染密码框、不读取腾讯页面中输入的凭据、不导入浏览器 Cookie、不绕过 DRM/会员/地区权益，
-也不嵌入第一方私密客户端 secret。账号功能已实现，但真实账号写入验收仍显式 pending。
+也不嵌入第一方私密客户端 secret。确定性测试和针对性 live 检查与完整的真实账号验收矩阵分开记录。
 
 ## 公开与账号能力
 
-当前规范化能力包括基于 pinned `qm-api-rs` `search_by_type` 的歌曲/歌手/专辑/歌单/MV 分类搜索、song/album/singer
-typed 详情，以及通过 `singer.get_songs_list/get_album_list/get_mv_list` 获取的歌手歌曲、专辑和 MV 分页。
-React 与 Electron 层不拼接上游 API 路由。其余公开能力包括访客歌单、榜单、QRC/LRC、清晰 vkey、账号授权 EVkey、封面
-缓存；账号扩展包括 OAuth、资料、收藏、自建/收藏歌单、条件性最近播放、权益和播放 vkey。
+当前规范化能力包括基于 pinned `qm-api-rs` `search_by_type` 的歌曲/歌手/专辑/歌单/MV 分类搜索、歌曲副标题与
+“原唱”标记、song/album/singer typed 详情，以及通过 `singer.get_songs_list/get_album_list/get_mv_list` 获取的
+歌手歌曲、专辑和 MV 分页。React 与 Electron 层不拼接上游 API 路由。公开与账号能力还包括访客歌单、榜单、
+QRC/LRC、清晰 vkey、账号授权 EVkey、封面缓存、MV 详情与 `MvStreamProxy` 播放代理、评论/回复/点赞与 IP 属地、
+专用 `GetFeedBullets` 弹幕、资料、收藏、自建/收藏歌单、条件性最近播放、权益、播放 vkey、官方听歌档案/收听报告、
+默认关闭的 `imusic_tj` 时长上报，以及跨设备续播预览/上报与设备匹配。
 
 搜索在有当前 profile 会话时使用该会话快照作为 CGI 身份，否则回退访客身份；搜索结果缓存仍是公开目录
 数据。上游业务限流会等待一个有界延迟后重试一次，新的输入或页面离开会取消旧请求。
 
-QQ 和微信登录在受限制无痕 Electron `BrowserWindow` 打开 `graph.qq.com` 或 `open.weixin.qq.com`，只接受注册的
-`y.qq.com/portal/wx_redirect.html` 回调。Rust 校验 provider 类型、return URL、唯一 CSRF state 和 code，
-再交换会话。OAuth 窗口无账号命令权限、拒绝 popup，也不读取 cookie/password。手机号登录和浏览器
-会话导入不支持。
+桌面扫码使用 Desktop profile 创建 PC QR 会话（`QRLoginType::Pc`），使 QQ 音乐 App 扫码后得到桌面身份，而不是
+移动端身份；旧移动端 QR 辅助路径只留作内部兼容能力，不是桌面端当前 UI 路径。QQ 和微信登录在受限制无痕
+Electron `BrowserWindow` 打开腾讯授权页，只接受注册的 `y.qq.com/portal/wx_redirect.html` 回调。Rust 校验
+provider 类型、return URL、唯一 CSRF state 和有界 code 后再交换会话。OAuth 窗口无账号命令权限、拒绝 popup，
+也不向 YAQMC 暴露 cookie 或 password。
+
+手机号登录通过 Android profile 的 CGI 边界发送验证码并校验手机号与验证码；需要安全验证时，在临时隔离窗口中
+完成官方桥接。浏览器 Cookie/会话导入仍不支持。
 
 账号 transport 只允许精确审核的腾讯 HTTPS host，禁系统代理和自动重定向，响应 `Set-Cookie` 按秘密处理。
 “参考源码相关、真实验收 pending”不能被宣传成官方或已稳定协议。
@@ -67,6 +73,7 @@ QQ 和微信登录在受限制无痕 Electron `BrowserWindow` 打开 `graph.qq.c
 
 公开元数据缓存 15 分钟或 24 小时，歌词 30 天；账号页面使用短 TTL 且认证错误不跨会话 stale 回退。
 确定性 fixture 不含秘密。真实 provider ignored tests 覆盖公开搜索、专辑、榜单、歌词、封面、音源、下载、
-解码、真实时钟、暂停、seek 与输出；所有者控制的 OAuth/收藏/歌单矩阵仍待执行。
+解码、真实时钟、暂停、seek 与输出；部分账号、评论、统计和跨设备路径已有针对性 live 检查，但覆盖全部登录与写操作的
+完整所有者控制矩阵仍是单独验收门禁。
 
 接口变化时应只修改边界 DTO/parser 和脱敏 fixture，不能把上游字段直接推入 React。
