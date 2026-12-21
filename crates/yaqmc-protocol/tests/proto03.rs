@@ -9,7 +9,7 @@ use yaqmc_protocol::{
 #[test]
 fn registry_is_the_method_single_source_of_truth() {
     let registry = methods();
-    assert_eq!(registry.len(), 205 + PROTOCOL_ONLY_METHODS.len());
+    assert_eq!(registry.len(), 206 + PROTOCOL_ONLY_METHODS.len());
     let names: HashSet<&str> = registry.iter().map(|spec| spec.name).collect();
     assert_eq!(names.len(), registry.len());
     assert!(method("player_snapshot").is_some());
@@ -236,6 +236,26 @@ fn account_and_plugin_methods_are_main_window_only() {
         account.allowed_origins,
         [WindowOrigin::Host, WindowOrigin::Main].as_slice()
     );
+
+    for name in ["provider_auth_phone_send", "provider_auth_phone_verify"] {
+        let spec = method(name).expect(name);
+        assert_eq!(spec.owner, MethodOwner::Core);
+        assert!(spec.main_window_only);
+        assert_eq!(
+            spec.allowed_origins,
+            [WindowOrigin::Host, WindowOrigin::Main].as_slice()
+        );
+        authorize(WindowOrigin::Main, name).expect("main phone login method");
+        authorize(WindowOrigin::Host, name).expect("trusted host phone login method");
+        for origin in [
+            WindowOrigin::LyricsDesktop,
+            WindowOrigin::LyricsIsland,
+            WindowOrigin::LyricsDesktopUnlock,
+            WindowOrigin::LyricsIslandUnlock,
+        ] {
+            assert!(authorize(origin, name).is_err(), "{name} from {origin:?}");
+        }
+    }
 
     let plugin = method("plugin_install").expect("plugin");
     assert_eq!(plugin.owner, MethodOwner::Core);

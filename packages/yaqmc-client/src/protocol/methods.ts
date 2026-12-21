@@ -54,6 +54,7 @@ import type {
   OAuthPrepareResult,
   PingResult,
   PhoneLoginCodeResult,
+  PhoneSecurityVerificationResult,
   PlatformDiagnostics,
   PlayReportStatus,
   PlayTracksRequest,
@@ -218,6 +219,7 @@ export const MIGRATED_METHOD_NAMES = [
   'qqmusic_delete_playlist',
   'qqmusic_set_playlist_collected',
   'qqmusic_auth_start',
+  'qqmusic_auth_phone_security',
   'qqmusic_auth_oauth_start',
   'qqmusic_auth_heartbeat',
   'qqmusic_auth_cancel',
@@ -604,6 +606,7 @@ export type MethodParams = Exhaustive<{
   qqmusic_delete_playlist: NamedRequest<DeletePlaylistRequest>;
   qqmusic_set_playlist_collected: NamedRequest<CollectPlaylistRequest>;
   qqmusic_auth_start: void;
+  qqmusic_auth_phone_security: { securityUrl: string };
   qqmusic_auth_oauth_start: { loginProvider: AccountLoginMethod };
   qqmusic_auth_heartbeat: { attemptId: string; ownerLeaseId: string };
   qqmusic_auth_cancel: { attemptId: string };
@@ -862,6 +865,7 @@ export type MethodResult = Exhaustive<{
   qqmusic_delete_playlist: PlaylistMutationResult;
   qqmusic_set_playlist_collected: PlaylistMutationResult;
   qqmusic_auth_start: AccountSnapshot;
+  qqmusic_auth_phone_security: PhoneSecurityVerificationResult;
   qqmusic_auth_oauth_start: AccountSnapshot;
   qqmusic_auth_heartbeat: AccountSnapshot;
   qqmusic_auth_cancel: AccountSnapshot;

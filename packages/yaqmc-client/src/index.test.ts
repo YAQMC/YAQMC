@@ -37,8 +37,8 @@ describe('@yaqmc/client protocol mirror', () => {
     expect(FRAME_HARD_CAP_BYTES).toBe(32 * 1024 * 1024);
   });
 
-  it('mirrors 205 migrated methods plus 26 protocol-only methods', () => {
-    expect(MIGRATED_METHOD_NAMES).toHaveLength(205);
+  it('mirrors 206 migrated methods plus 26 protocol-only methods', () => {
+    expect(MIGRATED_METHOD_NAMES).toHaveLength(206);
     expect(MIGRATED_METHOD_NAMES).toContain('player_set_sleep_timer');
     expect(MIGRATED_METHOD_NAMES).toContain('player_get_sleep_timer');
     expect(MIGRATED_METHOD_NAMES).toContain('provider_comments_cancel');
@@ -50,10 +50,11 @@ describe('@yaqmc/client protocol mirror', () => {
     expect(MIGRATED_METHOD_NAMES).toContain('provider_device_playback_takeover');
     expect(MIGRATED_METHOD_NAMES).toContain('qqmusic_account_listening_statistics');
     expect(MIGRATED_METHOD_NAMES).toContain('qqmusic_account_listening_statistics_detail');
+    expect(MIGRATED_METHOD_NAMES).toContain('qqmusic_auth_phone_security');
     expect(PROTOCOL_ONLY_METHODS).toHaveLength(26);
     expect(PROTOCOL_ONLY_METHODS).toContain('app_preferences_set_surface_enabled');
-    expect(METHOD_NAMES).toHaveLength(231);
-    expect(new Set(METHOD_NAMES).size).toBe(231);
+    expect(METHOD_NAMES).toHaveLength(232);
+    expect(new Set(METHOD_NAMES).size).toBe(232);
   });
 
   it('mirrors ADR-004 core and host event channels', () => {

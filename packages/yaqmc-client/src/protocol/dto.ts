@@ -502,6 +502,8 @@ export const PROVIDER_ERROR_CODES = [
   'timeout',
   'authentication-expired',
   'authorization-rejected',
+  'verification-code-invalid',
+  'device-limit',
   'entitlement-unavailable',
   'entitlement-unknown',
   'client-unsupported',
@@ -952,6 +954,10 @@ export interface PhoneLoginCodeResult {
   attemptId?: string;
   securityUrl?: string;
   expiresAtMs?: number;
+}
+
+export interface PhoneSecurityVerificationResult {
+  status: 'verified' | 'rejected' | 'cancelled';
 }
 
 export interface AccountLoginMethodDescriptor {

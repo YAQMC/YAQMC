@@ -9,6 +9,9 @@ use yaqmc_core::{
     credentials::{CredentialError, CredentialStore},
     storage::StorageService,
 };
+use yaqmc_provider_api::{
+    AccountLoginFlow, AccountLoginMethodDescriptor, MusicProvider, ProviderRegistry,
+};
 use yaqmc_provider_qqmusic::qqmusic::{OAuthLoginProvider, QQMusicService};
 
 #[test]
@@ -248,4 +251,47 @@ async fn qqmusic_service_and_oauth_policy_are_provider_owned() {
         .cancel_oauth_login(&launch.attempt_id)
         .await
         .expect("portable OAuth cancellation");
+}
+
+#[tokio::test]
+async fn qqmusic_registry_advertises_oauth_qr_and_wechat_login_methods() {
+    let root = tempdir().expect("temporary storage root");
+    let service = QQMusicService::new(
+        Arc::new(
+            StorageService::open(root.path().join("data"), root.path().join("cache"))
+                .expect("temporary storage"),
+        ),
+        Arc::new(TestCredentialStore::default()),
+        root.path().join("fixtures"),
+    )
+    .expect("in-tree QQ Music provider");
+    let provider: Arc<dyn MusicProvider> = Arc::new(service);
+    let registry = ProviderRegistry::new("qqmusic", [provider]).expect("provider registry");
+    let account = registry
+        .require_account_provider("qqmusic")
+        .expect("QQ Music account provider");
+
+    assert_eq!(
+        account
+            .account_login_methods()
+            .await
+            .expect("account login methods"),
+        vec![
+            AccountLoginMethodDescriptor {
+                id: "qq".to_owned(),
+                label: "QQ".to_owned(),
+                flow: AccountLoginFlow::OAuth,
+            },
+            AccountLoginMethodDescriptor {
+                id: "qqmusic".to_owned(),
+                label: "QQ Music".to_owned(),
+                flow: AccountLoginFlow::Qr,
+            },
+            AccountLoginMethodDescriptor {
+                id: "wechat".to_owned(),
+                label: "WeChat".to_owned(),
+                flow: AccountLoginFlow::OAuth,
+            },
+        ]
+    );
 }

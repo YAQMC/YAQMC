@@ -342,12 +342,12 @@ const METHODS: &[MethodSpec] = &[
     spec(
         "provider_auth_phone_send",
         MethodOwner::Core,
-        OriginClass::Host,
+        OriginClass::Main,
     ),
     spec(
         "provider_auth_phone_verify",
         MethodOwner::Core,
-        OriginClass::Host,
+        OriginClass::Main,
     ),
     spec(
         "provider_auth_oauth_start",
@@ -470,6 +470,11 @@ const METHODS: &[MethodSpec] = &[
         OriginClass::Main,
     ),
     spec("qqmusic_auth_start", MethodOwner::Core, OriginClass::Main),
+    spec(
+        "qqmusic_auth_phone_security",
+        MethodOwner::Host,
+        OriginClass::Main,
+    ),
     spec(
         "qqmusic_auth_oauth_start",
         MethodOwner::Host,
@@ -947,7 +952,9 @@ const fn timeout_class(name: &str) -> TimeoutClass {
         || const_eq(name, "core_shutdown_prepare")
     {
         TimeoutClass::Long
-    } else if const_eq(name, "provider_auth_oauth_start") {
+    } else if const_eq(name, "provider_auth_oauth_start")
+        || const_eq(name, "qqmusic_auth_phone_security")
+    {
         TimeoutClass::Authorization
     } else {
         TimeoutClass::Standard

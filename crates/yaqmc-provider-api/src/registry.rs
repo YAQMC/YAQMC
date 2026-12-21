@@ -761,18 +761,24 @@ impl AccountProvider for LegacyCapabilityAdapter {
     }
 
     async fn account_login_methods(&self) -> ProviderResult<Vec<AccountLoginMethodDescriptor>> {
-        Ok(vec![
-            AccountLoginMethodDescriptor {
-                id: "qq".to_owned(),
-                label: "QQ".to_owned(),
-                flow: AccountLoginFlow::OAuth,
-            },
-            AccountLoginMethodDescriptor {
-                id: "wechat".to_owned(),
-                label: "WeChat".to_owned(),
-                flow: AccountLoginFlow::OAuth,
-            },
-        ])
+        let mut methods = vec![AccountLoginMethodDescriptor {
+            id: "qq".to_owned(),
+            label: "QQ".to_owned(),
+            flow: AccountLoginFlow::OAuth,
+        }];
+        if self.profile.provider_id == "qqmusic" {
+            methods.push(AccountLoginMethodDescriptor {
+                id: "qqmusic".to_owned(),
+                label: "QQ Music".to_owned(),
+                flow: AccountLoginFlow::Qr,
+            });
+        }
+        methods.push(AccountLoginMethodDescriptor {
+            id: "wechat".to_owned(),
+            label: "WeChat".to_owned(),
+            flow: AccountLoginFlow::OAuth,
+        });
+        Ok(methods)
     }
 
     async fn account_prepare_login(

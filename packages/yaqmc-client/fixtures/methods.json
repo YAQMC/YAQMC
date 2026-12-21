@@ -742,9 +742,10 @@
   },
   {
     "allowedOrigins": [
-      "host"
+      "host",
+      "main"
     ],
-    "mainWindowOnly": false,
+    "mainWindowOnly": true,
     "name": "provider_auth_phone_send",
     "owner": "core",
     "requestCap": 1048576,
@@ -754,9 +755,10 @@
   },
   {
     "allowedOrigins": [
-      "host"
+      "host",
+      "main"
     ],
-    "mainWindowOnly": false,
+    "mainWindowOnly": true,
     "name": "provider_auth_phone_verify",
     "owner": "core",
     "requestCap": 1048576,
@@ -1296,6 +1298,19 @@
     "responseCap": 1048576,
     "timeoutClass": "standard",
     "timeoutMs": 30000
+  },
+  {
+    "allowedOrigins": [
+      "host",
+      "main"
+    ],
+    "mainWindowOnly": true,
+    "name": "qqmusic_auth_phone_security",
+    "owner": "host",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "authorization",
+    "timeoutMs": 600000
   },
   {
     "allowedOrigins": [
