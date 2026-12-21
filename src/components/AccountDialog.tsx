@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  supportsPhoneLogin,
+  usePhoneLogin,
+  type PhoneLoginFailure,
+} from '../application/account-phone-login';
 import { useAccountStore, type AccountRuntimeError } from '../application/account-runtime';
 import { useMusicProvider } from '../application/provider-context';
 import type { AccountLoginMethodDescriptor, AccountSnapshot } from '../domain/music';
@@ -10,9 +15,30 @@ const FALLBACK_LOGIN_METHODS: readonly AccountLoginMethodDescriptor[] = [
   { id: 'qq', label: 'QQ', flow: 'oauth' },
   { id: 'wechat', label: 'WeChat', flow: 'oauth' },
 ];
+const FALLBACK_QQ_MUSIC_LOGIN_METHODS: readonly AccountLoginMethodDescriptor[] = [
+  { id: 'qq', label: 'QQ', flow: 'oauth' },
+  { id: 'qqmusic', label: 'QQ Music', flow: 'qr' },
+  { id: 'wechat', label: 'WeChat', flow: 'oauth' },
+];
 const FALLBACK_SPOTIFY_LOGIN_METHODS: readonly AccountLoginMethodDescriptor[] = [
   { id: 'browser-oauth', label: 'Spotify browser login (PKCE)', flow: 'oauth' },
 ];
+const PHONE_ERROR_KEYS = {
+  'verification-code-invalid': 'phoneErrorVerificationCodeInvalid',
+  'device-limit': 'phoneErrorDeviceLimit',
+  'invalid-request': 'phoneErrorInvalidRequest',
+  'rate-limited': 'phoneErrorRateLimited',
+  network: 'phoneErrorNetwork',
+  rejected: 'phoneErrorRejected',
+  cancelled: 'phoneErrorCancelled',
+  'session-expired': 'phoneErrorSessionExpired',
+  'verification-code-expired': 'phoneErrorCodeExpired',
+  'captcha-required': 'phoneErrorCaptchaRequired',
+  'security-rejected': 'phoneErrorSecurityRejected',
+  'security-cancelled': 'phoneErrorSecurityCancelled',
+  'security-unavailable': 'phoneErrorSecurityUnavailable',
+  protocol: 'phoneErrorProtocol',
+} as const satisfies Record<PhoneLoginFailure, string>;
 
 function hasQrLoginFallback(provider: { id?: string; displayName: string }): boolean {
   const identity = `${provider.id ?? ''} ${provider.displayName}`.toLowerCase();
@@ -23,7 +49,7 @@ function fallbackLoginMethodsForProvider(provider: {
   id?: string;
   displayName: string;
 }): readonly AccountLoginMethodDescriptor[] {
-  if (provider.id === 'qqmusic') return FALLBACK_LOGIN_METHODS;
+  if (provider.id === 'qqmusic') return FALLBACK_QQ_MUSIC_LOGIN_METHODS;
   const identity = `${provider.id ?? ''} ${provider.displayName}`.toLowerCase();
   return identity.includes('spotify') ? FALLBACK_SPOTIFY_LOGIN_METHODS : [];
 }
@@ -42,6 +68,16 @@ function safeQrProjection(value: string | null): string | null {
     /^data:image\/(?:png|jpeg);base64,[a-z0-9+/]+={0,2}$/i.test(value)
     ? value
     : null;
+}
+
+function formatExpiryTime(expiresAtMs: number, locale: string): string | null {
+  const date = new Date(expiresAtMs);
+  if (!Number.isFinite(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+  } catch {
+    return date.toLocaleTimeString();
+  }
 }
 
 function stateMessage(
@@ -103,7 +139,7 @@ function stateMessage(
 
 export function AccountDialog() {
   const provider = useMusicProvider();
-  const { t } = useTranslation('accountDialog');
+  const { t, i18n } = useTranslation('accountDialog');
   const { t: common } = useTranslation('common');
   const dialogOpen = useAccountStore((state) => state.dialogOpen);
   const snapshot = useAccountStore((state) => state.snapshot);
@@ -119,6 +155,7 @@ export function AccountDialog() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const accountProvider = isAccountMusicProvider(provider) ? provider : null;
+  const phoneLogin = usePhoneLogin({ provider: accountProvider, dialogOpen, snapshot });
   const providerLabel = provider.id === 'qqmusic' ? 'QQ 音乐' : provider.displayName;
   const [loadedLoginMethods, setLoadedLoginMethods] = useState<{
     provider: NonNullable<typeof accountProvider>;
@@ -183,9 +220,20 @@ export function AccountDialog() {
     canStart &&
     (snapshot.capabilities.qrLogin || hasQrLoginFallback(accountProvider)) &&
     loginMethods.length === 0;
-  const hasLoginAction = loginMethods.length > 0 || canStartQrLogin;
+  const phoneSupported = supportsPhoneLogin(accountProvider);
+  const hasLoginAction = loginMethods.length > 0 || canStartQrLogin || phoneSupported;
 
-  const close = () => void closeDialog(accountProvider);
+  const close = () => {
+    if (phoneLogin.phone.open) {
+      const snapshotOwnsPhoneAttempt =
+        isOwnedState(snapshot) &&
+        'attemptId' in snapshot &&
+        Boolean(phoneLogin.phone.attemptId) &&
+        snapshot.attemptId === phoneLogin.phone.attemptId;
+      phoneLogin.dismiss(!snapshotOwnsPhoneAttempt);
+    }
+    void closeDialog(accountProvider);
+  };
   const trapFocus = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -194,8 +242,9 @@ export function AccountDialog() {
     }
     if (event.key !== 'Tab') return;
     const focusable = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input') ??
-        [],
+      dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled)',
+      ) ?? [],
     );
     if (focusable.length === 0) return;
     const first = focusable[0];
@@ -210,6 +259,24 @@ export function AccountDialog() {
     }
   };
 
+  const phone = phoneLogin.phone;
+  const phoneAttemptActive = phone.attemptId !== null;
+  const phoneExpiresAt =
+    phone.expiresAtMs === null
+      ? null
+      : formatExpiryTime(phone.expiresAtMs, i18n.resolvedLanguage ?? i18n.language);
+  const phoneSendLabel = phone.sending
+    ? t('phoneSendingCode')
+    : phoneAttemptActive
+      ? phoneLogin.remainingSeconds > 0
+        ? t('phoneResendIn', { seconds: phoneLogin.remainingSeconds })
+        : t('phoneResend')
+      : t('phoneSendCode');
+  const phoneSecurityAvailable =
+    phone.securityUrl !== null &&
+    !phoneAttemptActive &&
+    typeof accountProvider.verifyPhoneLoginSecurity === 'function';
+
   return (
     <div className="account-dialog-backdrop">
       <div
@@ -219,6 +286,7 @@ export function AccountDialog() {
         aria-modal="true"
         aria-labelledby="account-dialog-title"
         data-login-state={snapshot.state}
+        data-phone-login={phone.open ? 'open' : 'closed'}
         onKeyDown={trapFocus}
       >
         <header className="account-dialog__header">
@@ -240,91 +308,237 @@ export function AccountDialog() {
         </header>
 
         <div className="account-dialog__body">
-          <p role="status" aria-live="polite">
-            {stateMessage(snapshot, effectiveError, t, providerLabel, accountProvider.id)}
-          </p>
-          {qrImage && (
-            <div className="account-dialog__qr">
-              <img src={qrImage} alt={t('scanAlt', { provider: providerLabel })} />
-            </div>
+          {phone.open ? (
+            <form
+              className="account-dialog__phone"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (phoneAttemptActive) void phoneLogin.verifyCode();
+                else void phoneLogin.sendCode();
+              }}
+            >
+              <p className="account-dialog__phone-description">{t('phoneDescription')}</p>
+              <div className="account-dialog__phone-row">
+                <label className="account-dialog__field account-dialog__field--country">
+                  <span>{t('phoneCountryCode')}</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-country-code"
+                    value={phone.countryCode}
+                    disabled={phoneLogin.busy || phoneAttemptActive}
+                    onChange={(event) => phoneLogin.updateCountryCode(event.target.value)}
+                  />
+                </label>
+                <label className="account-dialog__field account-dialog__field--number">
+                  <span>{t('phoneNumber')}</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={phone.phone}
+                    disabled={phoneLogin.busy || phoneAttemptActive}
+                    onChange={(event) => phoneLogin.updatePhone(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="account-dialog__phone-row account-dialog__phone-row--code">
+                <label className="account-dialog__field">
+                  <span>{t('phoneVerificationCode')}</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={phone.code}
+                    disabled={phoneLogin.busy || !phoneAttemptActive}
+                    onChange={(event) => phoneLogin.updateCode(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button button--secondary account-dialog__phone-send"
+                  disabled={
+                    !phoneLogin.canSend || (phone.securityUrl !== null && !phoneAttemptActive)
+                  }
+                  onClick={() => void phoneLogin.sendCode()}
+                >
+                  {phoneSendLabel}
+                </button>
+              </div>
+              <div className="account-dialog__phone-feedback" aria-live="polite">
+                {phone.verifyingSecurity && (
+                  <small className="account-dialog__phone-status" role="status">
+                    {t('phoneVerifyingSecurity')}
+                  </small>
+                )}
+                {phone.notice === 'code-sent' && (
+                  <small className="account-dialog__phone-status" role="status">
+                    {t('phoneCodeSent')}
+                  </small>
+                )}
+                {phoneAttemptActive && phoneExpiresAt && (
+                  <small className="account-dialog__phone-expiry">
+                    {t('phoneExpires', { time: phoneExpiresAt })}
+                  </small>
+                )}
+                {phone.securityUrl && !phoneAttemptActive && (
+                  <small className="account-dialog__phone-status">{t('phoneSecurityHint')}</small>
+                )}
+                {phone.error && (
+                  <small className="account-dialog__phone-error" role="alert">
+                    {t(PHONE_ERROR_KEYS[phone.error])}
+                  </small>
+                )}
+              </div>
+            </form>
+          ) : (
+            <>
+              <p role="status" aria-live="polite">
+                {stateMessage(snapshot, effectiveError, t, providerLabel, accountProvider.id)}
+              </p>
+              {qrImage && (
+                <div className="account-dialog__qr">
+                  <img src={qrImage} alt={t('scanAlt', { provider: providerLabel })} />
+                </div>
+              )}
+              {canStart && hasLoginAction && (
+                <small className="account-dialog__notice">
+                  {t(
+                    canStartQrLogin || loginMethods[0]?.flow === 'qr' ? 'qrNotice' : 'oauthNotice',
+                    {
+                      provider: providerLabel,
+                    },
+                  )}
+                </small>
+              )}
+              {canStart && !hasLoginAction && (
+                <small className="account-dialog__notice">{t('noMethods')}</small>
+              )}
+              {busy && <small>{t('busy')}</small>}
+            </>
           )}
-          {canStart && hasLoginAction && (
-            <small className="account-dialog__notice">
-              {t(canStartQrLogin || loginMethods[0]?.flow === 'qr' ? 'qrNotice' : 'oauthNotice', {
-                provider: providerLabel,
-              })}
-            </small>
-          )}
-          {canStart && !hasLoginAction && (
-            <small className="account-dialog__notice">{t('noMethods')}</small>
-          )}
-          {busy && <small>{t('busy')}</small>}
         </div>
 
         <footer className="account-dialog__actions">
-          {canStartQrLogin && (
-            <button
-              type="button"
-              className="button button--primary"
-              disabled={busy}
-              onClick={() => void startQrLogin(accountProvider)}
-            >
-              {t('signInQr')}
-            </button>
-          )}
-          {canStart &&
-            loginMethods.map((method, index) => (
+          {phone.open ? (
+            <>
               <button
-                key={method.id}
                 type="button"
-                className={`button ${index === 0 ? 'button--primary' : 'button--secondary'}`}
-                disabled={busy}
-                onClick={() =>
-                  void (method.flow === 'qr'
-                    ? startQrLogin(accountProvider)
-                    : startLogin(accountProvider, method.id))
-                }
+                className="button button--secondary"
+                onClick={() => phoneLogin.dismiss()}
               >
-                {method.id === 'qq'
-                  ? terminal
-                    ? t('retry')
-                    : t('signInQq')
-                  : method.id === 'wechat'
-                    ? t('signInWechat')
-                    : method.flow === 'qr'
-                      ? t('signInQr')
-                      : method.label}
+                {t('phoneBack')}
               </button>
-            ))}
-          {snapshot.state === 'expired' && snapshot.capabilities.qrLogin && (
-            <button
-              type="button"
-              className="button button--secondary"
-              disabled={busy}
-              onClick={() => void refreshQr(accountProvider)}
-            >
-              {t('refresh')}
-            </button>
-          )}
-          {waiting && (
-            <button
-              type="button"
-              className="button button--secondary"
-              disabled={busy}
-              onClick={() => void cancelLogin(accountProvider)}
-            >
-              {t('cancel')}
-            </button>
-          )}
-          {snapshot.state === 'authenticated' && (
-            <button
-              type="button"
-              className="button button--secondary"
-              disabled={busy}
-              onClick={() => void signOut(accountProvider)}
-            >
-              {busy ? t('signingOut') : t('signOut')}
-            </button>
+              {phoneAttemptActive && (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={phoneLogin.busy}
+                  onClick={phoneLogin.changeNumber}
+                >
+                  {t('phoneChangeNumber')}
+                </button>
+              )}
+              {phoneSecurityAvailable && (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={phoneLogin.busy}
+                  onClick={() => void phoneLogin.verifySecurity()}
+                >
+                  {phone.verifyingSecurity ? t('busy') : t('phoneOpenSecurity')}
+                </button>
+              )}
+              {phoneAttemptActive && (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={!phoneLogin.canVerify}
+                  onClick={() => void phoneLogin.verifyCode()}
+                >
+                  {phone.verifying ? t('busy') : t('phoneSubmit')}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {canStartQrLogin && (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={busy}
+                  onClick={() => void startQrLogin(accountProvider)}
+                >
+                  {t('signInQr')}
+                </button>
+              )}
+              {canStart &&
+                loginMethods.map((method, index) => (
+                  <button
+                    key={method.id}
+                    type="button"
+                    className={`button ${index === 0 ? 'button--primary' : 'button--secondary'}`}
+                    disabled={busy}
+                    onClick={() =>
+                      void (method.flow === 'qr'
+                        ? startQrLogin(accountProvider)
+                        : startLogin(accountProvider, method.id))
+                    }
+                  >
+                    {method.id === 'qq'
+                      ? terminal
+                        ? t('retry')
+                        : t('signInQq')
+                      : method.id === 'qqmusic'
+                        ? t('signInQqMusic')
+                        : method.id === 'wechat'
+                          ? t('signInWechat')
+                          : method.flow === 'qr'
+                            ? t('signInQr')
+                            : method.label}
+                  </button>
+                ))}
+              {canStart && phoneSupported && (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={busy}
+                  onClick={phoneLogin.open}
+                >
+                  {t('signInPhone')}
+                </button>
+              )}
+              {snapshot.state === 'expired' && snapshot.capabilities.qrLogin && (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={busy}
+                  onClick={() => void refreshQr(accountProvider)}
+                >
+                  {t('refresh')}
+                </button>
+              )}
+              {waiting && (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={busy}
+                  onClick={() => void cancelLogin(accountProvider)}
+                >
+                  {t('cancel')}
+                </button>
+              )}
+              {snapshot.state === 'authenticated' && (
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={busy}
+                  onClick={() => void signOut(accountProvider)}
+                >
+                  {busy ? t('signingOut') : t('signOut')}
+                </button>
+              )}
+            </>
           )}
         </footer>
       </div>

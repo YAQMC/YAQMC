@@ -60,6 +60,110 @@
   padding-block: 10px;
 }
 
+.account-dialog__phone {
+  display: grid;
+  width: 100%;
+  gap: 14px;
+  color: var(--text);
+  text-align: left;
+}
+
+.account-dialog__phone-description {
+  max-width: 42ch;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.account-dialog__phone-row {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.42fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.account-dialog__phone-row--code {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.account-dialog__field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.account-dialog__field > span {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.account-dialog__field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  outline: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.account-dialog__field input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+}
+
+.account-dialog__field input:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid color-mix(in srgb, var(--focus) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.account-dialog__field input:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.account-dialog__phone-send {
+  min-width: 116px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.account-dialog__phone-feedback {
+  display: grid;
+  min-height: 1.25rem;
+  gap: 5px;
+}
+
+.account-dialog__phone-status,
+.account-dialog__phone-expiry {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.account-dialog__phone-error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+@media (max-width: 420px) {
+  .account-dialog__phone-row--code {
+    grid-template-columns: 1fr;
+  }
+
+  .account-dialog__phone-send {
+    width: 100%;
+  }
+}
 @media (max-width: 599px), (orientation: landscape) and (max-width: 959px) and (max-height: 599px) {
   .account-dialog-backdrop {
     padding: 0;

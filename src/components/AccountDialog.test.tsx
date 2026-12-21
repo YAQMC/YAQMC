@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAccountRuntimeForTest, useAccountStore } from '../application/account-runtime';
 import { ProviderContext } from '../application/provider-context';
-import type { AccountSnapshot } from '../domain/music';
+import { ProviderError, type AccountSnapshot } from '../domain/music';
 import type { AccountMusicProvider, MusicProvider } from '../providers/music-provider';
 import { AccountDialog } from './AccountDialog';
 
@@ -86,10 +86,18 @@ function stateSnapshot(state: AccountSnapshot['state']): AccountSnapshot {
 }
 
 function provider() {
+  const getAccountSnapshot = vi.fn().mockResolvedValue(stateSnapshot('guest'));
   const cancelQrLogin = vi.fn().mockResolvedValue(stateSnapshot('cancelled'));
   const startWebLogin = vi.fn().mockResolvedValue(stateSnapshot('waiting-for-confirmation'));
   const startQrLogin = vi.fn().mockResolvedValue(stateSnapshot('waiting-for-scan'));
   const refreshQrLogin = vi.fn().mockResolvedValue(stateSnapshot('waiting-for-scan'));
+  const sendPhoneLoginCode = vi.fn().mockResolvedValue({
+    status: 'sent',
+    attemptId: 'attempt-phone',
+    expiresAtMs: Date.now() + 300_000,
+  });
+  const verifyPhoneLogin = vi.fn().mockResolvedValue(stateSnapshot('authenticated'));
+  const verifyPhoneLoginSecurity = vi.fn().mockResolvedValue({ status: 'verified' });
   const fallback = vi.fn().mockRejectedValue(new Error('unused test provider method'));
   const account = Object.fromEntries(
     [
@@ -99,7 +107,6 @@ function provider() {
       'getLibrary',
       'getLyrics',
       'search',
-      'getAccountSnapshot',
       'refreshAccount',
       'heartbeatQrLogin',
       'signOut',
@@ -121,15 +128,23 @@ function provider() {
       id: 'account-test',
       displayName: 'Account Test',
       ...account,
+      getAccountSnapshot,
       cancelQrLogin,
       startWebLogin,
       startQrLogin,
       refreshQrLogin,
+      sendPhoneLoginCode,
+      verifyPhoneLogin,
+      verifyPhoneLoginSecurity,
     } as unknown as MusicProvider & AccountMusicProvider,
+    getAccountSnapshot,
     cancelQrLogin,
     startWebLogin,
     startQrLogin,
     refreshQrLogin,
+    sendPhoneLoginCode,
+    verifyPhoneLogin,
+    verifyPhoneLoginSecurity,
   };
 }
 
@@ -266,6 +281,9 @@ describe('AccountDialog', () => {
     expect(getLoginMethods).toHaveBeenCalledOnce();
     expect(account.startWebLogin).toHaveBeenCalledWith('browser-oauth', undefined);
     expect(screen.queryByRole('button', { name: 'Continue with QQ' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Sign in with phone number' }),
+    ).not.toBeInTheDocument();
     view.unmount();
   });
 
@@ -422,5 +440,206 @@ describe('AccountDialog', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(cancelQrLogin).not.toHaveBeenCalled();
+  });
+
+  it('keeps QQ OAuth intact and exposes QQ Music QR login separately', async () => {
+    const account = provider();
+    Object.assign(account.value, {
+      id: 'qqmusic',
+      displayName: 'QQ Music',
+      getLoginMethods: vi.fn().mockResolvedValue([
+        { id: 'qq', label: 'QQ', flow: 'oauth' },
+        { id: 'qqmusic', label: 'QQ Music', flow: 'qr' },
+        { id: 'wechat', label: 'WeChat', flow: 'oauth' },
+      ]),
+    });
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Continue with QQ' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Continue with WeChat' })).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: 'Scan with QQ Music' }));
+    await waitFor(() => expect(account.startQrLogin).toHaveBeenCalledWith(undefined));
+    expect(account.startWebLogin).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('sends a phone login code and verifies the entered code', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '138 0013 8000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await waitFor(() => expect(account.sendPhoneLoginCode).toHaveBeenCalledWith('13800138000', 86));
+    expect(await screen.findByText('Verification code sent. Check your messages.')).toBeVisible();
+    const code = screen.getByLabelText('Verification code');
+    expect(code).toBeEnabled();
+    fireEvent.change(code, { target: { value: '12 34 56' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() =>
+      expect(account.verifyPhoneLogin).toHaveBeenCalledWith('attempt-phone', '123456'),
+    );
+    view.unmount();
+  });
+
+  it('keeps the phone attempt active after an invalid verification code', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    account.verifyPhoneLogin.mockRejectedValueOnce(
+      new ProviderError('verification-code-invalid', 'Invalid code', false),
+    );
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await waitFor(() => expect(account.sendPhoneLoginCode).toHaveBeenCalledWith('13800138000', 86));
+    const code = await screen.findByLabelText('Verification code');
+    await waitFor(() => expect(code).toBeEnabled());
+    fireEvent.change(code, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText('The verification code is incorrect. Check it and try again.'),
+    ).toBeVisible();
+    expect(code).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Change number' })).toBeVisible();
+    view.unmount();
+  });
+
+  it('opens the security check automatically and sends the code after verification', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    const securityUrl = 'https://captcha.example.test/verify';
+    account.sendPhoneLoginCode
+      .mockResolvedValueOnce({ status: 'captcha-required', securityUrl })
+      .mockResolvedValueOnce({
+        status: 'sent',
+        attemptId: 'attempt-after-security',
+        expiresAtMs: Date.now() + 300_000,
+      });
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await waitFor(() => expect(account.verifyPhoneLoginSecurity).toHaveBeenCalledWith(securityUrl));
+    await waitFor(() => expect(account.sendPhoneLoginCode).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByLabelText('Verification code')).toBeEnabled());
+    view.unmount();
+  });
+
+  it('does not resend the code when security verification is rejected', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    const securityUrl = 'https://captcha.example.test/verify';
+    account.sendPhoneLoginCode.mockResolvedValueOnce({
+      status: 'captcha-required',
+      securityUrl,
+    });
+    account.verifyPhoneLoginSecurity.mockResolvedValueOnce({ status: 'rejected' });
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(await screen.findByText('The security check was rejected.')).toBeVisible();
+    expect(account.sendPhoneLoginCode).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Open security check' })).toBeVisible();
+    view.unmount();
+  });
+
+  it('cancels the active phone attempt when changing numbers', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Change number' })).toBeVisible(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Change number' }));
+
+    expect(account.cancelQrLogin).toHaveBeenCalledWith('attempt-phone');
+    await waitFor(() => expect(screen.getByLabelText('Phone number')).toBeEnabled());
+    view.unmount();
+  });
+
+  it('cancels a phone attempt once when closing the dialog', async () => {
+    const account = provider();
+    Object.assign(account.value, { id: 'qqmusic', displayName: 'QQ Music' });
+    const waiting = {
+      ...stateSnapshot('waiting-for-confirmation'),
+      attemptId: 'attempt-phone',
+    };
+    account.getAccountSnapshot.mockResolvedValue(waiting);
+    useAccountStore.setState({ snapshot: stateSnapshot('guest'), dialogOpen: true });
+    const view = render(
+      <ProviderContext.Provider value={account.value}>
+        <AccountDialog />
+      </ProviderContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in with phone number' }));
+    fireEvent.change(screen.getByLabelText('Phone number'), {
+      target: { value: '13800138000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await waitFor(() =>
+      expect(useAccountStore.getState().snapshot.state).toBe('waiting-for-confirmation'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(account.cancelQrLogin).toHaveBeenCalled());
+    expect(account.cancelQrLogin).toHaveBeenCalledWith('attempt-phone', undefined);
+    expect(account.cancelQrLogin).toHaveBeenCalledOnce();
+    view.unmount();
   });
 });
