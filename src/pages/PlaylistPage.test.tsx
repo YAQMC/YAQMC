@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAccountRuntimeForTest, useAccountStore } from '../application/account-runtime';
 import { initialPlayerState, usePlayerStore } from '../application/player-store';
 import { ProviderContext } from '../application/provider-context';
 import type {
+  AccountPlaylistDetail,
   AccountPlaylistSummary,
   DeletePlaylistRequest,
   PlaylistMutationResult,
@@ -79,6 +80,107 @@ describe('PlaylistPage account projection', () => {
     await i18n.changeLanguage('en-US');
     resetAccountRuntimeForTest();
     usePlayerStore.setState(initialPlayerState);
+  });
+
+  function renderPagedPlaylist() {
+    authenticatePlaylistWrites();
+    const summary = accountSummary();
+    const tracks = Array.from({ length: 102 }, (_, index) => ({
+      ...playlists[0]!.tracks[0]!,
+      id: String(index + 1),
+      title: 'Song ' + (index + 1),
+    }));
+    const page = {
+      items: tracks.slice(0, 100),
+      nextCursor: '100',
+      total: 102,
+      stale: false,
+      authRevision: 3,
+      fetchedAtMs: 1,
+    };
+    const provider = new QQMusicProvider();
+    const request = vi.spyOn(provider, 'getAccountPlaylistTracks').mockResolvedValue({
+      summary,
+      tracks: { ...page, items: tracks.slice(99), nextCursor: null },
+    });
+    render(
+      <ProviderContext value={provider}>
+        <PlaylistPage
+          playlist={{ ...playlists[0]!, tracks: page.items }}
+          accountSummary={summary}
+          accountPage={page}
+          hasMore
+        />
+      </ProviderContext>,
+    );
+    return { request, page, summary };
+  }
+
+  it.each(['off', 'all'] as const)('plays past track 100 with repeat %s', async (repeat) => {
+    usePlayerStore.getState().setRepeat(repeat);
+    const { request } = renderPagedPlaylist();
+    fireEvent.click(screen.getByRole('button', { name: /^Play Song 100 by/ }));
+    await waitFor(() => expect(usePlayerStore.getState().queue).toHaveLength(102));
+    expect(request).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Song 101')).toBeNull();
+    expect(usePlayerStore.getState().currentIndex).toBe(99);
+    act(() => usePlayerStore.getState().next());
+    expect(usePlayerStore.getState().currentIndex).toBe(100);
+    act(() => {
+      usePlayerStore.getState().next();
+      usePlayerStore.getState().next();
+    });
+    expect(usePlayerStore.getState().currentIndex).toBe(repeat === 'all' ? 0 : 101);
+    expect(usePlayerStore.getState().isPlaying).toBe(repeat === 'all');
+  });
+
+  it('shuffles the complete playlist across page boundaries', async () => {
+    renderPagedPlaylist();
+    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+    await waitFor(() => expect(usePlayerStore.getState().shuffleTraversal).toHaveLength(102));
+    expect(usePlayerStore.getState().shuffle).toBe(true);
+  });
+
+  it('queues all subsequent pages once in provider order', async () => {
+    const { request, page, summary } = renderPagedPlaylist();
+    request.mockResolvedValueOnce({
+      summary,
+      tracks: { ...page, items: page.items.slice(-1), nextCursor: 'last' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'More playlist actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add playlist to queue' }));
+    await waitFor(() => expect(usePlayerStore.getState().queue).toHaveLength(102));
+    expect(request.mock.calls.map((call) => call[1])).toEqual(['100', 'last']);
+    expect(
+      usePlayerStore
+        .getState()
+        .queue.slice(-2)
+        .map((song) => song.id),
+    ).toEqual(['101', '102']);
+  });
+
+  it('ignores a late play request after shuffle supersedes it', async () => {
+    const { request, page, summary } = renderPagedPlaylist();
+    const pending = deferred<AccountPlaylistDetail>();
+    request.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+    await waitFor(() => expect(usePlayerStore.getState().shuffle).toBe(true));
+    await act(async () => pending.resolve({ summary, tracks: { ...page, nextCursor: null } }));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/Could not load the full playlist/)).toBeNull();
+    expect(usePlayerStore.getState().shuffle).toBe(true);
+  });
+
+  it('keeps the old queue if the provider repeats a cursor', async () => {
+    usePlayerStore.getState().playTracks(playlists[0]!.tracks);
+    const previous = usePlayerStore.getState().queue;
+    const { request, page, summary } = renderPagedPlaylist();
+    request.mockResolvedValue({ summary, tracks: page });
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(await screen.findByText(/Could not load the full playlist/)).toBeVisible();
+    expect(request).toHaveBeenCalledOnce();
+    expect(usePlayerStore.getState().queue).toBe(previous);
   });
 
   it('renders ownership and capability state with a paged load-more control', () => {

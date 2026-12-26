@@ -438,6 +438,7 @@ export const zhCN = {
       loadingMore: '正在加载更多曲目…',
       rename: '重命名歌单',
       delete: '删除歌单',
+      queueError: '无法加载完整歌单，请重试。',
       addCurrentTrack: '添加当前歌曲',
       removeCurrentTrack: '移除当前歌曲',
       playlistName: '歌单名称',

@@ -17,6 +17,8 @@ React generation 与 AbortSignal 防止旧路由、旧分页或旧会话覆盖�
 
 ## 分页与投影
 
+播放、随机播放或将账号歌单加入队列时，应用先读取剩余分页，再更新队列。页面保留独立的加载进度。若读取失败，原队列保持不变。
+
 原生层把提供器 cursor 转成随机 outward cursor，并放在有大小上限、绑定 generation/resource 的内存
 注册表。原始 cursor 和身份字段不会进入 React/SQLite。收藏缓存 2 分钟，歌单和最近播放 5 分钟；键只
 含随机账号 scope 和 cursor 摘要。

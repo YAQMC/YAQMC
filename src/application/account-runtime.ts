@@ -1282,6 +1282,41 @@ async function loadAccountPlaylistResource(
   }
 }
 
+/** Read the remaining pages without advancing the visible playlist cursor. */
+export async function completePlaylistTracks(
+  provider: AccountMusicProvider,
+  summary: AccountPlaylistSummary,
+  page: Page<Song>,
+  signal: AbortSignal,
+): Promise<Song[]> {
+  const runtime = runtimeSignal(provider);
+  const requestSignal = runtime ? AbortSignal.any([signal, runtime]) : signal;
+  const cursors = new Set<string>();
+  const remaining: Song[] = [];
+  let cursor = page.nextCursor;
+  while (cursor !== null) {
+    if (cursors.has(cursor)) throw new Error('Repeated playlist cursor');
+    cursors.add(cursor);
+    const detail = scopedPlaylistDetail(
+      provider,
+      await provider.getAccountPlaylistTracks(summary, cursor, 100, requestSignal),
+    );
+    requestSignal.throwIfAborted();
+    const snapshot = useAccountStore.getState().snapshot;
+    if (
+      snapshot.state !== 'authenticated' ||
+      snapshot.revision !== page.authRevision ||
+      detail.tracks.authRevision !== page.authRevision ||
+      detail.summary.id !== summary.id
+    ) {
+      throw new Error('Playlist or account changed');
+    }
+    remaining.push(...detail.tracks.items);
+    cursor = detail.tracks.nextCursor;
+  }
+  return mergeFirstSeen(page.items, remaining, (track) => track.id);
+}
+
 export function accountPlaylistDetailToPlaylist(
   detail: AccountPlaylistDetail,
   providerLabel = 'QQ Music',

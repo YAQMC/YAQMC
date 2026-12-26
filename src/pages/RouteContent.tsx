@@ -415,6 +415,7 @@ function AccountPlaylistRoute({
           key={id}
           playlist={accountPlaylistDetailToPlaylist(detail, providerLabel)}
           accountSummary={detail.summary}
+          accountPage={detail.tracks}
           hasMore={resource.status === 'ready' && resource.nextCursor !== null}
           loadingMore={resource.status === 'loading'}
           onLoadMore={onLoadMore}

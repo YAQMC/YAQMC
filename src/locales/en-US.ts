@@ -437,6 +437,7 @@ export const enUS = {
       loadingMore: 'Loading more tracks…',
       rename: 'Rename playlist',
       delete: 'Delete playlist',
+      queueError: 'Could not load the full playlist. Please try again.',
       addCurrentTrack: 'Add current track',
       removeCurrentTrack: 'Remove current track',
       playlistName: 'Playlist name',

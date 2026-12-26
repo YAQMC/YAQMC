@@ -1,9 +1,13 @@
 import { Check, Minus, Pencil, Play, Plus, Shuffle, Trash2 } from 'lucide-react';
-import { useContext, useState, type CSSProperties, type FormEvent } from 'react';
-import { usePlaylistMutationState, useAccountStore } from '../application/account-runtime';
+import { useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import {
+  completePlaylistTracks,
+  usePlaylistMutationState,
+  useAccountStore,
+} from '../application/account-runtime';
 import { useCurrentSong, usePlayerStore } from '../application/player-store';
 import { ProviderContext } from '../application/provider-context';
-import type { AccountPlaylistSummary, Playlist } from '../domain/music';
+import type { AccountPlaylistSummary, Page, Playlist, Song } from '../domain/music';
 import { isAccountMusicProvider } from '../providers/music-provider';
 import { formatTotalDuration } from '../utils/format';
 import { TrackList } from '../components/TrackList';
@@ -15,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 
 interface PlaylistPageProps {
   playlist: Playlist;
+  accountPage?: Page<Song>;
   accountSummary?: AccountPlaylistSummary;
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -24,6 +29,7 @@ interface PlaylistPageProps {
 
 export function PlaylistPage({
   playlist,
+  accountPage,
   accountSummary,
   hasMore = false,
   loadingMore = false,
@@ -42,6 +48,38 @@ export function PlaylistPage({
   const accountProvider = provider && isAccountMusicProvider(provider) ? provider : null;
   const playTracks = usePlayerStore((state) => state.playTracks);
   const addTracksToQueue = usePlayerStore((state) => state.addTracksToQueue);
+  const request = useRef<AbortController | null>(null);
+  const [queueStatus, setQueueStatus] = useState<'loading' | 'error' | null>(null);
+  useEffect(() => () => request.current?.abort(), [accountProvider, playlist.id]);
+
+  async function withPlaylist(apply: (tracks: Song[]) => void) {
+    request.current?.abort();
+    if (!accountProvider || !accountSummary || !accountPage || accountPage.nextCursor === null) {
+      setQueueStatus(null);
+      apply(playlist.tracks);
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    const { queueEntries } = usePlayerStore.getState();
+    setQueueStatus('loading');
+    let tracks: Song[];
+    try {
+      tracks = await completePlaylistTracks(
+        accountProvider,
+        accountSummary,
+        accountPage,
+        controller.signal,
+      );
+    } catch {
+      if (!controller.signal.aborted) setQueueStatus('error');
+      return;
+    }
+    if (controller.signal.aborted) return;
+    setQueueStatus(null);
+    if (usePlayerStore.getState().queueEntries === queueEntries) apply(tracks);
+  }
+
   const shuffle = usePlayerStore((state) => state.shuffle);
   const currentSong = useCurrentSong();
   const projectedSummary = useAccountStore((state) => {
@@ -167,7 +205,7 @@ export function PlaylistPage({
               type="button"
               className="button button--primary"
               disabled={playlist.tracks.length === 0}
-              onClick={() => playTracks(playlist.tracks, undefined, false, origin)}
+              onClick={() => withPlaylist((tracks) => playTracks(tracks, undefined, false, origin))}
             >
               <Play size={16} fill="currentColor" />
               {t('play')}
@@ -177,7 +215,9 @@ export function PlaylistPage({
               className="button button--secondary"
               aria-pressed={shuffle}
               disabled={playlist.tracks.length === 0}
-              onClick={() => playTracks(playlist.tracks, undefined, !shuffle, origin)}
+              onClick={() =>
+                withPlaylist((tracks) => playTracks(tracks, undefined, !shuffle, origin))
+              }
             >
               <Shuffle size={16} />
               {shuffle ? t('ordered') : t('shuffle')}
@@ -185,7 +225,7 @@ export function PlaylistPage({
             <ActionMenu label={t('more')} className="detail-hero__icon-action">
               <ActionMenuItem
                 disabled={playlist.tracks.length === 0}
-                onClick={() => addTracksToQueue(playlist.tracks)}
+                onClick={() => withPlaylist(addTracksToQueue)}
               >
                 {t('addToQueue')}
               </ActionMenuItem>
@@ -277,6 +317,9 @@ export function PlaylistPage({
               </button>
             </div>
           )}
+          {queueStatus && (
+            <p role="status">{queueStatus === 'loading' ? t('loadingMore') : t('queueError')}</p>
+          )}
           {notice && (
             <p className="account-playlist-mutation-notice" role="status">
               {t(`mutation.${notice.operation}.${notice.outcome}`)}
@@ -289,7 +332,14 @@ export function PlaylistPage({
         {playlist.tracks.length === 0 && !hasMore && !loadingMore ? (
           <EmptyState size="inline" title={t('empty')} announce="status" />
         ) : (
-          <TrackList tracks={playlist.tracks} showAlbum origin={origin} />
+          <TrackList
+            tracks={playlist.tracks}
+            showAlbum
+            origin={origin}
+            onPlayTrack={(id) =>
+              withPlaylist((tracks) => playTracks(tracks, id, undefined, origin))
+            }
+          />
         )}
         {(hasMore || loadingMore) && (
           <div className="account-library-pagination">

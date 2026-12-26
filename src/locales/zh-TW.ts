@@ -438,6 +438,7 @@ export const zhTW = {
       loadingMore: '正在載入更多曲目…',
       rename: '重新命名歌單',
       delete: '刪除歌單',
+      queueError: '無法載入完整歌單，請重試。',
       addCurrentTrack: '添加當前歌曲',
       removeCurrentTrack: '移除當前歌曲',
       playlistName: '歌單名稱',

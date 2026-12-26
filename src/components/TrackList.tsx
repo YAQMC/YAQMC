@@ -17,6 +17,7 @@ import type { ContinuationKind } from '@yaqmc/client';
 import { useWindowedRows } from './ui/use-windowed-rows';
 
 interface TrackListProps {
+  onPlayTrack?: (id: string) => void;
   origin?: PlaybackOrigin;
   tracks: Song[];
   showAlbum?: boolean;
@@ -27,6 +28,7 @@ interface TrackListProps {
 }
 
 export function TrackList({
+  onPlayTrack,
   origin,
   tracks,
   showAlbum = false,
@@ -109,6 +111,7 @@ export function TrackList({
               titleTarget={titleTarget}
               continuation={continuation}
               origin={origin}
+              onPlayTrack={onPlayTrack}
             />
           );
         })}
@@ -119,6 +122,7 @@ export function TrackList({
 }
 
 interface TrackRowProps {
+  onPlayTrack?: (id: string) => void;
   origin?: PlaybackOrigin;
   track: Song;
   tracks: Song[];
@@ -132,6 +136,7 @@ interface TrackRowProps {
 }
 
 function TrackRow({
+  onPlayTrack,
   origin,
   track,
   tracks,
@@ -167,6 +172,8 @@ function TrackRow({
         track.id,
         continuation.kind === 'radar' ? [track.id] : [],
       );
+    } else if (onPlayTrack) {
+      onPlayTrack(track.id);
     } else {
       playTracks(tracks, track.id, undefined, origin);
     }

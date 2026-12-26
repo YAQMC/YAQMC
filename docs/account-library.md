@@ -20,6 +20,8 @@ generations and abort signals prevent obsolete routes, pages, or sessions from o
 
 ## Paging and projection
 
+Playing, shuffling or queuing an account playlist reads all remaining pages before changing the queue. The visible list keeps its own cursor. If a page fails, the existing queue stays intact.
+
 Native code converts provider cursors into random outward cursors held in a bounded, generation/resource-scoped
 registry. Raw provider cursors and identity fields do not enter React or SQLite. Favorites use a two-minute cache;
 playlist summaries/details and recent history use five minutes. Cache keys contain a random account scope and a
