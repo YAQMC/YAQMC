@@ -18,11 +18,13 @@ export type ProtectedAudioRuntimeState = {
  */
 export async function prepareProtectedAudioRuntime(
   platform: NodeJS.Platform,
-  components: ProtectedAudioComponents,
+  api?: ProtectedAudioComponents,
 ): Promise<ProtectedAudioRuntimeState> {
   if (platform !== 'win32') {
     return { ready: true, componentStatus: null, version: null };
   }
+  // Upstream Electron on Linux arm64 has no named components export.
+  const components = api ?? (await import('electron')).components;
   try {
     await components.whenReady([components.WIDEVINE_CDM_ID]);
   } catch {

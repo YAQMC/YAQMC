@@ -33,6 +33,7 @@ Linux 产物包含 AppImage、deb、rpm、tar.gz；macOS 产物按架构提供�
 - Pull request 打包 Windows x64 与 Linux x64。
 - 推送 `main` 打包 Windows x64/arm64、Linux x64/arm64 与 macOS arm64/x64。
 - 手动运行可选 `windows`、`linux`、`macos` 或 `all`，以及 `ci` 或 `production` 优化配置。
+- Linux arm64 打包完成后，在 Xvfb 下使用上游 Electron 和已暂存的 Core 启动 QA 宿主，验证启动流程。此检查不安装发行包。
 - Windows arm64 在 `windows-2025` 交叉编译；Linux arm64 使用 `ubuntu-22.04-arm`；macOS x64 在 `macos-15-intel` 原生构建，arm64 在同一 Runner 上交叉编译，以绕开 ARM runner 容量故障。这条路径不执行 Apple 芯片原生测试。
 - 不再构建或发布 Windows i686。
 

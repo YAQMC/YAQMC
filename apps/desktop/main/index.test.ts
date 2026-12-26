@@ -199,9 +199,8 @@ describe('host boot wiring', () => {
       source.indexOf('app.whenReady()'),
       source.indexOf("app.on('before-quit'"),
     );
-    const prepare = boot.indexOf(
-      'await prepareProtectedAudioRuntime(process.platform, components);',
-    );
+    const prepare = boot.indexOf('await prepareProtectedAudioRuntime(process.platform);');
+    expect(source).not.toMatch(/import\s*\{[^}]*\bcomponents\b[^}]*\}\s*from ['"]electron['"]/);
     expect(boot.indexOf('initializeHostLog();')).toBeLessThan(prepare);
     expect(prepare).toBeGreaterThan(-1);
     expect(prepare).toBeLessThan(boot.indexOf('createMainWindow(root);'));

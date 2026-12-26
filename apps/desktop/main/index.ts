@@ -4,7 +4,6 @@ import {
   app,
   BrowserWindow,
   clipboard,
-  components,
   dialog,
   globalShortcut,
   ipcMain,
@@ -1410,7 +1409,7 @@ if (
 ) {
   app.whenReady().then(async () => {
     initializeHostLog();
-    const protectedAudio = await prepareProtectedAudioRuntime(process.platform, components);
+    const protectedAudio = await prepareProtectedAudioRuntime(process.platform);
     writeHostLog(
       `protected-audio runtime=${protectedAudio.ready ? 'ready' : 'unavailable'} widevine=${protectedAudio.componentStatus ?? 'unknown'} version=${protectedAudio.version ?? 'unknown'}`,
     );

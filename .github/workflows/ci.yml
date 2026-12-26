@@ -268,6 +268,11 @@ jobs:
           --target ${{ matrix.target }}
           --os ${{ matrix.os }}
           --arch ${{ matrix.arch }}
+      - name: Launch the QA host with upstream Electron on Linux arm64
+        if: matrix.os == 'linux' && matrix.arch == 'arm64'
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0 libnss3 libgbm1
+          xvfb-run -a npm run smoke -w @yaqmc/desktop
       - name: Verify macOS bundle architecture and ad-hoc signature
         if: matrix.os == 'macos'
         run: >-

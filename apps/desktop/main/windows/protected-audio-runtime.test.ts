@@ -43,6 +43,14 @@ describe('protected audio runtime', () => {
     });
   });
 
+  it('starts without CastLabs components on Linux arm64', async () => {
+    await expect(prepareProtectedAudioRuntime('linux')).resolves.toEqual({
+      ready: true,
+      componentStatus: null,
+      version: null,
+    });
+  });
+
   it('does not invoke the Windows component API on other platforms', async () => {
     const whenReady = vi.fn(async () => []);
     const api = components(whenReady);

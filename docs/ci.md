@@ -43,6 +43,7 @@ validators with synthetic fixtures; and scans for secrets on Linux, Windows, and
 - Windows arm64 is cross-compiled on `windows-2025`. Linux arm64 uses `ubuntu-22.04-arm`. macOS x64 is native on
   `macos-15-intel`; macOS arm64 is cross-compiled there to avoid ARM runner capacity failures.
   This path does not execute tests on Apple silicon.
+- After packaging, Linux arm64 launches the QA host with upstream Electron and the staged Core under Xvfb. This checks startup before distribution, without installing the package.
 - Windows i686 is not built or published.
 
 Superseded pull-request runs are cancelled. Pushes to `main`, tag builds, and manual packaging runs are not cancelled mid-flight.
